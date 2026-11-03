@@ -1,0 +1,30 @@
+# Configuração local e credenciais
+.env
+.env.*
+!.env.example
+credentials.*
+*.key
+*.pem
+
+# Firmware e compilação
+.pio/
+build/
+*.bin
+*.elf
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Frontend
+node_modules/
+dist/
+
+# Dados locais e ficheiros temporários
+*.db
+*.sqlite
+*.sqlite3
+*.log
+.DS_Store
+Thumbs.db
