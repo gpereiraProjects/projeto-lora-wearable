@@ -17,6 +17,7 @@ O GPS faz parte do plano, embora nenhum dos quatro uplinks tenha demonstrado um 
 | [`firmware/`](firmware/) | Código e instruções do wearable. |
 | [`central/`](central/) | Backend e dashboard. |
 | [`protocol/`](protocol/) | Contrato dos dados trocados entre wearable e central. |
+| [`prototipo/`](prototipo/) | Material relacionado ao prototipo. |
 | [`hardware/`](hardware/) | Componentes e ligações físicas. |
 | [`docs/`](docs/) | Requisitos, arquitetura, gateway e validação. |
 
