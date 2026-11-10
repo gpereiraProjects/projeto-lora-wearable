@@ -4,16 +4,20 @@
 
 ```mermaid
 flowchart LR
-    S["MPU6050 · AD8232 · GSR · botões"] --> W["ESP32/LoRa no wearable"]
-    W -- LoRaWAN --> G["Gateway SenseCAP"]
-    G --> N["Servidor de rede LoRaWAN"]
-    N --> B["Backend: descodificação, API e histórico"]
+    S["SEN0213 ECG · ADXL335 · NEO-M8N GPS · botões"] --> W["LILYGO LoRa V1.3 · ESP32/SX1276"]
+    W -- LoRaWAN EU868 · uplink --> G["Gateway SenseCAP M2"]
+    G -- Internet · Basics Station LNS --> N["TTN eu1 · servidor LoRaWAN"]
+    N -- MQTT · uplink --> B["Backend: descodificação, API e histórico"]
     B --> D["Base de dados"]
     B --> U["Dashboard e alertas"]
-    U -. demonstração supervisionada .-> T["Tello opcional"]
+    U -. observação humana .-> O["Operador"]
+    O -. demonstração supervisionada .-> C["PC · controlo do Tello"]
+    C -. percurso predefinido .-> T["DJI Tello"]
 ```
 
-Existe um wearable físico. A segunda placa ESP32/LoRa é reserva; o SenseCAP é o gateway. O firmware toma decisões locais sobre SOS e queda e envia um payload compacto. O servidor de rede entrega a mensagem ao backend; o backend descodifica-a de acordo com [`../protocol/README.md`](../protocol/README.md), regista-a e disponibiliza-a ao dashboard.
+Existe um wearable físico. A segunda placa ESP32/LoRa é reserva; o SenseCAP M2 Multi-Platform é o gateway. O firmware final deverá decidir localmente sobre SOS e suspeitas de queda e enviar um payload compacto. A LILYGO de teste está registada na aplicação TTN `grupo4-pratica2` como `lilygo-teste`, e quatro uplinks chegaram à TTN. A entrega ao backend por MQTT, a descodificação segundo o futuro contrato em [`../protocol/README.md`](../protocol/README.md), o histórico e o dashboard ainda não foram implementados nem validados.
+
+O diagrama do grupo prevê também downlinks LoRaWAN; o seu propósito e formato ainda não foram definidos. A demonstração com o Tello depende de observação e decisão do operador no PC, com percurso predefinido, e permanece por implementar e validar.
 
 ## Interfaces
 
@@ -21,7 +25,7 @@ Existe um wearable físico. A segunda placa ESP32/LoRa é reserva; o SenseCAP é
 | --- | --- |
 | Sensores → firmware | Leitura, verificação de qualidade e decisão local. |
 | Firmware → LoRaWAN | Envio de medições e eventos no formato acordado. |
-| Servidor de rede → backend | Entrega da mensagem e metadados de receção. |
+| TTN → backend | Entrega da mensagem e metadados de receção por MQTT, após o registo do dispositivo. |
 | Backend → dashboard | Estado atual, histórico e alertas. |
 
-O modelo exato do gateway, o servidor de rede e o formato final do payload ainda têm de ser confirmados. A configuração reproduzível do gateway ficará em [`gateway.md`](gateway.md).
+O formato final do payload e a revisão física da placa ainda têm de ser confirmados. Os payloads de 20 bytes do ensaio GPS/ADXL335 e de 24 bytes do ensaio conjunto não são o contrato final. O estado e a configuração reproduzível do M2 ficam em [`gateway.md`](gateway.md). A TTN permite aplicações separadas para outros grupos sem reconfigurar o gateway.

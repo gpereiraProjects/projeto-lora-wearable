@@ -1,28 +1,22 @@
-# Componentes
+# Lista de Componentes
 
-Inventário baseado nas decisões do grupo. Confirmar modelos, quantidades e estado físico antes da montagem.
+Esta secção regista os componentes selecionados no diagrama do grupo. A disponibilidade, a revisão e as ligações físicas dos módulos ainda precisam de confirmação na montagem.
 
-## Wearable previsto
+## Wearable Previsto
 
-| Componente | Quantidade prevista | Estado |
-| --- | ---: | --- |
-| Placa ESP32 com LoRa de 868 MHz | 1 em uso + 1 de reserva | Disponíveis; confirmar modelo exato e compatibilidade LoRaWAN. |
-| MPU6050 | 1 | Disponível segundo o grupo; confirmar módulo. |
-| AD8232 | 1 | Disponível segundo o grupo; confirmar cabos e elétrodos. |
-| Sensor GSR | 1 | Disponível segundo o grupo; confirmar elétrodos. |
-| Botão SOS e botão «Estou bem» | 2 | Disponíveis segundo o grupo. |
-| Buzzer | 1 | Disponível segundo o grupo. |
-| LED e resistência | 1 conjunto | Confirmar disponibilidade. |
-| Bateria, proteção e carregamento | A definir | Alimentação ainda por decidir. |
+| Componente | Qtd. | Função / Notas |
+| :--- | :---: | :--- |
+| **Microcontrolador:** LILYGO LoRa V1.3 ESP32 (SX1276, 868 MHz, OLED) | 1 em uso + 1 de reserva | Processamento local, envio de dados e ecrã. Confirmar a revisão física. |
+| **Sensor ECG:** DFRobot SEN0213 (analógico) | 1 | Leitura experimental do sinal ECG e estimativa de BPM, ainda por validar. |
+| **Acelerómetro:** ADXL335 (analógico) | 1 | Leitura do movimento; deteção de quedas ainda por implementar e validar. |
+| **Localização:** módulo GPS NEO-M8N | 1 | Posição quando houver fix válido; ainda não obtido nos uplinks documentados. |
+| **Interface:** Botão SOS e botão «Estou bem» | 2 | Interação manual para pedir ajuda ou confirmar estado de segurança. |
+| **Alimentação:** Bateria, circuito de proteção e módulo de carregamento | - | *Especificações e modelo exato a definir.* |
 
-## Equipamento externo
+## Equipamento Externo
 
-| Componente | Quantidade prevista | Função |
-| --- | ---: | --- |
-| Gateway SenseCAP LoRaWAN | 1 | Receber mensagens do wearable. Confirmar modelo exato. |
-| PC | 1 | Executar a central e o dashboard. |
-| Drone Tello | 1 | Demonstração visual supervisionada, se validada. |
-
-## Fora da versão inicial
-
-GPS e oxímetro (por exemplo, MAX30102) são possíveis adições futuras. O radar mmWave foi retirado do plano.
+| Componente | Qtd. | Função / Notas |
+| :--- | :---: | :--- |
+| **Gateway LoRa:** SenseCAP M2 Multi-Platform LoRaWAN Indoor Gateway | 1 | Receção LoRaWAN e encaminhamento para a *The Things Network* (TTN), confirmados em quatro uplinks de teste. |
+| **Servidor Central:** Computador (PC) | 1 | Executar os serviços da central, base de dados e tratamento de dados para exibição no dashboard. |
+| **Apoio de Demonstração:** Drone DJI Tello | 1 | Executar simulação de resposta a emergência (demonstração supervisionada por operador com percurso predefinido). |

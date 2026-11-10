@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 credentials.*
+firmware/lorawan_ttn_test/credentials.h
 *.key
 *.pem
 
