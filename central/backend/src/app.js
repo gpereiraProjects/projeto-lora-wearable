@@ -1,0 +1,402 @@
+import express from "express";
+import { createServer } from "node:http";
+import { timingSafeEqual } from "node:crypto";
+import { WebSocketServer, WebSocket } from "ws";
+import {
+  deviceInputSchema,
+  bindDeviceSchema,
+  assignDeviceSchema,
+  scenarioSchema,
+  startSessionSchema,
+  sessionActionSchema,
+  loginSchema,
+  closeIncidentSchema,
+} from "./domain/contracts.js";
+import {
+  NormalizedWebhookAdapter,
+  ChirpStackUplinkAdapter,
+} from "./adapters.js";
+export function userSnapshot(s, u) {
+  if (u.role === "operator") return s;
+  const technicians = s.technicians.filter((t) => t.id === u.technicianId),
+    ids = new Set(technicians.map((t) => t.deviceId));
+  const since = Date.parse(
+    technicians[0]?.assignedAt ?? "1970-01-01T00:00:00.000Z",
+  );
+  const sessions = s.sessions.filter((x) => x.technicianId === u.technicianId),
+    sessionIds = new Set(sessions.map((x) => x.id));
+  const after = (at) => !!at && Date.parse(at) >= since;
+  const safeTelemetry = (t) =>
+    t.gps && !after(t.gps.capturedAt) ? { ...t, gps: undefined } : t;
+  const devices = s.devices
+    .filter((d) => ids.has(d.id))
+    .map((d) => ({
+      ...d,
+      latest:
+        d.latest && after(d.latest.timestamp) ? safeTelemetry(d.latest) : null,
+      lastSeen: after(d.lastSeen) ? d.lastSeen : null,
+      gpsReport: after(d.gpsReport?.capturedAt) ? d.gpsReport : null,
+      lastGpsFix: after(d.lastGpsFix?.capturedAt) ? d.lastGpsFix : null,
+    }));
+  const alerts = s.alerts.filter((a) =>
+    a.sessionId
+      ? sessionIds.has(a.sessionId)
+      : ids.has(a.deviceId) && after(a.createdAt),
+  );
+  const alertIds = new Set(alerts.map((a) => a.id));
+  return {
+    ...s,
+    technicians,
+    devices,
+    telemetry: s.telemetry
+      .filter((t) => ids.has(t.deviceId) && after(t.timestamp))
+      .map(safeTelemetry),
+    alerts,
+    sessions,
+    deviceRequests: s.deviceRequests.filter((r) => alertIds.has(r.incidentId)),
+  };
+}
+export function createApplication(engine, store, auth) {
+  const app = express();
+  app.use(express.json({ limit: "64kb" }));
+  const origins = (
+    process.env.WEB_ORIGINS ?? "http://localhost:5173,http://127.0.0.1:5173"
+  ).split(",");
+  app.use((q, r, next) => {
+    if (q.headers.origin && !origins.includes(q.headers.origin)) {
+      r.status(403).json({ error: "Origem não autorizada" });
+      return;
+    }
+    next();
+  });
+  const server = createServer(app),
+    wss = new WebSocketServer({ noServer: true });
+  let queue = Promise.resolve();
+  const sockets = new Map();
+  function publish() {
+    for (const [c, meta] of sockets) {
+      const u = auth.resolve(meta.cookie);
+      if (!u) {
+        c.close(1008, "Sessão expirada");
+        continue;
+      }
+      if (c.readyState === WebSocket.OPEN)
+        c.send(
+          JSON.stringify({
+            type: "snapshot",
+            data: userSnapshot(engine.snapshot(), u),
+          }),
+        );
+    }
+  }
+  function change(fn) {
+    const result = queue.then(async () => {
+      const before = structuredClone(engine.snapshot());
+      try {
+        fn();
+        await store.save(engine.snapshot());
+        publish();
+      } catch (e) {
+        engine.restore(before);
+        throw e;
+      }
+    });
+    queue = result.catch((e) => console.error("Operação falhou:", e.message));
+    return result;
+  }
+  server.on("upgrade", (q, socket, head) => {
+    if (
+      q.url !== "/ws" ||
+      !auth.resolve(q.headers.cookie) ||
+      (q.headers.origin && !origins.includes(q.headers.origin))
+    ) {
+      socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+    wss.handleUpgrade(q, socket, head, (c) => {
+      sockets.set(c, { cookie: q.headers.cookie });
+      c.on("close", () => sockets.delete(c));
+      const u = auth.resolve(q.headers.cookie);
+      c.send(
+        JSON.stringify({
+          type: "snapshot",
+          data: userSnapshot(engine.snapshot(), u),
+        }),
+      );
+    });
+  });
+  const failures = new Map();
+  app.post("/api/auth/login", (q, r) => {
+    const ip = q.ip ?? "local",
+      now = Date.now(),
+      f = failures.get(ip);
+    if (f && f.until > now && f.count >= 10) {
+      r.status(429).json({
+        error: "Demasiadas tentativas. Tenta novamente mais tarde.",
+      });
+      return;
+    }
+    const data = loginSchema.safeParse(q.body);
+    const login = data.success
+      ? auth.login(data.data.email, data.data.password)
+      : null;
+    if (!login) {
+      failures.set(ip, {
+        count: f && f.until > now ? f.count + 1 : 1,
+        until: now + 15 * 60000,
+      });
+      r.status(401).json({ error: "Credenciais inválidas" });
+      return;
+    }
+    failures.delete(ip);
+    r.setHeader(
+      "Set-Cookie",
+      "guardian_session=" +
+        login.token +
+        "; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800" +
+        (process.env.COOKIE_SECURE === "true" ? "; Secure" : ""),
+    );
+    r.json(login.user);
+  });
+  app.post("/api/auth/logout", (q, r) => {
+    auth.logout(q.headers.cookie);
+    publish();
+    r.setHeader(
+      "Set-Cookie",
+      "guardian_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0",
+    );
+    r.json({ ok: true });
+  });
+  app.get("/api/health", (_q, r) =>
+    r.json({ status: "ok", storage: engine.storage }),
+  );
+  // O webhook tem autenticação própria; não depende de uma sessão do navegador.
+  function receive(adapter, onlyUplink = false) {
+    return async (q, r, next) => {
+      try {
+        const token = process.env.INGEST_TOKEN;
+        if (!token) {
+          r.status(503).json({ error: "Ingestão desativada" });
+          return;
+        }
+        const actual = Buffer.from(q.get("authorization") ?? ""),
+          expected = Buffer.from("Bearer " + token);
+        if (
+          actual.length !== expected.length ||
+          !timingSafeEqual(actual, expected)
+        ) {
+          r.sendStatus(401);
+          return;
+        }
+        if (onlyUplink && q.query.event !== "up") {
+          r.status(400).json({ error: "Este endpoint aceita apenas event=up" });
+          return;
+        }
+        const uplink = adapter.decode(q.body);
+        if (
+          Math.abs(Date.now() - Date.parse(uplink.telemetry.timestamp)) > 300000
+        )
+          throw new Error("Timestamp fora da janela de 5 minutos");
+        await change(() => engine.ingestUplink(uplink));
+        r.status(202).json({ ok: true });
+      } catch (e) {
+        next(e);
+      }
+    };
+  }
+  app.post("/api/ingest/webhook", receive(new NormalizedWebhookAdapter()));
+  app.post(
+    "/api/ingest/chirpstack",
+    receive(new ChirpStackUplinkAdapter(), true),
+  );
+  const users = new WeakMap();
+  app.use("/api", (q, r, next) => {
+    const u = auth.resolve(q.headers.cookie);
+    if (!u) {
+      r.status(401).json({ error: "Inicia sessão" });
+      return;
+    }
+    users.set(q, u);
+    next();
+  });
+  app.get("/api/auth/me", (q, r) => r.json(users.get(q)));
+  app.get("/api/state", (q, r) =>
+    r.json(userSnapshot(engine.snapshot(), users.get(q))),
+  );
+  app.post("/api/work/start", async (q, r, next) => {
+    try {
+      const u = users.get(q);
+      if (!u.technicianId) {
+        r.status(403).json({ error: "Apenas o técnico inicia o seu trabalho" });
+        return;
+      }
+      const data = startSessionSchema.parse(q.body);
+      let id = "";
+      await change(() => {
+        id = engine.startSession(u.technicianId, data).id;
+        engine.tick();
+      });
+      r.json({ id });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.post("/api/work/:id/action", async (q, r, next) => {
+    try {
+      const u = users.get(q);
+      if (!u.technicianId) {
+        r.status(403).json({ error: "Apenas o técnico altera o seu trabalho" });
+        return;
+      }
+      const data = sessionActionSchema.parse(q.body);
+      await change(() => {
+        engine.updateSession(u.technicianId, String(q.params.id), data);
+        engine.tick();
+      });
+      r.json({ ok: true });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.use("/api", (q, r, next) => {
+    if (users.get(q)?.role !== "operator") {
+      r.status(403).json({ error: "Acesso reservado ao operador" });
+      return;
+    }
+    next();
+  });
+  app.post("/api/devices", async (q, r, next) => {
+    try {
+      const input = deviceInputSchema.parse(q.body);
+      await change(() => {
+        engine.registerDevice(input, users.get(q).name);
+      });
+      r.status(201).json({ ok: true });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.post("/api/devices/:id/identity", async (q, r, next) => {
+    try {
+      const { devEui } = bindDeviceSchema.parse(q.body);
+      await change(() =>
+        engine.bindDevice(String(q.params.id), devEui, users.get(q).name),
+      );
+      r.json({ ok: true });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.post("/api/technicians/:id/device", async (q, r, next) => {
+    try {
+      const { deviceId } = assignDeviceSchema.parse(q.body);
+      await change(() => engine.assignDevice(String(q.params.id), deviceId));
+      r.json({ ok: true });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.post("/api/simulator/scenario", async (q, r, next) => {
+    try {
+      const s = scenarioSchema.parse(q.body);
+      await change(() => {
+        const targets = s.deviceIds.map((id) =>
+          engine.devices.find((d) => d.id === id),
+        );
+        if (targets.some((d) => !d || d.source !== "simulated"))
+          throw new Error("Seleciona apenas dispositivos simulados existentes");
+        for (const d of targets) d.faults = [...s.faults];
+        engine.tick();
+      });
+      r.json({ ok: true });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.post("/api/simulator/running", async (q, r, next) => {
+    try {
+      if (typeof q.body.running !== "boolean")
+        throw new Error("running deve ser boolean");
+      await change(() => {
+        engine.running = q.body.running;
+      });
+      r.json({ ok: true });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.post("/api/simulator/:id/confirm", async (q, r, next) => {
+    try {
+      await change(() => {
+        if (
+          engine.devices.find((d) => d.id === q.params.id)?.source !==
+          "simulated"
+        )
+          throw new Error(
+            "Resposta simulada permitida apenas em dispositivos simulados",
+          );
+        engine.confirm(String(q.params.id));
+      });
+      r.json({ ok: true });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.post("/api/simulator/:id/start", async (q, r, next) => {
+    try {
+      await change(() => {
+        const t = engine.technicians.find((t) => t.deviceId === q.params.id);
+        if (
+          !t ||
+          engine.devices.find((d) => d.id === t.deviceId)?.source !==
+            "simulated"
+        )
+          throw new Error("Escolhe um técnico simulado");
+        engine.startSession(t.id, startSessionSchema.parse(q.body));
+        engine.tick();
+      });
+      r.json({ ok: true });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.post("/api/alerts/:id/ack", async (q, r, next) => {
+    try {
+      await change(() =>
+        engine.acknowledge(String(q.params.id), users.get(q).name),
+      );
+      r.json({ ok: true });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.post("/api/alerts/:id/close", async (q, r, next) => {
+    try {
+      const { outcome } = closeIncidentSchema.parse(q.body);
+      await change(() =>
+        engine.close(String(q.params.id), outcome, users.get(q).name),
+      );
+      r.json({ ok: true });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.use((e, _q, r, _n) =>
+    r
+      .status(e.message.includes("Conflito") ? 409 : 400)
+      .json({ error: e.message }),
+  );
+  return {
+    app,
+    server,
+    wss,
+    change,
+    publish,
+    drain: () => queue,
+    closeSockets: () => {
+      for (const c of sockets.keys()) c.close();
+      wss.close();
+    },
+  };
+}

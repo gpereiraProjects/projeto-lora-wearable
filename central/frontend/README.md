@@ -1,0 +1,56 @@
+# LoRa Guardian — frontend
+
+Dashboard em **React + Vite + JavaScript**, com componentes `.jsx`, Tailwind CSS, Recharts e mapas Leaflet/OpenStreetMap. Sem TypeScript, npm workspaces ou dependência de uma pasta partilhada.
+
+## Executar
+
+Requer Node.js 22.12+ e npm. Iniciar primeiro a API conforme `../backend/README.md`. Num segundo terminal, nesta pasta:
+
+```sh
+npm ci
+npm run dev
+```
+
+Abrir http://localhost:5173. O Vite encaminha `/api` e `/ws` para `http://127.0.0.1:3001`. Cookies e WebSocket usam o mesmo endereço do dashboard.
+
+Para mudar o destino, copiar `.env.example` para `.env.local`, definir `API_PROXY_TARGET` e reiniciar o Vite. Não colocar segredos ou palavras-passe no frontend.
+
+## Organização
+
+```text
+frontend/
+├── src/
+│   ├── main.jsx                  # Aplicação React e navegação
+│   ├── client.js                 # Pedidos à API e WebSocket
+│   ├── domain.js                 # Rótulos e modelo de apresentação GPS
+│   ├── DeviceMap.jsx             # Mapas geral e individual
+│   ├── DeviceManagement.jsx      # Registo, DevEUI e atribuições
+│   ├── PositionDetails.jsx       # GPS e ligação Google Maps
+│   ├── AlertModal.jsx            # Aviso visual
+│   ├── alertNotifications.js     # Fila e prioridade dos avisos
+│   ├── alertNotifications.test.js
+│   └── style.css                 # Responsivo, dark e light
+├── index.html
+├── vite.config.js
+└── package.json
+```
+
+Inclui visão geral, técnicos, trabalhos, dispositivos, monitorização, alertas, histórico, simulador e perfis/hardware. A área do técnico permite registar o trabalho pelo telemóvel; a localização provém apenas do GPS do dispositivo.
+
+## Build e testes
+
+```sh
+npm run build
+npm test
+npm run preview
+```
+
+`dist/` é gerada pelo build e fica fora do GitHub. O preview serve para verificar o build na porta 4173 e usa o mesmo proxy da API. No alojamento definitivo, encaminhar `/api` e `/ws` para o backend. Os ficheiros estáticos sozinhos não executam a API.
+
+## Mapas e incidentes
+
+O mapa geral mostra os dispositivos com posição conhecida; a lista inclui os que não têm GPS. A monitorização acompanha o escolhido. Posições antigas ou sem comunicação ficam identificadas. Alertas, emergências e dados simulados são distinguidos visualmente.
+
+O fundo OpenStreetMap requer Internet e mantém a atribuição. A ligação «Abrir no Google Maps» continua disponível. Sem localização pelo telemóvel ou despacho automático de drones.
+
+O modal dá prioridade a emergências e volta a avisar em caso de escalada. Dispensar o aviso não assume nem encerra o incidente. As contas de demonstração estão no README do backend. A API controla permissões e valida os dados em `../backend/src/domain/contracts.js`.

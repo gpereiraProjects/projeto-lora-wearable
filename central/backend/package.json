@@ -1,0 +1,27 @@
+{
+  "name": "lora-guardian-backend",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "dev:demo": "node --env-file=.env.demo --watch src/index.js",
+    "start:demo": "node --env-file=.env.demo src/index.js",
+    "check": "node scripts/check-syntax.js",
+    "test": "node --test src/*.test.js",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "test:postgres": "node scripts/verify-postgres.js"
+  },
+  "dependencies": {
+    "dotenv": "^17.2.0",
+    "express": "^5.1.0",
+    "pg": "^8.16.3",
+    "ws": "^8.18.3",
+    "zod": "^4.6.7"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}
