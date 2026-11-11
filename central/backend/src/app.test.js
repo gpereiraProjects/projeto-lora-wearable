@@ -33,6 +33,25 @@ async function fixture() {
   }
   return { engine, runtime, base, call, login, close };
 }
+test('drone API requires operator; approval never enables execution', async () => {
+  const f = await fixture();
+  try {
+    assert.equal((await f.call('drone/status')).status, 401);
+    const tech = await f.login('tecnico2@guardian.local');
+    const operator = await f.login('operador@guardian.local');
+    assert.equal((await f.call('drone/status', undefined, tech)).status, 403);
+    assert.equal((await f.call('drone/missions', {destination:{latitude:40,longitude:-8,relativeAltitudeM:10}}, tech)).status, 403);
+    const status = await (await f.call('drone/status', undefined, operator)).json();
+    assert.equal(status.readOnly, true);
+    assert.equal(status.enabled, false);
+    const response = await f.call('drone/missions', {destination:{latitude:40,longitude:-8,relativeAltitudeM:10}}, operator);
+    assert.equal(response.status, 201);
+    const mission = await response.json();
+    assert.equal((await f.call(`drone/missions/${mission.id}/approve`, {confirmation:`APROVAR SIMULACAO ${mission.id}`}, operator)).status, 400);
+    assert.equal((await f.call(`drone/missions/${mission.id}/execute`, {}, operator)).status, 501);
+  } finally { await f.close(); }
+});
+
 test("API exige login e separa permissões de técnico e operador", async () => {
   const f = await fixture();
   try {

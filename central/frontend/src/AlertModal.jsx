@@ -3,6 +3,7 @@ import { AlertTriangle, BellRing, ExternalLink, X } from "lucide-react";
 import { faultLabels, taskLabels } from "./domain.js";
 import { date } from "./client.js";
 import { PositionDetails } from "./PositionDetails.jsx";
+import { IncidentDroneDispatch } from "./IncidentDroneDispatch.jsx";
 import {
   dismissNotice,
   initialNotices,
@@ -134,6 +135,7 @@ export function AlertModal({ state, onOpen }) {
               referenceTime={alert.createdAt}
               label="Posição registada na deteção"
             />
+            <IncidentDroneDispatch key={alert.id} alert={alert} autoOpen />
           </div>
           <div className="incident-modal-footer">
             <p>

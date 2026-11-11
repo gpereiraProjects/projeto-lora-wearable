@@ -1,3 +1,5 @@
+import { DroneAdapter } from "./drone.js";
+import { readFile } from "node:fs/promises";
 import "dotenv/config";
 import { Engine } from "./engine.js";
 import { Store } from "./store.js";
@@ -7,6 +9,11 @@ const store = new Store(process.env.STORAGE === "memory");
 const engine = new Engine(store.pool ? "postgres" : "memory");
 const restored = await store.init();
 if (restored) engine.restore(restored);
+// Optional local demo checkpoint, used to preserve memory state across a development restart.
+if (process.env.GUARDIAN_DEMO_RESTORE_FILE) {
+  if (process.env.STORAGE !== "memory") throw new Error("Checkpoint de desenvolvimento permitido apenas em memória");
+  engine.restore(JSON.parse(await readFile(process.env.GUARDIAN_DEMO_RESTORE_FILE, "utf8")));
+}
 engine.seed();
 const password = process.env.DEMO_PASSWORD ?? "CHANGE_ME_DEV_ONLY";
 if (!process.env.DEMO_PASSWORD)
@@ -14,7 +21,9 @@ if (!process.env.DEMO_PASSWORD)
     "Contas locais de demonstração ativas; consultar README. Não publicar com estas credenciais.",
   );
 const auth = new Auth(engine.technicians, password);
-const runtime = createApplication(engine, store, auth);
+const drone = new DroneAdapter({ enabled: process.env.DRONE_ENABLED === "true", endpoint: process.env.DRONE_ENDPOINT ?? "tcp://127.0.0.1:5760", systemId: Number(process.env.DRONE_SYSTEM_ID ?? 1), componentId: Number(process.env.DRONE_COMPONENT_ID ?? 1) });
+const runtime = createApplication(engine, store, auth, drone);
+drone.start();
 await runtime.change(() => engine.tick());
 const timer = setInterval(() => {
   void runtime.change(() => engine.tick()).catch(() => {});
@@ -32,6 +41,8 @@ runtime.server.listen(
     ),
 );
 async function stop() {
+  runtime.closeExecution();
+  drone.stop();
   clearInterval(timer);
   await runtime.drain();
   runtime.closeSockets();

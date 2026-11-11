@@ -1,3 +1,6 @@
+import { DroneAdapter, MissionManager, mountDroneRoutes } from "./drone.js";
+import { WeatherProvider, mountDispatchRoutes } from "./droneDispatch.js";
+import { MissionExecution, mountExecutionRoutes } from "./missionExecution.js";
 import express from "express";
 import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
@@ -56,7 +59,7 @@ export function userSnapshot(s, u) {
     deviceRequests: s.deviceRequests.filter((r) => alertIds.has(r.incidentId)),
   };
 }
-export function createApplication(engine, store, auth) {
+export function createApplication(engine, store, auth, drone = new DroneAdapter(), weather = new WeatherProvider()) {
   const app = express();
   app.use(express.json({ limit: "64kb" }));
   const origins = (
@@ -266,6 +269,22 @@ export function createApplication(engine, store, auth) {
     }
     next();
   });
+  const droneMissions = new MissionManager(drone);
+  const executionEnabled = process.env.DRONE_EXECUTION_ENABLED === 'true' && engine.storage === 'memory';
+  const beforeDroneApproval = mountDispatchRoutes(app, { engine, drone, missions: droneMissions, weather, user: q => users.get(q), change, executionEnabled });
+  mountDroneRoutes(app, drone, droneMissions, q => users.get(q), beforeDroneApproval);
+  const missionExecution = new MissionExecution({ drone, missions: droneMissions, revalidate: beforeDroneApproval, enabled: executionEnabled,
+    history: () => engine.alerts.flatMap(a=>a.droneExecutions??[]).sort((a,b)=>b.startedAt-a.startedAt),
+    onUpdate: record => change(()=>{
+      const alert=engine.alerts.find(a=>a.id===record.incidentId);
+      if(!alert)throw new Error('Alerta da missão não encontrado');
+      const records=alert.droneExecutions??=[];
+      const index=records.findIndex(e=>e.id===record.id);
+      if(index<0)records.push(record);else records[index]=record;
+      alert.droneExecutions=records.slice(-20);
+    }),
+  });
+  mountExecutionRoutes(app, missionExecution, q => users.get(q));
   app.post("/api/devices", async (q, r, next) => {
     try {
       const input = deviceInputSchema.parse(q.body);
@@ -388,6 +407,7 @@ export function createApplication(engine, store, auth) {
       .json({ error: e.message }),
   );
   return {
+    closeExecution: () => missionExecution.close(),
     app,
     server,
     wss,

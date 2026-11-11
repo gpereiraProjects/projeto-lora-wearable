@@ -1,3 +1,5 @@
+import { DronePanel } from "./DronePanel.jsx";
+import { IncidentDroneDispatch } from "./IncidentDroneDispatch.jsx";
 import { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -487,6 +489,7 @@ function IncidentList({ alerts, state, send, busy }) {
                 referenceTime={a.createdAt}
                 label="Posição registada no incidente"
               />
+              <IncidentDroneDispatch alert={a} />
               {a.deadlineAt && (
                 <p>
                   Prazo do pedido: {date(a.deadlineAt)} · Resposta:{" "}
@@ -566,6 +569,7 @@ const tabs = [
   ["Alertas", Bell],
   ["Histórico", History],
   ["Simulador", FlaskConical],
+  ["Drone", Radio],
   ["Perfis e hardware", Settings],
 ];
 function Office({ user, onLogout }) {
@@ -918,6 +922,7 @@ function Office({ user, onLogout }) {
               <button onClick={() => setError("")}>Fechar</button>
             </div>
           )}
+          {(page === "Visão geral" || page === "Drone") && <DronePanel />}
           {page === "Visão geral" && (
             <>
               <div className="stats">

@@ -482,8 +482,8 @@ export class Engine {
             }
           : {
               fix: true,
-              latitude: 38.72 + index * 0.0003 + Math.sin(now / 60000) * 0.0001,
-              longitude: -9.14 - index * 0.0003,
+              latitude: d.simulationOrigin?.latitude ?? (38.72 + index * 0.0003 + Math.sin(now / 60000) * 0.0001),
+              longitude: d.simulationOrigin?.longitude ?? (-9.14 - index * 0.0003),
               capturedAt: new Date(now).toISOString(),
               accuracy: 8,
               altitude: 30,
