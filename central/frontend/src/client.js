@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 export const blank = {
+  gpsDrones: [],
   devices: [],
   telemetry: [],
   alerts: [],

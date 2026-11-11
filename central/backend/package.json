@@ -11,7 +11,10 @@
     "test": "node --test src/*.test.js",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
-    "test:postgres": "node scripts/verify-postgres.js"
+    "test:postgres": "node scripts/verify-postgres.js",
+    "test:gps:postgres": "node scripts/verify-drone-gps-postgres.js",
+    "device:tt:provision": "node scripts/provision-drone-tt.js",
+    "start:tt:https": "node --env-file=.env.drone-tt scripts/tt-gps-https.js"
   },
   "dependencies": {
     "dotenv": "^17.2.0",

@@ -1,0 +1,2 @@
+default_fqbn: esp32:esp32:esp32:FlashSize=2M,PartitionScheme=minimal
+default_port: COM3

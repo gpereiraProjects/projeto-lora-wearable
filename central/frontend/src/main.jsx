@@ -1,3 +1,4 @@
+import { GpsDronePanel } from "./GpsDronePanel.jsx";
 import { DronePanel } from "./DronePanel.jsx";
 import { IncidentDroneDispatch } from "./IncidentDroneDispatch.jsx";
 import { useEffect, useState, useRef } from "react";
@@ -923,6 +924,7 @@ function Office({ user, onLogout }) {
             </div>
           )}
           {(page === "Visão geral" || page === "Drone") && <DronePanel />}
+          {(page === "Visão geral" || page === "Drone") && <GpsDronePanel drones={state.gpsDrones} connected={connected} />}
           {page === "Visão geral" && (
             <>
               <div className="stats">

@@ -1,3 +1,4 @@
+import { DroneGps, PostgresGpsRepository, MemoryGpsRepository } from "./droneGps.js";
 import { DroneAdapter } from "./drone.js";
 import { readFile } from "node:fs/promises";
 import "dotenv/config";
@@ -22,7 +23,9 @@ if (!process.env.DEMO_PASSWORD)
   );
 const auth = new Auth(engine.technicians, password);
 const drone = new DroneAdapter({ enabled: process.env.DRONE_ENABLED === "true", endpoint: process.env.DRONE_ENDPOINT ?? "tcp://127.0.0.1:5760", systemId: Number(process.env.DRONE_SYSTEM_ID ?? 1), componentId: Number(process.env.DRONE_COMPONENT_ID ?? 1) });
-const runtime = createApplication(engine, store, auth, drone);
+const gps = new DroneGps(store.pool ? new PostgresGpsRepository(store.pool) : new MemoryGpsRepository());
+await gps.init();
+const runtime = createApplication(engine, store, auth, drone, undefined, gps);
 drone.start();
 await runtime.change(() => engine.tick());
 const timer = setInterval(() => {

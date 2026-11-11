@@ -1,3 +1,4 @@
+import { DroneGps, GPS_DEVICE_ID } from "./droneGps.js";
 import { DroneAdapter, MissionManager, mountDroneRoutes } from "./drone.js";
 import { WeatherProvider, mountDispatchRoutes } from "./droneDispatch.js";
 import { MissionExecution, mountExecutionRoutes } from "./missionExecution.js";
@@ -59,7 +60,7 @@ export function userSnapshot(s, u) {
     deviceRequests: s.deviceRequests.filter((r) => alertIds.has(r.incidentId)),
   };
 }
-export function createApplication(engine, store, auth, drone = new DroneAdapter(), weather = new WeatherProvider()) {
+export function createApplication(engine, store, auth, drone = new DroneAdapter(), weather = new WeatherProvider(), gps = new DroneGps()) {
   const app = express();
   app.use(express.json({ limit: "64kb" }));
   const origins = (
@@ -76,6 +77,7 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
     wss = new WebSocketServer({ noServer: true });
   let queue = Promise.resolve();
   const sockets = new Map();
+  const snapshotForUser = u => ({ ...userSnapshot(engine.snapshot(), u), gpsDrones: u.role === "operator" ? gps.snapshot() : [] });
   function publish() {
     for (const [c, meta] of sockets) {
       const u = auth.resolve(meta.cookie);
@@ -87,7 +89,7 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
         c.send(
           JSON.stringify({
             type: "snapshot",
-            data: userSnapshot(engine.snapshot(), u),
+            data: snapshotForUser(u),
           }),
         );
     }
@@ -124,7 +126,7 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
       c.send(
         JSON.stringify({
           type: "snapshot",
-          data: userSnapshot(engine.snapshot(), u),
+          data: snapshotForUser(u),
         }),
       );
     });
@@ -213,6 +215,20 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
     "/api/ingest/chirpstack",
     receive(new ChirpStackUplinkAdapter(), true),
   );
+  // Device authentication is independent of browser sessions and flight commands.
+  app.post(`/api/ingest/drones/${GPS_DEVICE_ID}/gps`, async (q, r) => {
+    try {
+      gps.authenticate(q.get("authorization"));
+      const result = await gps.ingest(q.body);
+      if (!result.duplicate) publish();
+      r.status(result.duplicate ? 200 : 202).json({ ok: true, duplicate: result.duplicate, receivedAt: result.drone.lastSeen });
+    } catch (e) {
+      const status = e.status ?? (e.name === "ZodError" ? 422 : 503);
+      if (status === 429) r.set("Retry-After", "2");
+      if (status === 503) console.error("Ingestão GPS indisponível:", e.message);
+      r.status(status).json({ error: status === 503 ? "Ingestão GPS indisponível" : e.message });
+    }
+  });
   const users = new WeakMap();
   app.use("/api", (q, r, next) => {
     const u = auth.resolve(q.headers.cookie);
@@ -225,7 +241,7 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
   });
   app.get("/api/auth/me", (q, r) => r.json(users.get(q)));
   app.get("/api/state", (q, r) =>
-    r.json(userSnapshot(engine.snapshot(), users.get(q))),
+    r.json(snapshotForUser(users.get(q))),
   );
   app.post("/api/work/start", async (q, r, next) => {
     try {
@@ -269,6 +285,7 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
     }
     next();
   });
+  app.get("/api/gps-drones", (_q, r) => r.json(gps.snapshot()));
   const droneMissions = new MissionManager(drone);
   const executionEnabled = process.env.DRONE_EXECUTION_ENABLED === 'true' && engine.storage === 'memory';
   const beforeDroneApproval = mountDispatchRoutes(app, { engine, drone, missions: droneMissions, weather, user: q => users.get(q), change, executionEnabled });
@@ -406,6 +423,16 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
       .status(e.message.includes("Conflito") ? 409 : 400)
       .json({ error: e.message }),
   );
+  let previousGpsState = gps.snapshot()[0].state;
+  const gpsTimer = setInterval(() => {
+    const state = gps.snapshot()[0].state;
+    if (state !== previousGpsState) { previousGpsState = state; publish(); }
+  }, 1000);
+  gpsTimer.unref();
+  const retentionTimer = setInterval(() => {
+    void gps.repository.prune().catch(e => console.error("Retenção GPS:", e.message));
+  }, 3600000);
+  retentionTimer.unref();
   return {
     closeExecution: () => missionExecution.close(),
     app,
@@ -413,8 +440,10 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
     wss,
     change,
     publish,
-    drain: () => queue,
+    drain: () => Promise.all([queue, gps.queue]),
     closeSockets: () => {
+      clearInterval(gpsTimer);
+      clearInterval(retentionTimer);
       for (const c of sockets.keys()) c.close();
       wss.close();
     },
