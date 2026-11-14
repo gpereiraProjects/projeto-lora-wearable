@@ -14,7 +14,7 @@ A combinação movimento/impacto e imobilidade será validada com dados reais. O
 
 ## Resposta a incidentes
 
-Possível queda visível imediatamente no escritório enquanto se pede confirmação ao técnico. Ausência de resposta escala. SOS é emergência imediata. Botões separados: SOS e Estou bem. Buzzer, LED e OLED disponíveis; sem vibração.
+Na idealização inicial, uma possível queda seria visível imediatamente no escritório enquanto se pedia confirmação ao técnico; ausência de resposta escalaria. O SOS seria imediato. Essa descrição antecede a decisão de usar um botão único e a proposta de uma janela local antes de alertar a central. Buzzer, LED e OLED disponíveis; sem vibração.
 
 Uma resposta passa a “Técnico respondeu — aguarda avaliação”, mantendo o incidente aberto. Uma emergência já escalada mantém a prioridade e regista a resposta. O operador assume e encerra com o resultado documentado.
 
@@ -30,7 +30,13 @@ Alterações móveis pendentes são enviadas após reconexão, preservando ident
 
 ## Demonstração e hardware
 
-Um dispositivo real e restantes simulados, com falhas simultâneas. LILYGO LoRa v1.3 ESP32/SX1276 868 MHz/OLED, SEN0213, ADXL335, GPS u-blox NEO-M8N-0-10, buzzer/LED e dois botões.
+Um dispositivo real e restantes simulados, com falhas simultâneas. LILYGO LoRa v1.3 ESP32/SX1276 868 MHz/OLED, SEN0213, ADXL335, GPS u-blox NEO-M8N-0-10, buzzer/LED e um botão momentâneo.
+
+## Atualização da interação do wearable — 12 de novembro de 2026
+
+A decisão mais recente do grupo prevê **um botão**: SOS manual no estado normal, sem cancelamento, e cancelamento auditável de uma suspeita automática. O firmware final foi escrito com janela local de **7 segundos**; a pressão tem de começar antes do limite e durar 2,5 segundos. Se for cancelada, chega um uplink de cancelamento para auditoria, mesmo sem emergência aberta. O SOS manual é colocado para envio imediato. Estes comportamentos ainda não foram compilados ou validados na placa nem integrados no backend.
+
+O simulador/backend existente pode apresentar uma possível queda imediatamente, conforme a idealização inicial. É preciso alinhar essa interação com a janela local escolhida e implementar os tipos FPort 3 descritos em [`../../../protocol/README.md`](../../../protocol/README.md). No firmware final, o botão não cancela uma emergência já ativada. O backend deve distinguir o cancelamento de suspeita (auditoria sem incidente ativo) do SOS/alarme recebido. O operador continua a encerrar incidentes com resultado documentado; não há resposta de receção ao wearable.
 
 Drone Tello: experiência separada em espaço controlado com destinos e percursos predefinidos. Modelo/SDK e método de posicionamento por verificar. Não assumir GPS nem suporte a Mission Pads: a documentação do fabricante associa estes a Tello EDU/SDK 2.0.
 

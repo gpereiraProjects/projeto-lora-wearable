@@ -4,10 +4,10 @@ Esta pasta contém o código da única placa ESP32/LoRa usada no trabalhador. A 
 
 ## Funções previstas
 
-- Ler ADXL335, ECG analógico DFRobot SEN0213, GPS NEO-M8N e botões.
+- Ler ADXL335, ECG analógico DFRobot SEN0213, GPS NEO-M8N e um botão momentâneo.
 - Assinalar leituras cardíacas inválidas.
 - Detetar possível queda por impacto seguido de imobilidade e permitir cancelamento.
-- Dar prioridade ao botão SOS.
+- Usar o botão único para SOS manual sem cancelamento e para cancelar uma suspeita automática antes de a emergência ser ativada; enviar o cancelamento para auditoria.
 - Preparar e enviar mensagens LoRaWAN segundo [`../protocol/README.md`](../protocol/README.md).
 
 O primeiro ensaio de rádio está em [`tests/ttn_dados_3_sensores/`](tests/ttn_dados_3_sensores/README.md). Apesar do nome da pasta, envia apenas `TEST`, sem sensores externos. É independente do firmware final do wearable, que ficará em `src/`. O seu *join* foi observado, mas a receção desse uplink específico na TTN não foi confirmada.
@@ -17,5 +17,7 @@ O ensaio com GPS NEO-M8N e ADXL335 está em [`tests/gps_acelerometro_ttn/`](test
 O [ensaio conjunto dos três sensores](tests/tres_sensores_ttn/README.md) integra GPS, ADXL335 e ECG analógico SEN0213 num novo sketch. Está preparado para enviar um payload de teste de 24 bytes em FPort 2 com ADC ECG, qualidade preliminar e BPM experimental. Ainda não foi compilado nem testado na LILYGO ou na TTN. O [teste isolado de ECG](tests/leitura_ecg/README.md) não usa LoRaWAN.
 
 O dispositivo está registado na **aplicação TTN do grupo** com EU868 e OTAA. O join e os uplinks da LILYGO através do gateway foram confirmados. Os envios devem ser compactos e respeitar os limites da rede comunitária descritos em [`../docs/gateway.md`](../docs/gateway.md). Uma transmissão LoRa ponto a ponto não funciona como *uplink* LoRaWAN.
+
+O [firmware modular do wearable](src/README.md) implementa a lógica final proposta em FPort 3, incluindo tarefas FreeRTOS, buzzer e botão. **Ainda não foi compilado nem ensaiado fisicamente**; os quatro uplinks confirmados pertencem apenas a sketches anteriores. O formatter TTN novo tem um teste local sintético. O backend ainda não recebe este formato.
 
 Os ensaios de firmware ficam em [`tests/`](tests/). O descodificador do ensaio conjunto tem um teste local em [`tests/tres_sensores_ttn/test_formatter.js`](tests/tres_sensores_ttn/test_formatter.js).

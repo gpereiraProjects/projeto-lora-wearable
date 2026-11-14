@@ -85,7 +85,7 @@ Fontes oficiais consultadas:
 
 SenseCapMqttAdapter reutiliza o decoder de eventos ChirpStack v4; ainda não existe cliente MQTT/subscrição configurado. O transporte futuro deve autenticar-se no broker, receber apenas tópicos autorizados e encaminhar pelo mesmo Engine.ingestUplink. Não chamar diretamente o motor com um deviceId fornecido por rádio.
 
-O payload binário do sensor não necessita de transportar o ID interno do dashboard, o DevEUI ou um UUID do servidor em cada mensagem: o servidor fornece a identidade no evento de integração. Definir formato compacto/versionado, unidades, flags, cadência e codec com a equipa do firmware. O envio de ECG bruto contínuo e o tamanho/cadência das mensagens ainda não foram definidos.
+O payload binário do sensor não necessita de transportar o ID interno do dashboard, o DevEUI ou um UUID do servidor em cada mensagem: o servidor fornece a identidade no evento de integração. O [firmware modular](../../../protocol/README.md) codifica FPort 3 com 24 bytes versionados, SOS manual, emergência automática, cancelamento auditável e heartbeat de 30 minutos. O backend ainda não implementa este codec nem a subscrição MQTT da TTN. O ECG bruto não é enviado; os algoritmos e a cadência de rádio ainda não foram validados na placa.
 
 ## GPS e botões
 
@@ -113,6 +113,6 @@ Sem posição válida:
 
 Coordenadas em graus decimais; accuracy em metros ou null se desconhecida; altitude em metros, opcional e com referência a acordar. capturedAt é a aquisição UTC. Sem fix não enviar coordenadas fictícias 0,0. Se não houver informação GPS, omitir gps.
 
-O backend preserva a última posição válida. Não existe recolha de localização do telemóvel. SEN0213 exige cálculo de bpm/qualidade no firmware e ADXL335 exige amostragem/calibração local. fall, sos e iAmOk são eventos normalizados; não manter iAmOk=true em todos os heartbeats.
+O backend preserva a última posição válida. Não existe recolha de localização do telemóvel. SEN0213 exige cálculo de bpm/qualidade no firmware e ADXL335 exige amostragem/calibração local. O formato FPort 3 não envia `iAmOk`: o cancelamento de suspeita é um evento próprio para auditoria e o SOS manual não pode ser cancelado no wearable. Os campos `fall`, `sos` e `iAmOk` aqui descritos pertencem ao contrato anterior do backend; é necessária adaptação explícita antes de integrar o dispositivo real.
 
-Pedidos reais de buzzer/LED continuam pendentes do adaptador de downlink ou da lógica local. Não há comando de voo nem despacho do Tello implementado.
+O firmware contém lógica local para o buzzer, ainda por testar na placa; não recebe comandos de buzzer/LED por downlink. Não há comando de voo nem despacho do Tello implementado.

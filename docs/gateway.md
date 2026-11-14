@@ -37,9 +37,14 @@ O Gateway EUI, o plano de frequências e as credenciais de ativação do sensor 
 
 - O M2 precisa de acesso à Internet para comunicar com a TTN. Os computadores dos grupos acedem à TTN pela Internet e não precisam de estar na rede local do M2.
 - A rede comunitária TTN é adequada a experiências de pequena escala e não oferece garantia de disponibilidade. A política publicada indica até **30 segundos de tempo de transmissão por sensor por dia** e **10 downlinks por sensor por dia**; a quantidade de mensagens possível depende do tempo de rádio de cada uma.
+- O firmware final usa inicialmente **um heartbeat a cada 30 minutos**, ainda sujeito à medição de `consumed_airtime` nos uplinks reais. Deve caber no orçamento com margem para joins, emergências e cancelamentos; um *spreading factor* elevado pode tornar necessário aumentar o intervalo. O dashboard deve mostrar a hora do último contacto e assinalar a ausência de novos heartbeats. Esta limitação impede assumir vigilância com atualização frequente na rede comunitária.
 - Evitar mensagens frequentes e confirmações (*confirmed uplinks*) em todos os envios. SOS e queda devem usar mensagens pequenas e um ritmo compatível com LoRaWAN e com a política TTN.
 - Quando ativada para uma aplicação, a integração de armazenamento do Sandbox retém dados por **24 horas**; a central deve guardar o histórico necessário ao projeto.
 - Para MQTT, a TTN publica *uplinks* em tópicos do tipo `v3/<application-id>@ttn/devices/<device-id>/up`. Cada aplicação precisa da sua própria chave de integração. A aplicação também pode usar webhook HTTP, se for preferível.
+
+### Medir a taxa de rádio observada
+
+Na consola TTN `eu1`, abrir **Applications → grupo4-pratica2 → End devices → lilygo-teste → Live data**, selecionar um *uplink* e inspecionar o JSON. Registar o *spreading factor* (`spreading_factor`), a largura de banda (`bandwidth`), `consumed_airtime` e a hora `received_at`. Repetir em vários uplinks: a taxa pode variar. O **SF9 for RX2** configurado no gateway refere-se à janela de receção de *downlink*, não demonstra a taxa dos uplinks. As capturas guardadas até agora não documentam `spreading_factor` nem `consumed_airtime`, pelo que ainda não há taxa observada registada neste projeto. Ver [formato de dados da TTN](https://www.thethingsindustries.com/docs/reference/data-formats/) e [calculadora de tempo de rádio](https://www.thethingsnetwork.org/airtime-calculator).
 
 ## Documentação oficial
 
