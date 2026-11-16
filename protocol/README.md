@@ -1,28 +1,43 @@
-# Protocolo de dados
+# Protocolo do wearable
 
-**Estado: rascunho.** O formato definitivo tem de ser acordado pelos dois grupos antes de implementar o codificador no wearable e o descodificador no backend.
+**Estado: implementado no firmware, ainda sem compilação nem ensaio físico.** O descodificador do backend e a integração MQTT ainda têm de ser alinhados com este contrato; a TTN apenas recebe os uplinks. O formato é específico do firmware final em [`firmware/src/`](../firmware/src/README.md), distinto dos ensaios anteriores.
 
-O transporte previsto já foi escolhido: o wearable envia *uplinks* LoRaWAN EU868 através do SenseCAP M2 Multi-Platform para a aplicação deste projeto na TTN (`eu1`), e o backend receberá os eventos dessa aplicação por MQTT. O gateway encontra-se Connected e quatro uplinks de ensaio da LILYGO chegaram à TTN; o dispositivo final e a integração MQTT ainda não foram testados. O tópico MQTT é criado pela TTN com os identificadores da aplicação e do dispositivo; não é incluído nos bytes de rádio do wearable.
+## Transporte e eventos
 
-## Decisões a fechar
+EU868, OTAA, aplicação TTN `grupo4-pratica2`, dispositivo `lilygo-teste`, FPort **3**, 24 bytes, uplinks **não confirmados**. O firmware atribui prioridade **emergência > cancelamento > heartbeat**. A TTN fornece a identidade do dispositivo no envelope; o payload não inclui DevEUI. O backend deve associar o evento a essa identidade autenticada e deduplicar por `(dispositivo, event_id, event_type)`.
 
-| Tema | A definir |
-| --- | --- |
-| Versão | Identificação da versão do formato no payload. |
-| Identidade | A TTN fornece a identidade do dispositivo nos metadados; decidir se o payload também precisa de um identificador próprio. |
-| Sequência | Tamanho e comportamento do contador de mensagens. |
-| Eventos | Códigos para estado normal, SOS, queda confirmada e cancelamento. |
-| Medições | Representação e unidades de BPM derivado do SEN0213, movimento do ADXL335, posição do NEO-M8N e pontuação de risco, se usada. |
-| Validade | Como distinguir ECG inválido, sensor ausente e valor válido. |
-| Hora | Hora atribuída pela TTN/central e, se aplicável, pelo wearable. |
-| Codificação | Ordem dos bytes, escala, valores reservados e comprimento máximo. |
+| Tipo | Código | Significado |
+| --- | ---: | --- |
+| SOS manual | 1 | Pressão no estado normal; envio imediato, sem cancelamento. |
+| Emergência automática | 2 | Suspeita de queda e/ou alteração cardíaca não cancelada na janela local. |
+| Suspeita cancelada | 3 | Pressão prolongada durante a janela local; guardar na auditoria sem abrir emergência ativa. |
+| Heartbeat | 4 | Estado periódico, inicialmente de 30 em 30 minutos. |
 
-O estado de *suspeita de queda* pode ser apenas local ao wearable; decidir se também precisa de ser transmitido. A posição GPS deve ter um indicador explícito de validade. SpO₂ e GSR não pertencem a esta seleção.
+O identificador é um contador de 32 bits guardado na NVS antes de cada nova emergência/suspeita. O cancelamento usa o identificador da suspeita correspondente. O heartbeat usa identificador zero. Se a NVS da aplicação falhar, o firmware usa um identificador aleatório e regista a falha no Monitor Série; a persistência e a deduplicação precisam de ensaio em reinícios. Os nonces OTAA são guardados separadamente na NVS.
 
-O payload de 20 bytes do [ensaio GPS/ADXL335](../firmware/tests/gps_acelerometro_ttn/README.md) é temporário e não inclui ECG nem botões. Não o tratar como contrato final do wearable.
+## Bytes no FPort 3
 
-O [ensaio conjunto GPS/ADXL335/SEN0213](../firmware/tests/tres_sensores_ttn/README.md) prevê 24 bytes em FPort 2, incluindo amostra ADC ECG, qualidade preliminar e BPM experimental. Também é um formato temporário; nenhum destes campos foi validado na placa nesta versão.
+Todos os inteiros com mais de um byte são **big-endian**. O [formatter TTN](../firmware/src/ttn_payload_formatter.js) implementa esta tabela.
 
-[`examples.json`](examples.json) fica reservado para pares de payload e JSON esperado. Até haver um formato aprovado, não contém exemplos, para evitar que dados ilustrativos sejam confundidos com a especificação.
+| Byte(s) | Campo | Interpretação |
+| --- | --- | --- |
+| 0 | Versão | `1` |
+| 1 | Tipo | 1 a 4, conforme a tabela anterior |
+| 2 | Causa | Bit 0: queda; bit 1: alteração cardíaca experimental. Ambos a zero em SOS manual/heartbeat. |
+| 3 | Validade | Bit 0: GPS com fix recente; bit 1: BPM válido; bit 2: hora UTC do GPS válida. |
+| 4–7 | `event_id` | Contador sem sinal; zero no heartbeat. |
+| 8–11 | `event_time_utc` | Segundos Unix UTC na criação do evento se a hora GPS for válida; zero caso contrário. Para cancelamento, é a hora do cancelamento. |
+| 12–15 | Latitude | Graus × 1 000 000, com sinal; zero sem fix. |
+| 16–19 | Longitude | Graus × 1 000 000, com sinal; zero sem fix. |
+| 20 | BPM médio | Média de estimativas válidas desde o último envio aceite localmente pelo rádio; zero se inválido. O cancelamento não a reinicia. |
+| 21 | BPM de referência | Referência experimental; zero se inválido. |
+| 22 | Idade da posição | Segundos desde o último fix, saturados em 255; 255 sem fix. |
+| 23 | Tempo até cancelar | Segundos desde a deteção da suspeita, arredondados; zero nos restantes tipos. |
 
-Uma alteração de formato deve atualizar esta definição, os exemplos, o firmware e o backend em conjunto.
+`received_at` da TTN deve ser guardado pelo backend como **hora de receção**, separada da hora do evento. A hora do GPS pode faltar; nunca inferir que as coordenadas zero são uma posição válida quando o bit de GPS está desligado. O tipo 3 é uma ocorrência auditável, não uma confirmação de que a central recebeu antes uma emergência. O firmware não espera confirmação de aplicação nem gera mensagens de resposta.
+
+## Estado de validação
+
+O formatter passou num teste local com payloads sintéticos (`node firmware/src/test_formatter.js`). Isto **não comprova** que o firmware compilou, que os sensores funcionam ou que o uplink chega à TTN ou ao dashboard. Antes de instalar o formatter na TTN ou adaptar o backend, validar bytes, tempos e campos num ensaio conjunto na placa. Os formatos dos [ensaios GPS/ADXL335](../firmware/tests/gps_acelerometro_ttn/README.md) e [GPS/ADXL335/SEN0213](../firmware/tests/tres_sensores_ttn/README.md) continuam separados nas portas 1 e 2.
+
+[`examples.json`](examples.json) continua sem payloads observados; adicionar pares de bytes e descodificação apenas após validar um uplink real desta versão.

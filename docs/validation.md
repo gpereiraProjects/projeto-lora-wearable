@@ -14,7 +14,8 @@
 | Movimento normal | Sem alerta de queda. | Por testar |
 | Impacto sem imobilidade | Sem queda confirmada. | Por testar |
 | Queda simulada com imobilidade | Alerta de queda após a janela de cancelamento. | Por testar |
-| Suspeita cancelada | Evento de cancelamento; sem queda confirmada. | Por testar |
+| Suspeita automática cancelada na janela de 7 s | Pressão iniciada antes de 7 s e mantida 2,5 s gera uplink FPort 3 de cancelamento auditável, sem emergência ativa. | Código preparado; por compilar, carregar e observar na TTN/central. |
+| SOS manual | Uplink imediato, sem cancelamento; buzzer toca SOS em Morse e silencia após 30 s. | Código preparado; por compilar, carregar e observar. |
 | SEN0213: sinal ECG e elétrodos | Sinal analisável apenas com montagem e contacto adequados; BPM inválido quando não houver sinal suficiente. | Por testar; verificar se o módulo expõe indicação de elétrodos desligados. |
 | GPS NEO-M8N | Posição marcada inválida sem fix e coordenadas plausíveis quando houver fix. | Quatro uplinks sem fix; ligação, alimentação e receção NMEA por testar. |
 | Ensaio conjunto GPS + ADXL335 + SEN0213 | Uplink FPort 2 com 24 bytes, flags de validade para GPS e ECG, e valores comparáveis com o Monitor Série; leituras do ADXL335 avaliadas em ensaio físico. | Código e descodificador preparados; compilação, montagem, upload e receção na TTN por testar. |
@@ -23,7 +24,13 @@
 
 ## Resultados
 
-O diagrama do grupo seleciona DFRobot SEN0213, ADXL335, NEO-M8N e botões SOS/«Estou bem». A identificação anterior do GPS foi u-blox NEO-M8N-0-10; confirmar a etiqueta do módulo. No próximo ensaio, registar as ligações reais, a tensão de alimentação do ADXL335, os contadores NMEA no Monitor Série, o estado de fix, as leituras em repouso e em movimento, e o payload descodificado na TTN. Os formatos de teste estão nos READMEs do [ensaio GPS/ADXL335](../firmware/tests/gps_acelerometro_ttn/README.md) e do [ensaio conjunto](../firmware/tests/tres_sensores_ttn/README.md). Nenhum substitui o contrato final do wearable descrito em [`../protocol/README.md`](../protocol/README.md).
+O diagrama anterior do grupo mostra DFRobot SEN0213, ADXL335, NEO-M8N e dois botões; a decisão mais recente é usar **um botão** para ativação, SOS manual e cancelamento de suspeita automática. A identificação anterior do GPS foi u-blox NEO-M8N-0-10; confirmar a etiqueta do módulo. No próximo ensaio, registar as ligações reais, a tensão de alimentação do ADXL335, os contadores NMEA no Monitor Série, o estado de fix, as leituras em repouso e em movimento, e o payload descodificado na TTN. Os formatos dos ensaios antigos estão nos READMEs do [ensaio GPS/ADXL335](../firmware/tests/gps_acelerometro_ttn/README.md) e do [ensaio conjunto](../firmware/tests/tres_sensores_ttn/README.md). O contrato novo está em [`../protocol/README.md`](../protocol/README.md).
+
+### Plano de calibração dos sensores (ainda sem ensaio físico)
+
+- **ADXL335:** confirmar alimentação, massa comum e tensões de saída compatíveis com o ADC da ESP32. Medir em mV cada eixo, com o módulo parado nas seis orientações (+X, −X, +Y, −Y, +Z, −Z), deixando estabilizar e repetindo as leituras. Para cada eixo, calcular `offset = (V+ + V−) / 2` e `sensibilidade = (V+ − V−) / 2` em mV/g; converter por `g = (V − offset) / sensibilidade`. Em repouso, verificar que a norma dos três eixos se aproxima de 1 g nas diferentes orientações. Guardar a tensão de alimentação e a posição do módulo no corpo. Só depois recolher movimentos controlados para definir limiares de possível queda e imobilidade; **não provocar quedas em pessoas**. A [ficha técnica do ADXL335](https://www.analog.com/media/en/technical-documentation/data-sheets/adxl335.pdf) dá 300 mV/g como valor típico a 3 V, não como calibração do módulo montado. A API [Arduino-ESP32 ADC](https://docs.espressif.com/projects/arduino-esp32/en/latest/api/adc.html) disponibiliza `analogReadMilliVolts`.
+- **SEN0213:** confirmar a alimentação e o nível da saída analógica; verificar contacto e colocação dos elétrodos, sinal visível, ausência de saturação e lacunas de amostragem. Registar a taxa **real** de amostragem e comparar os intervalos entre picos R e o BPM calculado com uma referência independente ou simulador de ECG, em repouso e com movimento controlado. Marcar BPM como inválido quando não houver sinal fiável; fixar limiares de irregularidade apenas após recolher dados repetidos. O módulo [SEN0213](https://wiki.dfrobot.com/sen0213/) é experimental e não substitui equipamento médico. A calibração neste caso valida qualidade do sinal e algoritmo; não se resume a um offset de tensão.
+- **TTN:** para cada uplink de ensaio, guardar sem credenciais o `spreading_factor`, `bandwidth`, `consumed_airtime`, comprimento do payload e hora de receção. Calcular o custo diário dos heartbeats e reservar margem para eventos; consultar [limites e instruções](gateway.md#limites-e-acesso-aos-dados). Nenhum valor de taxa de rádio foi ainda observado e registado aqui.
 
 ### Inspeção de 2026-11-09 (sem ensaio físico)
 
@@ -45,6 +52,14 @@ O diagrama do grupo seleciona DFRobot SEN0213, ADXL335, NEO-M8N e botões SOS/«
 
 - Os caminhos foram atualizados para `firmware/tests/`. O ensaio de rádio na pasta `ttn_dados_3_sensores` envia apenas `TEST`; o nome da pasta não descreve o conteúdo do sketch. Os três ensaios LoRaWAN precisam de fazer coincidir o nome da pasta com o ficheiro `.ino` principal para abertura direta no Arduino IDE; no ensaio GPS/ADXL335 há ainda dois ficheiros `.ino` que não devem ser compilados juntos.
 - Esta revisão corrige documentação e links. Não acrescenta compilação, upload, medições de sensores nem uplinks observados na TTN.
+
+### Firmware modular em 2026-11-14 (sem ensaio físico)
+
+- Foi criado o firmware em [`../firmware/src/`](../firmware/src/README.md), com módulos dos três sensores, tarefas FreeRTOS, botão, buzzer, OLED, fila LoRaWAN e payload versionado de 24 bytes na porta 3. O `credentials.h` local está ignorado pelo Git. Os quatro uplinks históricos **não** pertencem a esta versão.
+- O GPIO35 usado para ADXL335 X nos testes antigos é ADC da bateria no mapa LILYGO; o GPIO32 usado para ECG está associado ao DIO2 do rádio. O firmware novo propõe X/Y/Z em GPIO4/34/39, ECG em GPIO36, botão em GPIO13 e buzzer em GPIO23. **Pinagem, alimentação, tipo de buzzer e leituras pendentes de confirmação física.**
+- O formatter FPort 3 passou no teste local `node firmware/src/test_formatter.js` com payloads sintéticos e inválidos. O Arduino CLI está disponível, mas sem plataforma ESP32 nem bibliotecas e não consegue obter o índice por falta de acesso à rede; **compilação, upload e teste TTN desta versão não realizados**. A integração do backend com FPort 3 continua pendente.
+- Ensaio necessário: verificar sequência clique + pressão de 1,5 s; SOS manual sem cancelamento; buzzer 0,5 s/1 s durante 7 s e SOS Morse + 1 s/5 s até 30 s; cancelamento auditável com pressão de 2,5 s iniciada antes do limite; prioridade em concorrência; heartbeat de 30 min; reinício e DevNonce; cadências e lacunas ECG/ADXL durante OTAA/uplinks; fix GPS e idade; calibração dos sensores e falsos alarmes. Registar tempos observados na TTN e no dashboard separadamente.
+- Simular falha prolongada de rede e vários eventos para medir a perda possível nas filas limitadas em RAM; repetir após reinício. O êxito local de `sendReceive` não confirma receção na TTN, pois os uplinks são não confirmados.
 
 Preencher durante os ensaios: contagens de acertos, falhas e falsos alarmes; mensagens enviadas e recebidas; tempo entre evento e apresentação do alerta; qualidade do ECG em movimento; validade e plausibilidade das posições GPS; limitações observadas.
 
