@@ -1,34 +1,77 @@
-const assert=require("node:assert/strict");
-const {decodeUplink}=require("./ttn_payload_formatter.js");
-const b=Array(24).fill(0);
-b[0]=1; b[1]=3; b[2]=3; b[3]=7;
-b[7]=42; b[8]=0x65; b[9]=0xA0; b[10]=0xBC; b[11]=0x00;
-function put32(i,n) { b[i]=(n>>>24)&255; b[i+1]=(n>>>16)&255; b[i+2]=(n>>>8)&255; b[i+3]=n&255; }
-put32(12,38720000); put32(16,-9140000);
-b[20]=78; b[21]=71; b[22]=4; b[23]=7;
-const result=decodeUplink({fPort:3,bytes:b}).data;
-assert.equal(result.event_type,"cancelled");
-assert.equal(result.event_id,42);
-assert.equal(result.fall_detected,true);
-assert.equal(result.cardiac_change_detected,true);
-assert.equal(result.latitude,38.72);
-assert.equal(result.longitude,-9.14);
-assert.equal(result.bpm_mean,78);
-assert.equal(result.cancel_elapsed_s,7);
-const invalid=b.slice(); invalid[3]=0;
-const missing=decodeUplink({fPort:3,bytes:invalid}).data;
-assert.equal(missing.latitude,null);
-assert.equal(missing.bpm_mean,null);
-assert.equal(missing.event_time_utc,null);
-const manual=b.slice(); manual[1]=1; manual[2]=0; manual[23]=0;
-assert.equal(decodeUplink({fPort:3,bytes:manual}).data.manual_sos,true);
-const automatic=b.slice(); automatic[1]=2; automatic[23]=0;
-assert.equal(decodeUplink({fPort:3,bytes:automatic}).data.event_type,"automatic_alarm");
-const heartbeat=b.slice(); heartbeat[1]=4; heartbeat[2]=0;
-heartbeat[4]=heartbeat[5]=heartbeat[6]=heartbeat[7]=0;
-assert.equal(decodeUplink({fPort:3,bytes:heartbeat}).data.event_id,null);
-assert.ok(decodeUplink({fPort:2,bytes:b}).errors);
-assert.ok(decodeUplink({fPort:3,bytes:b.slice(1)}).errors);
-const badFlags=b.slice(); badFlags[3]=0x80;
-assert.ok(decodeUplink({fPort:3,bytes:badFlags}).errors);
+const verificar = require("node:assert/strict");
+const { decodeUplink: descodificarUplink } = require("./ttn_payload_formatter.js");
+
+const bytes = Array(24).fill(0);
+bytes[0] = 1;
+bytes[1] = 3;
+bytes[2] = 3;
+bytes[3] = 7;
+bytes[7] = 42;
+bytes[8] = 0x65;
+bytes[9] = 0xA0;
+bytes[10] = 0xBC;
+bytes[11] = 0x00;
+
+// Escreve um inteiro de 32 bits em ordem big-endian no payload sintético.
+function escreverU32(indice, valor) {
+  bytes[indice] = (valor >>> 24) & 255;
+  bytes[indice + 1] = (valor >>> 16) & 255;
+  bytes[indice + 2] = (valor >>> 8) & 255;
+  bytes[indice + 3] = valor & 255;
+}
+
+escreverU32(12, 38720000);
+escreverU32(16, -9140000);
+bytes[20] = 78;
+bytes[21] = 71;
+bytes[22] = 4;
+bytes[23] = 7;
+
+const resultado = descodificarUplink({ fPort: 3, bytes }).data;
+verificar.equal(resultado.event_type, "cancelled");
+verificar.equal(resultado.event_id, 42);
+verificar.equal(resultado.fall_detected, true);
+verificar.equal(resultado.cardiac_change_detected, true);
+verificar.equal(resultado.latitude, 38.72);
+verificar.equal(resultado.longitude, -9.14);
+verificar.equal(resultado.bpm_mean, 78);
+verificar.equal(resultado.cancel_elapsed_s, 7);
+
+const flagsDesligadas = bytes.slice();
+flagsDesligadas[3] = 0;
+const dadosInvalidos = descodificarUplink({ fPort: 3, bytes: flagsDesligadas }).data;
+verificar.equal(dadosInvalidos.latitude, null);
+verificar.equal(dadosInvalidos.bpm_mean, null);
+verificar.equal(dadosInvalidos.event_time_utc, null);
+
+const sosManual = bytes.slice();
+sosManual[1] = 1;
+sosManual[2] = 0;
+sosManual[23] = 0;
+verificar.equal(descodificarUplink({ fPort: 3, bytes: sosManual }).data.manual_sos, true);
+
+const alarmeAutomatico = bytes.slice();
+alarmeAutomatico[1] = 2;
+alarmeAutomatico[23] = 0;
+verificar.equal(
+  descodificarUplink({ fPort: 3, bytes: alarmeAutomatico }).data.event_type,
+  "automatic_alarm"
+);
+
+const sinalPeriodico = bytes.slice();
+sinalPeriodico[1] = 4;
+sinalPeriodico[2] = 0;
+sinalPeriodico[4] = sinalPeriodico[5] = sinalPeriodico[6] = sinalPeriodico[7] = 0;
+verificar.equal(
+  descodificarUplink({ fPort: 3, bytes: sinalPeriodico }).data.event_id,
+  null
+);
+
+verificar.ok(descodificarUplink({ fPort: 2, bytes }).errors);
+verificar.ok(descodificarUplink({ fPort: 3, bytes: bytes.slice(1) }).errors);
+
+const flagsInvalidas = bytes.slice();
+flagsInvalidas[3] = 0x80;
+verificar.ok(descodificarUplink({ fPort: 3, bytes: flagsInvalidas }).errors);
+
 console.log("Formatter FPort 3: OK");

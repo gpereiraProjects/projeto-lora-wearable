@@ -1,20 +1,42 @@
 #include "payload.h"
+
 namespace {
-void u32(uint8_t* p,uint32_t v) { p[0]=v>>24; p[1]=v>>16; p[2]=v>>8; p[3]=v; }
+
+// Escreve um inteiro de 32 bits em ordem big-endian.
+void escreverU32(uint8_t* destino, uint32_t valor) {
+  destino[0] = valor >> 24;
+  destino[1] = valor >> 16;
+  destino[2] = valor >> 8;
+  destino[3] = valor;
 }
-namespace payload {
-void encode(const Event& e,uint8_t out[LENGTH]) {
-  for (size_t i=0;i<LENGTH;++i) out[i]=0;
-  out[0]=1; out[1]=(uint8_t)e.type; out[2]=(uint8_t)e.cause;
-  out[3]=(e.gps.fix?1:0)|(e.bpmValid?2:0)|(e.gps.timeValid?4:0);
-  u32(out+4,e.id);
-  u32(out+8,e.gps.timeValid?e.epoch:0);
-  u32(out+12,e.gps.fix?(uint32_t)e.gps.latE6:0);
-  u32(out+16,e.gps.fix?(uint32_t)e.gps.lonE6:0);
-  out[20]=e.bpmValid?e.bpm:0;
-  out[21]=e.bpmValid?e.referenceBpm:0;
-  uint32_t age=e.gps.fix?e.occurredMs-e.gps.lastFixMs:255;
-  out[22]=age<255000UL?age/1000UL:255;
-  out[23]=e.cancelElapsedSeconds;
+
+}  // namespace
+
+namespace cargaUtil {
+
+// Constrói os 24 bytes de um evento para envio no FPort 3.
+void codificar(const Evento& evento, uint8_t saida[COMPRIMENTO]) {
+  for (size_t indice = 0; indice < COMPRIMENTO; ++indice) {
+    saida[indice] = 0;
+  }
+
+  saida[0] = 1;
+  saida[1] = (uint8_t)evento.tipo;
+  saida[2] = (uint8_t)evento.causa;
+  saida[3] = (evento.gps.posicaoValida ? 1 : 0) | (evento.bpmValido ? 2 : 0) |
+           (evento.gps.horaValida ? 4 : 0);
+
+  escreverU32(saida + 4, evento.identificador);
+  escreverU32(saida + 8, evento.gps.horaValida ? evento.instanteUtc : 0);
+  escreverU32(saida + 12, evento.gps.posicaoValida ? (uint32_t)evento.gps.latitudeE6 : 0);
+  escreverU32(saida + 16, evento.gps.posicaoValida ? (uint32_t)evento.gps.longitudeE6 : 0);
+
+  saida[20] = evento.bpmValido ? evento.bpm : 0;
+  saida[21] = evento.bpmValido ? evento.bpmReferencia : 0;
+
+  uint32_t idade = evento.gps.posicaoValida ? evento.ocorreuMs - evento.gps.ultimoFixMs : 255;
+  saida[22] = idade < 255000UL ? idade / 1000UL : 255;
+  saida[23] = evento.segundosAteCancelamento;
 }
-}
+
+}  // namespace cargaUtil

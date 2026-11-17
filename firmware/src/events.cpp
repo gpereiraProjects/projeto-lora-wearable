@@ -1,110 +1,193 @@
 #include "events.h"
-#include "config.h"
-#include "types.h"
+
+#include "accelerometer.h"
+#include "adc_lock.h"
 #include "button.h"
 #include "buzzer.h"
-#include "accelerometer.h"
+#include "config.h"
 #include "ecg.h"
 #include "gps.h"
 #include "lorawan.h"
-#include "adc_lock.h"
+#include "types.h"
+
 #include <Preferences.h>
 #include <esp_system.h>
-namespace {
-enum class Mode { Waiting, Initializing, Normal, Suspected, Alarm } mode=Mode::Waiting;
-uint32_t armedAt=0,lastHeartbeat=0,suspectedAt=0,activeId=0;
-Cause cause=Cause::None;
-Event unsent; bool hasUnsent=false;
 
-uint32_t nextId() {
-  Preferences p;
-  if (p.begin("guardian",false)) {
-    uint32_t previous=p.getUInt("event",0);
-    uint32_t next=previous+1; if (!next) next=1;
-    bool saved=p.putUInt("event",next)==sizeof(next);
-    p.end();
-    if (saved) return next;
+namespace {
+
+enum class Modo { Aguardar, Inicializar, Normal, Suspeita, Alarme };
+Modo modo = Modo::Aguardar;
+
+uint32_t ativadoEm = 0;
+uint32_t ultimoSinalPeriodico = 0;
+uint32_t suspeitaEm = 0;
+uint32_t identificadorAtivo = 0;
+Causa causa = Causa::Nenhuma;
+Evento naoEnviado;
+bool temNaoEnviado = false;
+
+// Reserva um identificador de evento na NVS antes de o usar.
+uint32_t proximoIdentificador() {
+  Preferences preferenciasEvento;
+  if (preferenciasEvento.begin("guardian", false)) {
+    uint32_t anterior = preferenciasEvento.getUInt("event", 0);
+    uint32_t seguinte = anterior + 1;
+    if (!seguinte) {
+      seguinte = 1;
+    }
+
+    bool guardado = preferenciasEvento.putUInt("event", seguinte) == sizeof(seguinte);
+    preferenciasEvento.end();
+    if (guardado) {
+      return seguinte;
+    }
   }
+
   Serial.println("Event ID NVS failed; random fallback");
-  uint32_t fallback=esp_random(); return fallback?fallback:1;
+  uint32_t alternativa = esp_random();
+  return alternativa ? alternativa : 1;
 }
-Event make(EventType type,Cause reason,uint32_t id,uint32_t now) {
-  Event e; e.type=type; e.cause=reason; e.id=id; e.occurredMs=now;
-  e.gps=gpsSensor::snapshot(); e.epoch=e.gps.timeValid?e.gps.epoch:0;
-  return e;
+
+// Constrói um evento com a localização e hora disponíveis no instante atual.
+Evento criarEvento(TipoEvento tipo, Causa motivo, uint32_t identificador, uint32_t agora) {
+  Evento evento;
+  evento.tipo = tipo;
+  evento.causa = motivo;
+  evento.identificador = identificador;
+  evento.ocorreuMs = agora;
+  evento.gps = sensorGps::obterLeitura();
+  evento.instanteUtc = evento.gps.horaValida ? evento.gps.instanteUtc : 0;
+  return evento;
 }
-void submit(const Event& e) {
-  if (!lorawan::enqueue(e)) {
-    if (hasUnsent && e.type==EventType::Heartbeat) return;
-    unsent=e; hasUnsent=true;
+
+// Enfileira um evento ou guarda uma única cópia local se a fila estiver cheia.
+void colocarNaFila(const Evento& evento) {
+  if (!lorawan::enfileirar(evento)) {
+    if (temNaoEnviado && evento.tipo == TipoEvento::SinalPeriodico) {
+      return;
+    }
+    naoEnviado = evento;
+    temNaoEnviado = true;
     Serial.println("Event queue full; retrying locally");
   }
 }
-void startAlarm(EventType type,uint32_t id,uint32_t now) {
-  mode=Mode::Alarm; buzzer::alarm(now);
-  submit(make(type,cause,id,now));
-  Serial.printf("Alarm type=%u id=%lu\n",(unsigned)type,(unsigned long)id);
+
+// Entra no estado de emergência, inicia o buzzer e cria o uplink.
+void ativarAlarme(TipoEvento tipo, uint32_t identificador, uint32_t agora) {
+  modo = Modo::Alarme;
+  avisador::avisarEmergencia(agora);
+  colocarNaFila(criarEvento(tipo, causa, identificador, agora));
+  Serial.printf("Alarm type=%u id=%lu\n", (unsigned)tipo, (unsigned long)identificador);
 }
+
+}  // namespace
+
+namespace eventos {
+
+// Prepara o botão e o buzzer enquanto o wearable aguarda ativação.
+void iniciar() {
+  botao::iniciar();
+  avisador::iniciar();
 }
-namespace events {
-void begin() { button::begin(); buzzer::begin(); }
-const char* status() {
-  switch (mode) {
-    case Mode::Waiting: return "Aguardar botao";
-    case Mode::Initializing: return "A verificar";
-    case Mode::Normal: return "Monitorizacao ativa";
-    case Mode::Suspected: return "Suspeita: cancelar?";
-    case Mode::Alarm: return "EMERGENCIA";
+
+// Descreve o estado atual para apresentação no OLED.
+const char* descricaoEstado() {
+  switch (modo) {
+    case Modo::Aguardar:
+      return "Aguardar botao";
+    case Modo::Inicializar:
+      return "A verificar";
+    case Modo::Normal:
+      return "Monitorizacao ativa";
+    case Modo::Suspeita:
+      return "Suspeita: cancelar?";
+    case Modo::Alarme:
+      return "EMERGENCIA";
   }
   return "Estado desconhecido";
 }
-void update(uint32_t now) {
-  button::update(now); buzzer::update(now);
-  if (hasUnsent && lorawan::enqueue(unsent)) hasUnsent=false;
-  if (mode==Mode::Waiting) {
-    if (!button::takeArm()) return;
-    if (!sensorAdcLock) { Serial.println("ADC mutex indisponivel; ativacao recusada"); return; }
-    button::setArmed(true); armedAt=lastHeartbeat=now;
-    bool accOk=accelerometer::begin();
-    bool ecgOk=ecg::begin();
-    bool gpsOk=gpsSensor::begin();
-    bool netOk=lorawan::begin();
-    if (!accOk || !ecgOk || !gpsOk || !netOk)
-      Serial.printf("Falha tarefa ACC=%d ECG=%d GPS=%d TTN=%d\n",accOk,ecgOk,gpsOk,netOk);
-    mode=Mode::Initializing;
+
+// Processa ativação, pedidos SOS, suspeitas, cancelamentos e heartbeats.
+void atualizar(uint32_t agora) {
+  botao::atualizar(agora);
+  avisador::atualizar(agora);
+
+  if (temNaoEnviado && lorawan::enfileirar(naoEnviado)) {
+    temNaoEnviado = false;
+  }
+
+  if (modo == Modo::Aguardar) {
+    if (!botao::consumirAtivacao()) {
+      return;
+    }
+    if (!mutexAdcSensores) {
+      Serial.println("ADC mutex indisponivel; ativacao recusada");
+      return;
+    }
+
+    botao::definirAtivado(true);
+    ativadoEm = ultimoSinalPeriodico = agora;
+    bool acelerometroOk = acelerometro::iniciar();
+    bool ecgOk = ecg::iniciar();
+    bool gpsOk = sensorGps::iniciar();
+    bool redeOk = lorawan::iniciar();
+
+    if (!acelerometroOk || !ecgOk || !gpsOk || !redeOk) {
+      Serial.printf("Falha tarefa ACC=%d ECG=%d GPS=%d TTN=%d\n",
+                    acelerometroOk, ecgOk, gpsOk, redeOk);
+    }
+    modo = Modo::Inicializar;
     Serial.println("Ativado; diagnostico de sensores 10 s");
     return;
   }
-  bool sos=button::takeSos();
-  if (sos && (mode==Mode::Normal || mode==Mode::Initializing)) {
-    activeId=nextId(); cause=Cause::None;
-    startAlarm(EventType::ManualSos,activeId,now);
+
+  bool sos = botao::consumirSos();
+  if (sos && (modo == Modo::Normal || modo == Modo::Inicializar)) {
+    identificadorAtivo = proximoIdentificador();
+    causa = Causa::Nenhuma;
+    ativarAlarme(TipoEvento::SosManual, identificadorAtivo, agora);
   }
-  bool fall=accelerometer::takeFall(),heart=ecg::takeAnomaly();
-  if (mode==Mode::Initializing && now-armedAt>=cfg::ECG_STARTUP_MS) mode=Mode::Normal;
-  if (mode==Mode::Normal && (fall || heart)) {
-    cause=(fall && heart)?Cause::Both:fall?Cause::Fall:Cause::Cardiac;
-    activeId=nextId(); suspectedAt=now; mode=Mode::Suspected;
-    buzzer::warning(now);
-    Serial.printf("Suspeita id=%lu causa=%u\n",(unsigned long)activeId,(unsigned)cause);
+
+  bool queda = acelerometro::consumirQueda();
+  bool coracao = ecg::consumirAlteracaoCardiaca();
+
+  if (modo == Modo::Inicializar && agora - ativadoEm >= configuracao::INICIALIZACAO_ECG_MS) {
+    modo = Modo::Normal;
   }
-  if (mode==Mode::Suspected) {
-    cause=(Cause)((uint8_t)cause | (fall?1:0) | (heart?2:0));
-    uint32_t deadline=suspectedAt+cfg::CANCEL_WINDOW_MS;
-    bool started=button::cancelStartedWithin(suspectedAt,deadline);
-    if (started && button::cancelCompleted(now)) {
-      buzzer::stop();
-      Event e=make(EventType::Cancelled,cause,activeId,now);
-      e.cancelElapsedSeconds=min((uint32_t)255,(now-suspectedAt+500)/1000);
-      submit(e); mode=Mode::Normal;
-      Serial.printf("Suspeita cancelada id=%lu\n",(unsigned long)activeId);
-    } else if ((int32_t)(now-deadline)>=0 && !started) {
-      startAlarm(EventType::AutomaticAlarm,activeId,now);
+
+  if (modo == Modo::Normal && (queda || coracao)) {
+    causa = (queda && coracao) ? Causa::Ambas
+                           : queda ? Causa::Queda : Causa::Cardiaca;
+    identificadorAtivo = proximoIdentificador();
+    suspeitaEm = agora;
+    modo = Modo::Suspeita;
+    avisador::avisarSuspeita(agora);
+    Serial.printf("Suspeita id=%lu causa=%u\n",
+                  (unsigned long)identificadorAtivo, (unsigned)causa);
+  }
+
+  if (modo == Modo::Suspeita) {
+    causa = (Causa)((uint8_t)causa | (queda ? 1 : 0) | (coracao ? 2 : 0));
+    uint32_t limite = suspeitaEm + configuracao::JANELA_CANCELAMENTO_MS;
+    bool inicio = botao::cancelamentoIniciadoNaJanela(suspeitaEm, limite);
+
+    if (inicio && botao::cancelamentoConcluido(agora)) {
+      avisador::silenciar();
+      Evento evento = criarEvento(TipoEvento::Cancelamento, causa, identificadorAtivo, agora);
+      evento.segundosAteCancelamento =
+          min((uint32_t)255, (agora - suspeitaEm + 500) / 1000);
+      colocarNaFila(evento);
+      modo = Modo::Normal;
+      Serial.printf("Suspeita cancelada id=%lu\n", (unsigned long)identificadorAtivo);
+    } else if ((int32_t)(agora - limite) >= 0 && !inicio) {
+      ativarAlarme(TipoEvento::AlarmeAutomatico, identificadorAtivo, agora);
     }
   }
-  if (now-lastHeartbeat>=cfg::HEARTBEAT_MS) {
-    lastHeartbeat=now;
-    submit(make(EventType::Heartbeat,Cause::None,0,now));
+
+  if (agora - ultimoSinalPeriodico >= configuracao::PERIODO_SINAL_MS) {
+    ultimoSinalPeriodico = agora;
+    colocarNaFila(criarEvento(TipoEvento::SinalPeriodico, Causa::Nenhuma, 0, agora));
   }
 }
-}
+
+}  // namespace eventos

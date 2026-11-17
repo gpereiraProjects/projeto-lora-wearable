@@ -1,29 +1,68 @@
 #pragma once
+
 #include <Arduino.h>
 
-enum class Cause : uint8_t { None=0, Fall=1, Cardiac=2, Both=3 };
-enum class EventType : uint8_t { ManualSos=1, AutomaticAlarm=2, Cancelled=3, Heartbeat=4 };
+// Razões possíveis para uma suspeita automática.
+enum class Causa : uint8_t {
+  Nenhuma = 0,
+  Queda = 1,
+  Cardiaca = 2,
+  Ambas = 3
+};
 
-struct EcgSnapshot {
-  bool signal=false, bpmValid=false, anomaly=false, startupComplete=false;
-  uint8_t bpm=0, referenceBpm=0;
-  uint32_t samples=0, gaps=0, lastSampleMs=0;
+// Tipos de mensagem transmitidos no FPort 3.
+enum class TipoEvento : uint8_t {
+  SosManual = 1,
+  AlarmeAutomatico = 2,
+  Cancelamento = 3,
+  SinalPeriodico = 4
 };
-struct AccSnapshot {
-  bool fall=false, active=false;
-  float magnitude=0;
-  uint32_t samples=0, gaps=0, lastSampleMs=0;
+
+// Último estado do ECG partilhado entre a tarefa de medição e o firmware.
+struct LeituraEcg {
+  bool sinalValido = false;
+  bool bpmValido = false;
+  bool alteracaoCardiaca = false;
+  bool arranqueConcluido = false;
+  uint8_t bpm = 0;
+  uint8_t bpmReferencia = 0;
+  uint32_t amostras = 0;
+  uint32_t lacunas = 0;
+  uint32_t ultimaAmostraMs = 0;
 };
-struct GpsSnapshot {
-  bool fix=false, timeValid=false;
-  int32_t latE6=0, lonE6=0;
-  uint32_t epoch=0, lastFixMs=0, chars=0, checksums=0;
+
+// Último estado do ADXL335 e contadores de amostragem.
+struct LeituraAcelerometro {
+  bool queda = false;
+  bool emMovimento = false;
+  float magnitudeG = 0;
+  uint32_t amostras = 0;
+  uint32_t lacunas = 0;
+  uint32_t ultimaAmostraMs = 0;
 };
-struct Event {
-  EventType type=EventType::Heartbeat;
-  Cause cause=Cause::None;
-  uint32_t id=0, occurredMs=0, epoch=0;
-  uint8_t bpm=0, referenceBpm=0, cancelElapsedSeconds=0;
-  bool bpmValid=false;
-  GpsSnapshot gps;
+
+// Posição, hora UTC e contadores de frases NMEA recebidas.
+struct LeituraGps {
+  bool posicaoValida = false;
+  bool horaValida = false;
+  int32_t latitudeE6 = 0;
+  int32_t longitudeE6 = 0;
+  uint32_t instanteUtc = 0;
+  uint32_t ultimoFixMs = 0;
+  uint32_t caracteresNmea = 0;
+  uint32_t errosChecksum = 0;
+};
+
+// Dados de um evento preparados para a fila LoRaWAN.
+struct Evento {
+  TipoEvento tipo = TipoEvento::SinalPeriodico;
+  Causa causa = Causa::Nenhuma;
+  uint32_t identificador = 0;
+  uint32_t ocorreuMs = 0;
+  uint32_t instanteUtc = 0;
+  uint8_t bpm = 0;
+  uint8_t bpmReferencia = 0;
+  uint8_t segundosAteCancelamento = 0;
+  bool bpmValido = false;
+  LeituraGps gps;
 };

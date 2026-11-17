@@ -1,39 +1,99 @@
 #include "buzzer.h"
+
 #include "config.h"
+
 namespace {
-enum class Mode { Off, Warning, Morse, Periodic } mode=Mode::Off;
-uint32_t started=0, stepAt=0;
-uint8_t step=0;
-// SOS como um unico sinal: ...---...; ponto=150 ms, traco=450 ms.
-constexpr uint16_t lengths[]={cfg::MORSE_DOT_MS,cfg::MORSE_DOT_MS,cfg::MORSE_DOT_MS,
-  cfg::MORSE_DOT_MS,cfg::MORSE_DOT_MS,cfg::MORSE_DOT_MS,
-  cfg::MORSE_DOT_MS*3,cfg::MORSE_DOT_MS,cfg::MORSE_DOT_MS*3,
-  cfg::MORSE_DOT_MS,cfg::MORSE_DOT_MS*3,cfg::MORSE_DOT_MS,
-  cfg::MORSE_DOT_MS,cfg::MORSE_DOT_MS,cfg::MORSE_DOT_MS,
-  cfg::MORSE_DOT_MS,cfg::MORSE_DOT_MS};
-void out(bool on) { digitalWrite(cfg::BUZZER, on?HIGH:LOW); }
+
+enum class Modo { Desligado, Aviso, Morse, Periodico } modo = Modo::Desligado;
+
+uint32_t inicio = 0;
+uint32_t inicioPasso = 0;
+uint8_t passo = 0;
+
+// SOS como um sinal: ...---...; ponto de 150 ms e traço de 450 ms.
+constexpr uint16_t duracoes[] = {
+    configuracao::PONTO_MORSE_MS,     configuracao::PONTO_MORSE_MS, configuracao::PONTO_MORSE_MS,
+    configuracao::PONTO_MORSE_MS,     configuracao::PONTO_MORSE_MS, configuracao::PONTO_MORSE_MS,
+    configuracao::PONTO_MORSE_MS * 3, configuracao::PONTO_MORSE_MS,
+    configuracao::PONTO_MORSE_MS * 3, configuracao::PONTO_MORSE_MS,
+    configuracao::PONTO_MORSE_MS * 3, configuracao::PONTO_MORSE_MS,
+    configuracao::PONTO_MORSE_MS,     configuracao::PONTO_MORSE_MS, configuracao::PONTO_MORSE_MS,
+    configuracao::PONTO_MORSE_MS,     configuracao::PONTO_MORSE_MS};
+
+// Aplica ao GPIO o estado atual do padrão sonoro.
+void definirSaida(bool ligado) {
+  digitalWrite(configuracao::PINO_AVISADOR, ligado ? HIGH : LOW);
 }
-namespace buzzer {
-void begin() { pinMode(cfg::BUZZER,OUTPUT); out(false); }
-void warning(uint32_t now) { mode=Mode::Warning; started=now; out(true); }
-void alarm(uint32_t now) { mode=Mode::Morse; started=stepAt=now; step=0; out(true); }
-void stop() { mode=Mode::Off; out(false); }
-void update(uint32_t now) {
-  if (mode==Mode::Off) return;
-  if (mode==Mode::Warning) {
-    out((now-started)%(cfg::BUZZER_WARN_ON_MS+cfg::BUZZER_WARN_OFF_MS)<cfg::BUZZER_WARN_ON_MS);
+
+}  // namespace
+
+namespace avisador {
+
+// Configura o GPIO e garante que o buzzer começa desligado.
+void iniciar() {
+  pinMode(configuracao::PINO_AVISADOR, OUTPUT);
+  definirSaida(false);
+}
+
+// Inicia os toques curtos que avisam de uma suspeita automática.
+void avisarSuspeita(uint32_t agora) {
+  modo = Modo::Aviso;
+  inicio = agora;
+  definirSaida(true);
+}
+
+// Inicia SOS em Morse e prepara os toques periódicos seguintes.
+void avisarEmergencia(uint32_t agora) {
+  modo = Modo::Morse;
+  inicio = inicioPasso = agora;
+  passo = 0;
+  definirSaida(true);
+}
+
+// Interrompe qualquer padrão sonoro.
+void silenciar() {
+  modo = Modo::Desligado;
+  definirSaida(false);
+}
+
+// Atualiza o padrão sem usar esperas bloqueantes e impõe o limite de 30 s.
+void atualizar(uint32_t agora) {
+  if (modo == Modo::Desligado) {
     return;
   }
-  if (now-started>=cfg::BUZZER_LIMIT_MS) { stop(); return; }
-  if (mode==Mode::Morse) {
-    if (now-stepAt>=lengths[step]) {
-      stepAt+=lengths[step]; ++step;
-      if (step>=sizeof(lengths)/sizeof(lengths[0])) {
-        mode=Mode::Periodic; stepAt=now; out(false);
-      } else out((step%2)==0);
+
+  if (modo == Modo::Aviso) {
+    definirSaida(
+        (agora - inicio) %
+            (configuracao::AVISO_LIGADO_MS + configuracao::AVISO_DESLIGADO_MS) <
+        configuracao::AVISO_LIGADO_MS);
+    return;
+  }
+
+  if (agora - inicio >= configuracao::LIMITE_AVISADOR_MS) {
+    silenciar();
+    return;
+  }
+
+  if (modo == Modo::Morse) {
+    if (agora - inicioPasso >= duracoes[passo]) {
+      inicioPasso += duracoes[passo];
+      ++passo;
+      if (passo >= sizeof(duracoes) / sizeof(duracoes[0])) {
+        modo = Modo::Periodico;
+        inicioPasso = agora;
+        definirSaida(false);
+      } else {
+        definirSaida((passo % 2) == 0);
+      }
     }
     return;
   }
-  out((now-stepAt)%(cfg::BUZZER_ALARM_OFF_MS+cfg::BUZZER_ALARM_ON_MS)>=cfg::BUZZER_ALARM_OFF_MS);
+
+  definirSaida(
+      (agora - inicioPasso) %
+          (configuracao::ALARME_DESLIGADO_MS + configuracao::ALARME_LIGADO_MS) >=
+      configuracao::ALARME_DESLIGADO_MS);
 }
-}
+
+}  // namespace avisador

@@ -10,6 +10,10 @@ O gateway foi identificado como **SenseCAP M2 Multi-Platform** e configurado par
 
 O GPS faz parte do plano, embora nenhum dos quatro uplinks tenha demonstrado um fix. Não estão previstos GSR, oxímetro ou radar mmWave. O Tello está previsto apenas para uma demonstração supervisionada, se a integração for concluída e validada.
 
+## Iniciar o dashboard
+
+No PowerShell, a partir desta pasta, executar `./iniciar-dashboard.ps1`. O script verifica Node.js e as dependências, inicia backend e dashboard em modo de demonstração, e abre `http://127.0.0.1:5173/`. Mantém o terminal aberto; `Ctrl+C` para os dois processos. O modo de demonstração guarda dados apenas em memória. A ligação real à TTN ainda não está implementada.
+
 ## Organização
 
 | Local | Conteúdo |

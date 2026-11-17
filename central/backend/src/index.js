@@ -27,9 +27,9 @@ const gps = new DroneGps(store.pool ? new PostgresGpsRepository(store.pool) : ne
 await gps.init();
 const runtime = createApplication(engine, store, auth, drone, undefined, gps);
 drone.start();
-await runtime.change(() => engine.tick());
+await runtime.change(() => engine.tickWearables());
 const timer = setInterval(() => {
-  void runtime.change(() => engine.tick()).catch(() => {});
+  void runtime.change(() => engine.tickWearables()).catch(() => {});
 }, 3000);
 runtime.server.listen(
   Number(process.env.PORT ?? 3001),

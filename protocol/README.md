@@ -1,6 +1,6 @@
 # Protocolo do wearable
 
-**Estado: implementado no firmware, ainda sem compilação nem ensaio físico.** O descodificador do backend e a integração MQTT ainda têm de ser alinhados com este contrato; a TTN apenas recebe os uplinks. O formato é específico do firmware final em [`firmware/src/`](../firmware/src/README.md), distinto dos ensaios anteriores.
+**Estado: implementado no firmware, ainda sem compilação nem ensaio físico.** O backend já valida o modelo de eventos e o simulador usa este contrato; ainda faltam a conversão do envelope TTN e a integração MQTT. O formato é específico do firmware final em [`firmware/src/`](../firmware/src/README.md), distinto dos ensaios anteriores.
 
 ## Transporte e eventos
 

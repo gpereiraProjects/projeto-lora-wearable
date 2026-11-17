@@ -408,3 +408,34 @@ test("endpoint ChirpStack encaminha dois protótipos e não aceita identidade do
     await f.close();
   }
 });
+
+test("API do novo simulador separa dispositivos, eventos e incidentes FPort 3", async () => {
+  const f = await fixture();
+  try {
+    const operator = await f.login("operador@guardian.local");
+    const real = f.engine.devices.find((d) => d.source === "real");
+    const simulated = f.engine.devices.filter((d) => d.source === "simulated");
+    const first = simulated[0];
+    assert.equal((await f.call(`simulator/${real.id}/event`, { event_type: "manual_sos" }, operator)).status, 400);
+    assert.equal((await f.call("settings/contact", { minutes: 90 }, operator)).status, 200);
+    assert.equal(f.engine.contactMissingMinutes, 90);
+    const configured = { ...first.simulation, gps_valid: false, bpm_valid: false, utc_valid: false };
+    assert.equal((await f.call(`simulator/${first.id}/configure`, configured, operator)).status, 200);
+    assert.equal((await f.call(`simulator/${first.id}/event`, { event_type: "cancelled", fall_detected: true, cancel_elapsed_s: 3 }, operator)).status, 201);
+    assert.equal(f.engine.alerts.length, 0);
+    const result = await f.call(`simulator/${first.id}/event`, { event_type: "manual_sos" }, operator);
+    assert.equal(result.status, 201);
+    const event = await result.json();
+    assert.equal(event.gps_valid, false);
+    assert.equal(event.latitude, null);
+    assert.equal(event.bpm_mean, null);
+    assert.equal(event.event_time_utc, null);
+    assert.equal(f.engine.alerts.length, 1);
+    assert.equal(f.engine.alerts[0].status, "emergency");
+    assert.equal((await f.call(`simulator/${first.id}/event`, { event_type: "cancelled" }, operator)).status, 400);
+    assert.equal((await f.call(`simulator/${first.id}/restart`, {}, operator)).status, 200);
+    assert.equal((await f.call(`simulator/${first.id}/event`, { event_type: "heartbeat" }, operator)).status, 201);
+    assert.equal(f.engine.alerts.length, 1);
+    assert.equal(simulated[1].latest, null);
+  } finally { await f.close(); }
+});

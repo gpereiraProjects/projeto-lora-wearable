@@ -64,6 +64,14 @@ O último comando exige PostgreSQL e permissão para criar bases. Cria uma base 
 
 ## Integração e limites
 
+### Dashboard FPort 3 em preparação
+
+O backend tem agora um modelo validado para os quatro eventos do wearable FPort 3 v1 (`manual_sos`, `automatic_alarm`, `cancelled`, `heartbeat`). O simulador emite apenas campos do contrato do wearable, com GPS/BPM válidos ou indisponíveis, posições distintas e estado local de emergência até reinício. Os eventos antigos dos endpoints normalizado/ChirpStack permanecem marcados como `legacy-normalized`; não são apresentados como uplinks FPort 3. A ligação MQTT à TTN e a conversão do envelope nativo ainda não existem.
+
+O limiar de contacto em falta inicia-se em 75 minutos e pode ser alterado pelo operador entre 31 e 1440 minutos. Heartbeats simulados são gerados inicialmente e depois a cada 30 minutos. Pausar um protótipo simulado interrompe o contacto periódico; o simulador também permite enviar eventos manuais para testar estados. Em modo de demonstração em memória, o estado perde-se ao reiniciar.
+
+Endpoints autenticados do operador: `POST /api/settings/contact` (`minutes`), `POST /api/simulator/:id/configure` (posição, validade GPS/BPM/UTC e pausa), `POST /api/simulator/:id/event` (tipo e causa) e `POST /api/simulator/:id/restart`. Os controlos antigos de cenários/«Estou bem» foram desativados na API por não corresponderem ao FPort 3.
+
 Percurso previsto: **dispositivo → SenseCAP M2 EU868 → The Things Stack Sandbox → API → dashboard**. A configuração do gateway cabe à restante equipa.
 
 O webhook normalizado e o adaptador ChirpStack anteriores são mantidos. O formato nativo The Things Stack, o subscritor MQTT, o firmware e os downlinks reais ainda precisam de integração. Ver [docs/integracao.md](docs/integracao.md).

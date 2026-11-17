@@ -7,52 +7,81 @@
 #include "accelerometer.h"
 #include "gps.h"
 #include "lorawan.h"
+
 #include <cstring>
 
+// Inicializa a consola, o OLED, o acesso ao ADC e a máquina de estados.
 void setup() {
   Serial.begin(115200);
   analogReadResolution(12);
-  screen::begin();
-  if (!beginAdcLock()) Serial.println("Falha no mutex ADC");
-  events::begin();
-  screen::show("Clique + 1,5 s", "para iniciar");
+  ecra::iniciar();
+
+  if (!iniciarMutexAdc()) {
+    Serial.println("Falha no mutex ADC");
+  }
+
+  eventos::iniciar();
+  ecra::mostrar("Clique + 1,5 s", "para iniciar");
 }
 
+// Atualiza estados, ecrã e diagnóstico periódico sem bloquear os sensores.
 void loop() {
-  uint32_t now=millis();
-  events::update(now);
-  static uint32_t lastDisplay=0,lastLog=0;
-  static uint32_t previousEcg=0,previousAcc=0,previousNmea=0;
-  if (now-lastDisplay>=cfg::DISPLAY_PERIOD_MS) {
-    lastDisplay=now;
-    if (!strcmp(events::status(),"Aguardar botao")) {
-      screen::show("Aguardar botao","Clique + segure 1,5s");
+  uint32_t agora = millis();
+  eventos::atualizar(agora);
+
+  static uint32_t ultimaAtualizacaoEcra = 0;
+  static uint32_t ultimoDiagnostico = 0;
+  static uint32_t amostrasEcgAnteriores = 0;
+  static uint32_t amostrasAcelerometroAnteriores = 0;
+  static uint32_t caracteresNmeaAnteriores = 0;
+
+  if (agora - ultimaAtualizacaoEcra >= configuracao::PERIODO_ECRA_MS) {
+    ultimaAtualizacaoEcra = agora;
+
+    if (!strcmp(eventos::descricaoEstado(), "Aguardar botao")) {
+      ecra::mostrar("Aguardar botao", "Clique + segure 1,5s");
     } else {
-    EcgSnapshot heart=ecg::snapshot();
-    AccSnapshot acc=accelerometer::snapshot();
-    GpsSnapshot pos=gpsSensor::snapshot();
-    char detail[64];
-    snprintf(detail,sizeof(detail),"ECG:%s ACC:%s\nGPS:%s TTN:%s\nBPM:%u CAL:PEND",
-             heart.signal?"OK":"--",acc.samples && now-acc.lastSampleMs<100?"OK":"--",
-             pos.fix?"FIX":"--",lorawan::joined()?"OK":"--",
-             heart.bpmValid?heart.bpm:0);
-    screen::show(events::status(),detail);
+      LeituraEcg coracao = ecg::obterLeitura();
+      LeituraAcelerometro aceleracao = acelerometro::obterLeitura();
+      LeituraGps posicao = sensorGps::obterLeitura();
+      char detalhes[64];
+
+      snprintf(detalhes, sizeof(detalhes),
+               "ECG:%s ACC:%s\nGPS:%s TTN:%s\nBPM:%u CAL:PEND",
+               coracao.sinalValido ? "OK" : "--",
+               aceleracao.amostras && agora - aceleracao.ultimaAmostraMs < 100 ? "OK" : "--",
+               posicao.posicaoValida ? "FIX" : "--", lorawan::ligadoARede() ? "OK" : "--",
+               coracao.bpmValido ? coracao.bpm : 0);
+      ecra::mostrar(eventos::descricaoEstado(), detalhes);
     }
   }
-  if (now-lastLog>=cfg::DIAG_PERIOD_MS) {
-    uint32_t elapsed=lastLog?now-lastLog:cfg::DIAG_PERIOD_MS;
-    lastLog=now;
-    EcgSnapshot heart=ecg::snapshot();
-    AccSnapshot acc=accelerometer::snapshot();
-    GpsSnapshot pos=gpsSensor::snapshot();
-    Serial.printf("diag ecg_hz=%lu ecg_gaps=%lu bpm=%u acc_hz=%lu acc_gaps=%lu nmea_delta=%lu nmea_err=%lu gps_fix=%d join=%d err=%d\n",
-      (unsigned long)((heart.samples-previousEcg)*1000UL/elapsed),
-      (unsigned long)heart.gaps,heart.bpmValid?heart.bpm:0,
-      (unsigned long)((acc.samples-previousAcc)*1000UL/elapsed),
-      (unsigned long)acc.gaps,(unsigned long)(pos.chars-previousNmea),
-      (unsigned long)pos.checksums,
-      pos.fix?1:0,lorawan::joined()?1:0,lorawan::lastError());
-    previousEcg=heart.samples; previousAcc=acc.samples; previousNmea=pos.chars;
+
+  if (agora - ultimoDiagnostico >= configuracao::PERIODO_DIAGNOSTICO_MS) {
+    uint32_t decorrido = ultimoDiagnostico
+                            ? agora - ultimoDiagnostico
+                            : configuracao::PERIODO_DIAGNOSTICO_MS;
+    ultimoDiagnostico = agora;
+
+    LeituraEcg coracao = ecg::obterLeitura();
+    LeituraAcelerometro aceleracao = acelerometro::obterLeitura();
+    LeituraGps posicao = sensorGps::obterLeitura();
+
+    Serial.printf(
+        "diag ecg_hz=%lu ecg_gaps=%lu bpm=%u acc_hz=%lu acc_gaps=%lu "
+        "nmea_delta=%lu nmea_err=%lu gps_fix=%d join=%d err=%d\n",
+        (unsigned long)((coracao.amostras - amostrasEcgAnteriores) * 1000UL / decorrido),
+        (unsigned long)coracao.lacunas, coracao.bpmValido ? coracao.bpm : 0,
+        (unsigned long)((aceleracao.amostras - amostrasAcelerometroAnteriores) *
+                        1000UL / decorrido),
+        (unsigned long)aceleracao.lacunas,
+        (unsigned long)(posicao.caracteresNmea - caracteresNmeaAnteriores),
+        (unsigned long)posicao.errosChecksum, posicao.posicaoValida ? 1 : 0,
+        lorawan::ligadoARede() ? 1 : 0, lorawan::ultimoErro());
+
+    amostrasEcgAnteriores = coracao.amostras;
+    amostrasAcelerometroAnteriores = aceleracao.amostras;
+    caracteresNmeaAnteriores = posicao.caracteresNmea;
   }
-  delay(cfg::MAIN_POLL_MS);
+
+  delay(configuracao::PERIODO_CICLO_MS);
 }

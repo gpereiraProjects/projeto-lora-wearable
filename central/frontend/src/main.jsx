@@ -39,6 +39,7 @@ import {
 } from "./DeviceManagement.jsx";
 import { AlertModal } from "./AlertModal.jsx";
 import { DeviceMap } from "./DeviceMap.jsx";
+import { WearableDashboard } from "./WearableDashboard.jsx";
 import "./style.css";
 const statuses = {
   warning: "Aviso",
@@ -298,10 +299,11 @@ function Mobile({ user, onLogout }) {
                   ? (device.devEui ?? "DevEUI por associar")
                   : "Simulado"
                 : "Não atribuído"}
-              . Último contacto: {date(device?.lastSeen ?? null)}. SOS e
-              confirmação são feitos nos botões do dispositivo.
+              . Último contacto: {date(device?.latest?.event_type ? device.lastSeen : null)}. O botão faz
+              SOS imediato no estado normal; uma suspeita automática só pode
+              ser cancelada localmente durante a janela de 7 segundos.
             </p>
-            <DeviceLocation device={device} />
+            <DeviceLocation device={device?.latest?.event_type ? device : { ...device, latest: null, lastSeen: null, gpsReport: null, lastGpsFix: null }} />
           </div>
         </section>
         {!work ? (
@@ -425,17 +427,17 @@ function Mobile({ user, onLogout }) {
         )}
         <section className="panel">
           <div className="panel-head">
-            <h2>Incidentes e pedidos de confirmação</h2>
+            <h2>Emergências do wearable</h2>
           </div>
           {state.alerts
-            .filter((a) => !a.resolvedAt)
+            .filter((a) => !a.resolvedAt && ["manual_sos", "automatic_alarm"].includes(a.kind))
             .map((a) => (
               <div className="form-stack incident" key={a.id}>
-                <strong>{faultLabels[a.kind]}</strong>
+                <strong>{a.kind === "manual_sos" ? "SOS manual" : "Emergência automática"}</strong>
                 <Badge danger>{statuses[a.status]}</Badge>
                 <p>
-                  Responde no botão “Estou bem” do dispositivo. A resposta não
-                  encerra o acompanhamento pelo escritório.
+                  O operador acompanha e encerra o incidente. O buzzer
+                  silenciar após 30 segundos não encerra a emergência no wearable.
                 </p>
               </div>
             ))}
@@ -1314,7 +1316,7 @@ function Application() {
   if (loading) return <p className="empty">A carregar…</p>;
   if (!user) return <Login onLogin={setUser} />;
   return user.role === "operator" ? (
-    <Office key={user.id} user={user} onLogout={logout} />
+    <WearableDashboard key={user.id} user={user} onLogout={logout} />
   ) : (
     <Mobile key={user.id} user={user} onLogout={logout} />
   );

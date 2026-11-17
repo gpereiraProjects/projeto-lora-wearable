@@ -8,6 +8,8 @@ Abrir `src.ino` na pasta `src` no Arduino IDE. Dependências previstas: platafor
 
 As constantes e os GPIO ficam em [`config.h`](config.h). Cada sensor tem um módulo próprio (`accelerometer`, `ecg`, `gps`). `events` controla estados, botão, buzzer e prioridade; `lorawan` gere OTAA, nonces e filas; `payload` codifica FPort 3; `display` mostra diagnóstico. O contrato binário está em [`../../protocol/README.md`](../../protocol/README.md).
 
+Os identificadores criados pelo projeto (funções, variáveis, tipos e constantes) usam português de Portugal sem acentos, para serem fáceis de ler no código. Os nomes dos ficheiros mantêm-se. `setup`, `loop`, `decodeUplink`, as APIs das bibliotecas e os campos do payload TTN conservam os nomes exigidos pelas respetivas interfaces.
+
 ## Estados e tempos
 
 1. Ao receber alimentação, o ESP32 arranca, inicializa OLED/botão e espera **um clique seguido de nova pressão de 1,5 s** para ativar a monitorização. Isto é espera lógica, não corte de alimentação.

@@ -1,137 +1,316 @@
 #include "ecg.h"
-#include "config.h"
-#include "adc_lock.h"
+
 #include "accelerometer.h"
+#include "adc_lock.h"
+#include "config.h"
+
 #include <esp_timer.h>
 #include <freertos/task.h>
 #include <math.h>
-namespace {
-SemaphoreHandle_t stateLock=nullptr;
-TaskHandle_t taskHandle=nullptr;
-esp_timer_handle_t timerHandle=nullptr;
-EcgSnapshot state;
-bool anomalyPending=false;
-uint32_t bpmSumSinceSend=0, bpmCountSinceSend=0;
-void tick(void*) { xTaskNotifyGive(taskHandle); }
 
-void task(void*) {
-  uint32_t started=millis(), lastSampleUs=0, windowAt=millis(), validSince=0;
-  uint16_t minAdc=4095,maxAdc=0, samples=0, clipped=0;
-  float baseline=0,filtered=0,amplitude=0,reference=0;
-  uint8_t bpmRing[5]={},ringCount=0,ringAt=0;
-  uint32_t lastPeak=0, changeSince=0,rrBadSince=0, lastAlarm=0;
-  bool armed=true, signal=false, filterReady=false;
+namespace {
+
+SemaphoreHandle_t mutexEstado = nullptr;
+TaskHandle_t referenciaTarefa = nullptr;
+esp_timer_handle_t referenciaTemporizador = nullptr;
+LeituraEcg estado;
+bool alteracaoPendente = false;
+uint32_t somaBpmDesdeEnvio = 0;
+uint32_t contagemBpmDesdeEnvio = 0;
+
+// Acorda a tarefa de ECG a cada período do temporizador.
+void notificarAmostragem(void*) {
+  xTaskNotifyGive(referenciaTarefa);
+}
+
+// Amostra o ADC, avalia o sinal e estima BPM e alterações persistentes.
+void tarefa(void*) {
+  uint32_t inicio = millis();
+  uint32_t ultimaAmostraUs = 0;
+  uint32_t inicioJanela = millis();
+  uint32_t sinalValidoDesde = 0;
+  uint16_t minimoAdc = 4095;
+  uint16_t maximoAdc = 0;
+  uint16_t amostras = 0;
+  uint16_t saturadas = 0;
+  float linhaBase = 0;
+  float filtrado = 0;
+  float amplitude = 0;
+  float referencia = 0;
+  uint8_t historicoBpm[5] = {};
+  uint8_t totalHistorico = 0;
+  uint8_t indiceHistorico = 0;
+  uint32_t ultimoPico = 0;
+  uint32_t alteracaoDesde = 0;
+  uint32_t rrIrregularDesde = 0;
+  uint32_t ultimoAlarme = 0;
+  bool armado = true;
+  bool sinalValido = false;
+  bool filtroPreparado = false;
+
   for (;;) {
-    ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
-    uint32_t nowUs=micros(),now=millis();
-    if (lastSampleUs && nowUs-lastSampleUs>cfg::ECG_GAP_US) {
-      xSemaphoreTake(stateLock,portMAX_DELAY); ++state.gaps; xSemaphoreGive(stateLock);
-      signal=false; filterReady=false; ringCount=0; lastPeak=0; validSince=0;
-      changeSince=rrBadSince=0;
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    uint32_t agoraUs = micros();
+    uint32_t agora = millis();
+
+    if (ultimaAmostraUs && agoraUs - ultimaAmostraUs > configuracao::LACUNA_ECG_US) {
+      xSemaphoreTake(mutexEstado, portMAX_DELAY);
+      ++estado.lacunas;
+      xSemaphoreGive(mutexEstado);
+
+      sinalValido = false;
+      filtroPreparado = false;
+      totalHistorico = 0;
+      ultimoPico = 0;
+      sinalValidoDesde = 0;
+      alteracaoDesde = rrIrregularDesde = 0;
     }
-    lastSampleUs=nowUs;
-    if (xSemaphoreTake(sensorAdcLock,pdMS_TO_TICKS(2))!=pdTRUE) continue;
-    uint16_t adc=analogRead(cfg::ECG);
-    xSemaphoreGive(sensorAdcLock);
-    minAdc=min(minAdc,adc); maxAdc=max(maxAdc,adc); ++samples;
-    if (adc<cfg::ECG_CLIP_LOW || adc>cfg::ECG_CLIP_HIGH) ++clipped;
-    if (now-windowAt>=1000) {
-      bool acceptable=samples>=cfg::ECG_QUALITY_MIN_SAMPLES && clipped<=2 &&
-        maxAdc-minAdc>=cfg::ECG_QUALITY_MIN_SPAN && maxAdc-minAdc<=cfg::ECG_QUALITY_MAX_SPAN;
-      if (!acceptable) {
-        signal=false; filterReady=false; ringCount=0; lastPeak=0; validSince=0;
-        changeSince=rrBadSince=0;
+    ultimaAmostraUs = agoraUs;
+
+    if (xSemaphoreTake(mutexAdcSensores, pdMS_TO_TICKS(2)) != pdTRUE) {
+      continue;
+    }
+    uint16_t leituraAdc = analogRead(configuracao::PINO_ECG);
+    xSemaphoreGive(mutexAdcSensores);
+
+    minimoAdc = min(minimoAdc, leituraAdc);
+    maximoAdc = max(maximoAdc, leituraAdc);
+    ++amostras;
+    if (leituraAdc < configuracao::SATURACAO_INFERIOR_ECG ||
+        leituraAdc > configuracao::SATURACAO_SUPERIOR_ECG) {
+      ++saturadas;
+    }
+
+    if (agora - inicioJanela >= 1000) {
+      bool aceitavel =
+          amostras >= configuracao::AMOSTRAS_MINIMAS_ECG && saturadas <= 2 &&
+          maximoAdc - minimoAdc >= configuracao::AMPLITUDE_MINIMA_ECG &&
+          maximoAdc - minimoAdc <= configuracao::AMPLITUDE_MAXIMA_ECG;
+
+      if (!aceitavel) {
+        sinalValido = false;
+        filtroPreparado = false;
+        totalHistorico = 0;
+        ultimoPico = 0;
+        sinalValidoDesde = 0;
+        alteracaoDesde = rrIrregularDesde = 0;
+      } else {
+        if (!sinalValidoDesde) {
+          sinalValidoDesde = agora;
+        }
+        sinalValido = agora - sinalValidoDesde >= configuracao::SINAL_ESTAVEL_ECG_MS;
       }
-      else { if (!validSince) validSince=now; signal=now-validSince>=cfg::ECG_SIGNAL_STABLE_MS; }
-      xSemaphoreTake(stateLock,portMAX_DELAY); state.signal=signal; xSemaphoreGive(stateLock);
-      windowAt=now; minAdc=4095; maxAdc=0; samples=clipped=0;
+
+      xSemaphoreTake(mutexEstado, portMAX_DELAY);
+      estado.sinalValido = sinalValido;
+      xSemaphoreGive(mutexEstado);
+
+      inicioJanela = agora;
+      minimoAdc = 4095;
+      maximoAdc = 0;
+      amostras = saturadas = 0;
     }
-    if (signal) {
-      if (!filterReady) { baseline=adc; filtered=amplitude=0; filterReady=true; armed=true; }
-      else {
-        baseline+=0.005f*(adc-baseline);
-        filtered+=0.18f*((adc-baseline)-filtered);
-        amplitude+=0.01f*(fabsf(filtered)-amplitude);
-        float threshold=fmaxf(18.0f,2.0f*amplitude);
-        if (filtered<threshold*0.4f) armed=true;
-        if (armed && filtered>threshold) {
-          armed=false;
-          if (lastPeak) {
-            uint32_t rr=now-lastPeak;
-            if (rr>=60000UL/cfg::ECG_MAX_BPM && rr<=60000UL/cfg::ECG_MIN_BPM) {
-              uint8_t bpm=60000UL/rr;
-              bpmRing[ringAt]=bpm; ringAt=(ringAt+1)%5; if (ringCount<5) ++ringCount;
-              float mean=0; for (uint8_t i=0;i<ringCount;++i) mean+=bpmRing[i]; mean/=ringCount;
-              AccSnapshot motion=accelerometer::snapshot();
-              bool stable=motion.samples>0 && now-motion.lastSampleMs<=100 && !motion.active;
-              if (stable && now-started<=cfg::ECG_STARTUP_MS)
-                reference=reference?0.8f*reference+0.2f*mean:mean;
-              else if (stable && reference==0) reference=mean;
-              bool changed=stable && reference>0 && fabsf(mean-reference)>=cfg::ECG_BPM_SHIFT;
-              if (changed) { if (!changeSince) changeSince=now; }
-              else { changeSince=0; if (stable && reference>0) reference=0.999f*reference+0.001f*mean; }
-              bool irregular=stable && ringCount==5;
+
+    if (sinalValido) {
+      if (!filtroPreparado) {
+        linhaBase = leituraAdc;
+        filtrado = amplitude = 0;
+        filtroPreparado = true;
+        armado = true;
+      } else {
+        linhaBase += 0.005f * (leituraAdc - linhaBase);
+        filtrado += 0.18f * ((leituraAdc - linhaBase) - filtrado);
+        amplitude += 0.01f * (fabsf(filtrado) - amplitude);
+        float limiar = fmaxf(18.0f, 2.0f * amplitude);
+
+        if (filtrado < limiar * 0.4f) {
+          armado = true;
+        }
+
+        if (armado && filtrado > limiar) {
+          armado = false;
+
+          if (ultimoPico) {
+            uint32_t intervaloRr = agora - ultimoPico;
+            if (intervaloRr >= 60000UL / configuracao::BPM_MAXIMO_ECG &&
+                intervaloRr <= 60000UL / configuracao::BPM_MINIMO_ECG) {
+              uint8_t bpm = 60000UL / intervaloRr;
+              historicoBpm[indiceHistorico] = bpm;
+              indiceHistorico = (indiceHistorico + 1) % 5;
+              if (totalHistorico < 5) {
+                ++totalHistorico;
+              }
+
+              float media = 0;
+              for (uint8_t indice = 0; indice < totalHistorico; ++indice) {
+                media += historicoBpm[indice];
+              }
+              media /= totalHistorico;
+
+              LeituraAcelerometro movimento = acelerometro::obterLeitura();
+              bool estavel = movimento.amostras > 0 &&
+                            agora - movimento.ultimaAmostraMs <= 100 && !movimento.emMovimento;
+
+              if (estavel && agora - inicio <= configuracao::INICIALIZACAO_ECG_MS) {
+                referencia = referencia ? 0.8f * referencia + 0.2f * media : media;
+              } else if (estavel && referencia == 0) {
+                referencia = media;
+              }
+
+              bool alterado = estavel && referencia > 0 &&
+                             fabsf(media - referencia) >= configuracao::ALTERACAO_BPM_ECG;
+              if (alterado) {
+                if (!alteracaoDesde) {
+                  alteracaoDesde = agora;
+                }
+              } else {
+                alteracaoDesde = 0;
+                if (estavel && referencia > 0) {
+                  referencia = 0.999f * referencia + 0.001f * media;
+                }
+              }
+
+              bool irregular = estavel && totalHistorico == 5;
               if (irregular) {
-                float avgRr=0,variance=0;
-                for (uint8_t i=0;i<5;++i) avgRr+=60000.0f/bpmRing[i];
-                avgRr/=5;
-                for (uint8_t i=0;i<5;++i) { float d=60000.0f/bpmRing[i]-avgRr; variance+=d*d; }
-                irregular=sqrtf(variance/5)/avgRr>=cfg::ECG_RR_CV;
+                float mediaRr = 0;
+                float variancia = 0;
+                for (uint8_t indice = 0; indice < 5; ++indice) {
+                  mediaRr += 60000.0f / historicoBpm[indice];
+                }
+                mediaRr /= 5;
+
+                for (uint8_t indice = 0; indice < 5; ++indice) {
+                  float delta = 60000.0f / historicoBpm[indice] - mediaRr;
+                  variancia += delta * delta;
+                }
+                irregular = sqrtf(variancia / 5) / mediaRr >= configuracao::VARIACAO_RR_ECG;
               }
-              if (irregular) { if (!rrBadSince) rrBadSince=now; } else rrBadSince=0;
-              bool alert=now-started>=cfg::ECG_STARTUP_MS &&
-                ((changeSince && now-changeSince>=cfg::ECG_CHANGE_MS) ||
-                 (rrBadSince && now-rrBadSince>=cfg::ECG_RR_IRREGULAR_MS));
-              xSemaphoreTake(stateLock,portMAX_DELAY);
-              state.bpm=(uint8_t)lroundf(mean); state.bpmValid=true;
-              state.referenceBpm=(uint8_t)lroundf(reference); state.startupComplete=now-started>=cfg::ECG_STARTUP_MS;
-              bpmSumSinceSend+=state.bpm; ++bpmCountSinceSend;
-              if (alert && (!lastAlarm || now-lastAlarm>=cfg::ECG_ALARM_COOLDOWN_MS)) {
-                state.anomaly=anomalyPending=true; lastAlarm=now;
+
+              if (irregular) {
+                if (!rrIrregularDesde) {
+                  rrIrregularDesde = agora;
+                }
+              } else {
+                rrIrregularDesde = 0;
               }
-              xSemaphoreGive(stateLock);
+
+              bool alerta =
+                  agora - inicio >= configuracao::INICIALIZACAO_ECG_MS &&
+                  ((alteracaoDesde &&
+                    agora - alteracaoDesde >=
+                        configuracao::DURACAO_ALTERACAO_ECG_MS) ||
+                   (rrIrregularDesde &&
+                    agora - rrIrregularDesde >= configuracao::DURACAO_RR_IRREGULAR_MS));
+
+              xSemaphoreTake(mutexEstado, portMAX_DELAY);
+              estado.bpm = (uint8_t)lroundf(media);
+              estado.bpmValido = true;
+              estado.bpmReferencia = (uint8_t)lroundf(referencia);
+              estado.arranqueConcluido =
+                  agora - inicio >= configuracao::INICIALIZACAO_ECG_MS;
+              somaBpmDesdeEnvio += estado.bpm;
+              ++contagemBpmDesdeEnvio;
+
+              if (alerta &&
+                  (!ultimoAlarme ||
+                   agora - ultimoAlarme >= configuracao::ESPERA_ALARME_ECG_MS)) {
+                estado.alteracaoCardiaca = alteracaoPendente = true;
+                ultimoAlarme = agora;
+              }
+              xSemaphoreGive(mutexEstado);
             }
           }
-          lastPeak=now;
+          ultimoPico = agora;
         }
       }
     }
-    xSemaphoreTake(stateLock,portMAX_DELAY);
-    ++state.samples; state.lastSampleMs=now;
-    if (!signal || !lastPeak || now-lastPeak>2500) state.bpmValid=false;
-    state.startupComplete=now-started>=cfg::ECG_STARTUP_MS;
-    xSemaphoreGive(stateLock);
+
+    xSemaphoreTake(mutexEstado, portMAX_DELAY);
+    ++estado.amostras;
+    estado.ultimaAmostraMs = agora;
+    if (!sinalValido || !ultimoPico || agora - ultimoPico > 2500) {
+      estado.bpmValido = false;
+    }
+    estado.arranqueConcluido = agora - inicio >= configuracao::INICIALIZACAO_ECG_MS;
+    xSemaphoreGive(mutexEstado);
   }
 }
-}
+
+}  // namespace
+
 namespace ecg {
-bool begin() {
-  stateLock=xSemaphoreCreateMutex(); if (!stateLock) return false;
-  analogSetPinAttenuation(cfg::ECG,ADC_11db);
-  if (xTaskCreatePinnedToCore(task,"ECG",cfg::ECG_STACK_BYTES,nullptr,cfg::ECG_PRIORITY,&taskHandle,1)!=pdPASS) return false;
-  esp_timer_create_args_t args={}; args.callback=tick; args.name="ecg200";
-  if (esp_timer_create(&args,&timerHandle)!=ESP_OK) return false;
-  return esp_timer_start_periodic(timerHandle,cfg::ECG_PERIOD_US)==ESP_OK;
+
+// Configura o ADC, cria a tarefa no núcleo 1 e inicia o temporizador.
+bool iniciar() {
+  mutexEstado = xSemaphoreCreateMutex();
+  if (!mutexEstado) {
+    return false;
+  }
+
+  analogSetPinAttenuation(configuracao::PINO_ECG, ADC_11db);
+  if (xTaskCreatePinnedToCore(tarefa, "ECG", configuracao::PILHA_ECG_BYTES, nullptr,
+                              configuracao::PRIORIDADE_ECG, &referenciaTarefa, 1) != pdPASS) {
+    return false;
+  }
+
+  esp_timer_create_args_t argumentos = {};
+  argumentos.callback = notificarAmostragem;
+  argumentos.name = "ecg200";
+  if (esp_timer_create(&argumentos, &referenciaTemporizador) != ESP_OK) {
+    return false;
+  }
+  return esp_timer_start_periodic(referenciaTemporizador, configuracao::PERIODO_ECG_US) == ESP_OK;
 }
-EcgSnapshot snapshot() {
-  EcgSnapshot result; if (!stateLock) return result;
-  xSemaphoreTake(stateLock,portMAX_DELAY); result=state; xSemaphoreGive(stateLock); return result;
+
+// Copia o estado ECG protegido pelo mutex da tarefa.
+LeituraEcg obterLeitura() {
+  LeituraEcg resultado;
+  if (!mutexEstado) {
+    return resultado;
+  }
+
+  xSemaphoreTake(mutexEstado, portMAX_DELAY);
+  resultado = estado;
+  xSemaphoreGive(mutexEstado);
+  return resultado;
 }
-bool takeAnomaly() {
-  if (!stateLock) return false;
-  xSemaphoreTake(stateLock,portMAX_DELAY); bool result=anomalyPending;
-  anomalyPending=false; state.anomaly=false; xSemaphoreGive(stateLock); return result;
+
+// Devolve uma alteração pendente uma única vez.
+bool consumirAlteracaoCardiaca() {
+  if (!mutexEstado) {
+    return false;
+  }
+
+  xSemaphoreTake(mutexEstado, portMAX_DELAY);
+  bool resultado = alteracaoPendente;
+  alteracaoPendente = false;
+  estado.alteracaoCardiaca = false;
+  xSemaphoreGive(mutexEstado);
+  return resultado;
 }
-uint8_t meanBpm() {
-  if (!stateLock) return 0;
-  xSemaphoreTake(stateLock,portMAX_DELAY);
-  uint8_t result=bpmCountSinceSend ? (uint8_t)(bpmSumSinceSend/bpmCountSinceSend):0;
-  xSemaphoreGive(stateLock); return result;
+
+// Calcula a média BPM sem limpar as medições acumuladas.
+uint8_t mediaBpm() {
+  if (!mutexEstado) {
+    return 0;
+  }
+
+  xSemaphoreTake(mutexEstado, portMAX_DELAY);
+  uint8_t resultado =
+      contagemBpmDesdeEnvio ? (uint8_t)(somaBpmDesdeEnvio / contagemBpmDesdeEnvio) : 0;
+  xSemaphoreGive(mutexEstado);
+  return resultado;
 }
-void clearMeanBpm() {
-  if (!stateLock) return;
-  xSemaphoreTake(stateLock,portMAX_DELAY);
-  bpmSumSinceSend=bpmCountSinceSend=0;
-  xSemaphoreGive(stateLock);
+
+// Limpa a média depois de um uplink aceite localmente pelo rádio.
+void limparMediaBpm() {
+  if (!mutexEstado) {
+    return;
+  }
+
+  xSemaphoreTake(mutexEstado, portMAX_DELAY);
+  somaBpmDesdeEnvio = contagemBpmDesdeEnvio = 0;
+  xSemaphoreGive(mutexEstado);
 }
-}
+
+}  // namespace ecg

@@ -21,7 +21,8 @@ import {
   ChirpStackUplinkAdapter,
 } from "./adapters.js";
 export function userSnapshot(s, u) {
-  if (u.role === "operator") return s;
+  const { seenEventKeys: _internalEventKeys, ...visible } = s;
+  if (u.role === "operator") return visible;
   const technicians = s.technicians.filter((t) => t.id === u.technicianId),
     ids = new Set(technicians.map((t) => t.deviceId));
   const since = Date.parse(
@@ -39,8 +40,8 @@ export function userSnapshot(s, u) {
       latest:
         d.latest && after(d.latest.timestamp) ? safeTelemetry(d.latest) : null,
       lastSeen: after(d.lastSeen) ? d.lastSeen : null,
-      gpsReport: after(d.gpsReport?.capturedAt) ? d.gpsReport : null,
-      lastGpsFix: after(d.lastGpsFix?.capturedAt) ? d.lastGpsFix : null,
+      gpsReport: after(d.gpsReport?.received_at ?? d.gpsReport?.capturedAt) ? d.gpsReport : null,
+      lastGpsFix: after(d.lastGpsFix?.received_at ?? d.lastGpsFix?.capturedAt) ? d.lastGpsFix : null,
     }));
   const alerts = s.alerts.filter((a) =>
     a.sessionId
@@ -49,7 +50,7 @@ export function userSnapshot(s, u) {
   );
   const alertIds = new Set(alerts.map((a) => a.id));
   return {
-    ...s,
+    ...visible,
     technicians,
     devices,
     telemetry: s.telemetry
@@ -254,7 +255,7 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
       let id = "";
       await change(() => {
         id = engine.startSession(u.technicianId, data).id;
-        engine.tick();
+        engine.tickWearables();
       });
       r.json({ id });
     } catch (e) {
@@ -271,7 +272,7 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
       const data = sessionActionSchema.parse(q.body);
       await change(() => {
         engine.updateSession(u.technicianId, String(q.params.id), data);
-        engine.tick();
+        engine.tickWearables();
       });
       r.json({ ok: true });
     } catch (e) {
@@ -342,8 +343,7 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
         );
         if (targets.some((d) => !d || d.source !== "simulated"))
           throw new Error("Seleciona apenas dispositivos simulados existentes");
-        for (const d of targets) d.faults = [...s.faults];
-        engine.tick();
+        throw new Error("Cenários antigos desativados; usa eventos FPort 3 no novo simulador");
       });
       r.json({ ok: true });
     } catch (e) {
@@ -362,6 +362,31 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
       next(e);
     }
   });
+  app.post("/api/settings/contact", async (q, r, next) => {
+    try {
+      await change(() => engine.setContactMissingMinutes(q.body.minutes));
+      r.json({ ok: true });
+    } catch (e) { next(e); }
+  });
+  app.post("/api/simulator/:id/configure", async (q, r, next) => {
+    try {
+      await change(() => engine.configureSimulation(String(q.params.id), q.body));
+      r.json({ ok: true });
+    } catch (e) { next(e); }
+  });
+  app.post("/api/simulator/:id/event", async (q, r, next) => {
+    try {
+      let event;
+      await change(() => { event = engine.simulateEvent(String(q.params.id), q.body); });
+      r.status(201).json(event);
+    } catch (e) { next(e); }
+  });
+  app.post("/api/simulator/:id/restart", async (q, r, next) => {
+    try {
+      await change(() => engine.restartSimulation(String(q.params.id)));
+      r.json({ ok: true });
+    } catch (e) { next(e); }
+  });
   app.post("/api/simulator/:id/confirm", async (q, r, next) => {
     try {
       await change(() => {
@@ -372,7 +397,7 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
           throw new Error(
             "Resposta simulada permitida apenas em dispositivos simulados",
           );
-        engine.confirm(String(q.params.id));
+        throw new Error("Resposta Estou bem indisponível no contrato FPort 3");
       });
       r.json({ ok: true });
     } catch (e) {
@@ -389,8 +414,7 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
             "simulated"
         )
           throw new Error("Escolhe um técnico simulado");
-        engine.startSession(t.id, startSessionSchema.parse(q.body));
-        engine.tick();
+        throw new Error("Sessões do simulador antigo desativadas; usa eventos FPort 3");
       });
       r.json({ ok: true });
     } catch (e) {

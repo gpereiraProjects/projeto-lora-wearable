@@ -17,6 +17,8 @@ Para mudar o destino, copiar `.env.example` para `.env.local`, definir `API_PROX
 
 ## Organização
 
+O operador entra no dashboard do wearable com seletor **Simulação / Real**. O modo Real só apresenta eventos do contrato FPort 3 e fica a aguardar uplinks até existir integração TTN; mensagens antigas não aparecem como medições deste firmware. O modo Simulação utiliza os mesmos tipos e campos, sempre identificados como fictícios. Há vista de contacto, mapa, BPM válido, emergências abertas, histórico e cancelamentos auditáveis. A interface de trabalhos e drone anterior continua no código, mas não é a vista ativa do operador nesta etapa.
+
 ```text
 frontend/
 ├── src/
