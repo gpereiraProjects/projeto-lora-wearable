@@ -35,7 +35,9 @@ backend/
 │   ├── app.js            # API HTTP, permissões e WebSocket
 │   ├── auth.js           # Contas e sessões
 │   ├── engine.js         # Dispositivos, trabalhos, simulador e alertas
-│   ├── adapters.js       # Descodificação e identidade dos uplinks
+│   ├── adapters.js       # Adaptadores de uplinks anteriores
+│   ├── wearable.js       # Contrato e validação dos eventos FPort 3
+│   ├── drone*.js         # Integrações experimentais de drones
 │   ├── store.js          # PostgreSQL
 │   ├── domain/contracts.js  # Validação dos dados com Zod
 │   └── *.test.js         # Testes do sistema
@@ -64,7 +66,7 @@ O último comando exige PostgreSQL e permissão para criar bases. Cria uma base 
 
 ## Integração e limites
 
-### Dashboard FPort 3 em preparação
+### Dashboard e simulador FPort 3
 
 O backend tem agora um modelo validado para os quatro eventos do wearable FPort 3 v1 (`manual_sos`, `automatic_alarm`, `cancelled`, `heartbeat`). O simulador emite apenas campos do contrato do wearable, com GPS/BPM válidos ou indisponíveis, posições distintas e estado local de emergência até reinício. Os eventos antigos dos endpoints normalizado/ChirpStack permanecem marcados como `legacy-normalized`; não são apresentados como uplinks FPort 3. A ligação MQTT à TTN e a conversão do envelope nativo ainda não existem.
 
@@ -74,9 +76,9 @@ Endpoints autenticados do operador: `POST /api/settings/contact` (`minutes`), `P
 
 Percurso previsto: **dispositivo → SenseCAP M2 EU868 → The Things Stack Sandbox → API → dashboard**. A configuração do gateway cabe à restante equipa.
 
-O webhook normalizado e o adaptador ChirpStack anteriores são mantidos. O formato nativo The Things Stack, o subscritor MQTT, o firmware e os downlinks reais ainda precisam de integração. Ver [docs/integracao.md](docs/integracao.md).
+O webhook normalizado e o adaptador ChirpStack anteriores são mantidos. O formato nativo The Things Stack, o subscritor MQTT e o descodificador binário FPort 3 ainda precisam de integração. O firmware FPort 3 está escrito, mas por compilar e testar na placa; o protocolo atual não requer downlinks de aplicação. Ver [docs/integracao.md](docs/integracao.md).
 
-Identificação real por DevEUI registado. O simulador não inventa leituras para dispositivos reais. GPS exclusivamente do dispositivo. «Estou bem» regista uma resposta, mas só o operador encerra o incidente. Limiares experimentais, a calibrar no hardware. Sem email/SMS, notificações push ou controlo de voo Tello.
+Identificação real por DevEUI registado. O simulador não inventa leituras para dispositivos reais. GPS exclusivamente do dispositivo. O contrato FPort 3 não inclui resposta «Estou bem»; o cancelamento de suspeita fica em auditoria e só o operador encerra um incidente ativo. Limiares experimentais, a calibrar no hardware. Sem email/SMS, notificações push ou controlo de voo Tello. A execução [ArduPilot SITL](docs/sitl-execution.md) é experimental, separada do Tello e desativada por omissão.
 
 A API escuta em `127.0.0.1`, usa cookies HttpOnly/SameSite e limita os dados de cada técnico. Não expor com credenciais de demonstração.
 

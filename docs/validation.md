@@ -10,7 +10,7 @@
 | Uplink de ensaio GPS + acelerómetro | Evento de dados na aplicação TTN com payload identificável, GPS marcado válido apenas com fix e leituras do acelerómetro descodificáveis. | Quatro uplinks confirmados na TTN, todos sem fix GPS. O quarto contém um valor Y inválido se interpretado em mV; versão exata do firmware por confirmar. |
 | DevNonce OTAA | Reinícios e novas tentativas de join usam DevNonces inéditos. | Falha anterior `DevNonce has already been used`. Depois houve joins aceites e uplinks, mas a persistência da versão atual ainda precisa de teste após reinício sem reset na TTN. |
 | Entrega MQTT à central | Backend recebe, descodifica e guarda o uplink. | Por implementar e testar |
-| SOS | Alerta apresentado na central. | Por testar |
+| SOS | Alerta apresentado na central. | Modelo e simulador FPort 3 exercitados em software; firmware/TTN real por testar. |
 | Movimento normal | Sem alerta de queda. | Por testar |
 | Impacto sem imobilidade | Sem queda confirmada. | Por testar |
 | Queda simulada com imobilidade | Alerta de queda após a janela de cancelamento. | Por testar |
@@ -19,8 +19,8 @@
 | SEN0213: sinal ECG e elétrodos | Sinal analisável apenas com montagem e contacto adequados; BPM inválido quando não houver sinal suficiente. | Por testar; verificar se o módulo expõe indicação de elétrodos desligados. |
 | GPS NEO-M8N | Posição marcada inválida sem fix e coordenadas plausíveis quando houver fix. | Quatro uplinks sem fix; ligação, alimentação e receção NMEA por testar. |
 | Ensaio conjunto GPS + ADXL335 + SEN0213 | Uplink FPort 2 com 24 bytes, flags de validade para GPS e ECG, e valores comparáveis com o Monitor Série; leituras do ADXL335 avaliadas em ensaio físico. | Código e descodificador preparados; compilação, montagem, upload e receção na TTN por testar. |
-| Perda de comunicação | Dashboard indica último contacto e ausência de dados novos. | Por testar |
-| Mensagem repetida | Sem duplicação do alerta. | Por testar |
+| Perda de comunicação | Dashboard indica último contacto e ausência de dados novos. | Limiar configurável e pausa de dispositivo simulado implementados; percurso físico por testar. |
+| Mensagem repetida | Sem duplicação do alerta. | Deduplicação da API exercitada em testes de software; repetição pela TTN real por testar. |
 
 ## Resultados
 
@@ -57,9 +57,16 @@ O diagrama anterior do grupo mostra DFRobot SEN0213, ADXL335, NEO-M8N e dois bot
 
 - Foi criado o firmware em [`../firmware/src/`](../firmware/src/README.md), com módulos dos três sensores, tarefas FreeRTOS, botão, buzzer, OLED, fila LoRaWAN e payload versionado de 24 bytes na porta 3. O `credentials.h` local está ignorado pelo Git. Os quatro uplinks históricos **não** pertencem a esta versão.
 - O GPIO35 usado para ADXL335 X nos testes antigos é ADC da bateria no mapa LILYGO; o GPIO32 usado para ECG está associado ao DIO2 do rádio. O firmware novo propõe X/Y/Z em GPIO4/34/39, ECG em GPIO36, botão em GPIO13 e buzzer em GPIO23. **Pinagem, alimentação, tipo de buzzer e leituras pendentes de confirmação física.**
-- O formatter FPort 3 passou no teste local `node firmware/src/test_formatter.js` com payloads sintéticos e inválidos. O Arduino CLI está disponível, mas sem plataforma ESP32 nem bibliotecas e não consegue obter o índice por falta de acesso à rede; **compilação, upload e teste TTN desta versão não realizados**. A integração do backend com FPort 3 continua pendente.
+- O formatter FPort 3 passou no teste local `node firmware/src/js/test_formatter.js` com payloads sintéticos e inválidos. O Arduino CLI está disponível, mas sem plataforma ESP32 nem bibliotecas e não consegue obter o índice por falta de acesso à rede; **compilação, upload e teste TTN desta versão não realizados**. À data, a integração do backend com FPort 3 continuava pendente; ver a atualização de 2026-11-17 abaixo.
 - Ensaio necessário: verificar sequência clique + pressão de 1,5 s; SOS manual sem cancelamento; buzzer 0,5 s/1 s durante 7 s e SOS Morse + 1 s/5 s até 30 s; cancelamento auditável com pressão de 2,5 s iniciada antes do limite; prioridade em concorrência; heartbeat de 30 min; reinício e DevNonce; cadências e lacunas ECG/ADXL durante OTAA/uplinks; fix GPS e idade; calibração dos sensores e falsos alarmes. Registar tempos observados na TTN e no dashboard separadamente.
 - Simular falha prolongada de rede e vários eventos para medir a perda possível nas filas limitadas em RAM; repetir após reinício. O êxito local de `sendReceive` não confirma receção na TTN, pois os uplinks são não confirmados.
+
+### Estado da central em 2026-11-17 (sem novo ensaio físico)
+
+- O backend valida os quatro tipos de evento FPort 3 e o simulador permite observar heartbeats, SOS manual, alarme automático, cancelamento auditável, ausência de contacto e histórico no dashboard. O operador alterna entre **Simulação** e **Real**. Estes dados de demonstração são fictícios; não representam uplinks recebidos da LILYGO.
+- A receção MQTT da aplicação TTN e o descodificador binário FPort 3 no backend continuam por implementar. Não foi observado novo uplink FPort 3, fix GPS, calibração dos sensores ou reinício OTAA com DevNonce persistido.
+- A organização atual de `firmware/src/` coloca o sketch e o README na raiz, módulos C++ em `src/cpp/`, cabeçalhos em `src/headers/` e formatters JavaScript em `js/`. Esta reorganização não é evidência de compilação nem de funcionamento físico.
+- Verificação local de software: 68 testes do backend e 9 do frontend passaram; a verificação de sintaxe do backend, o build do frontend e o teste sintético do formatter FPort 3 também passaram. O atalho `central/iniciar-dashboard.ps1` iniciou e parou os serviços de demonstração em `127.0.0.1`. Os testes da API precisam de portas loopback disponíveis; a primeira tentativa no ambiente restrito falhou com `EACCES`, e a repetição com acesso local passou. Nenhum destes resultados valida sensores, rádio ou TTN.
 
 Preencher durante os ensaios: contagens de acertos, falhas e falsos alarmes; mensagens enviadas e recebidas; tempo entre evento e apresentação do alerta; qualidade do ECG em movimento; validade e plausibilidade das posições GPS; limitações observadas.
 

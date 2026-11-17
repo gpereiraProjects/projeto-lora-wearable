@@ -17,7 +17,7 @@ O identificador é um contador de 32 bits guardado na NVS antes de cada nova eme
 
 ## Bytes no FPort 3
 
-Todos os inteiros com mais de um byte são **big-endian**. O [formatter TTN](../firmware/src/ttn_payload_formatter.js) implementa esta tabela.
+Todos os inteiros com mais de um byte são **big-endian**. O [formatter TTN](../firmware/src/js/ttn_payload_formatter.js) implementa esta tabela.
 
 | Byte(s) | Campo | Interpretação |
 | --- | --- | --- |
@@ -38,6 +38,6 @@ Todos os inteiros com mais de um byte são **big-endian**. O [formatter TTN](../
 
 ## Estado de validação
 
-O formatter passou num teste local com payloads sintéticos (`node firmware/src/test_formatter.js`). Isto **não comprova** que o firmware compilou, que os sensores funcionam ou que o uplink chega à TTN ou ao dashboard. Antes de instalar o formatter na TTN ou adaptar o backend, validar bytes, tempos e campos num ensaio conjunto na placa. Os formatos dos [ensaios GPS/ADXL335](../firmware/tests/gps_acelerometro_ttn/README.md) e [GPS/ADXL335/SEN0213](../firmware/tests/tres_sensores_ttn/README.md) continuam separados nas portas 1 e 2.
+O formatter passou num teste local com payloads sintéticos (`node firmware/src/js/test_formatter.js`). Isto **não comprova** que o firmware compilou, que os sensores funcionam ou que o uplink chega à TTN ou ao dashboard. Antes de instalar o formatter na TTN ou adaptar o backend, validar bytes, tempos e campos num ensaio conjunto na placa. Os formatos dos [ensaios GPS/ADXL335](../firmware/tests/gps_acelerometro_ttn/README.md) e [GPS/ADXL335/SEN0213](../firmware/tests/tres_sensores_ttn/README.md) continuam separados nas portas 1 e 2.
 
 [`examples.json`](examples.json) continua sem payloads observados; adicionar pares de bytes e descodificação apenas após validar um uplink real desta versão.

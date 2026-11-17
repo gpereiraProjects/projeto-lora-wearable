@@ -1,14 +1,14 @@
-#include "events.h"
+#include "../headers/events.h"
 
-#include "accelerometer.h"
-#include "adc_lock.h"
-#include "button.h"
-#include "buzzer.h"
-#include "config.h"
-#include "ecg.h"
-#include "gps.h"
-#include "lorawan.h"
-#include "types.h"
+#include "../headers/accelerometer.h"
+#include "../headers/adc_lock.h"
+#include "../headers/button.h"
+#include "../headers/buzzer.h"
+#include "../headers/config.h"
+#include "../headers/ecg.h"
+#include "../headers/gps.h"
+#include "../headers/lorawan.h"
+#include "../headers/types.h"
 
 #include <Preferences.h>
 #include <esp_system.h>

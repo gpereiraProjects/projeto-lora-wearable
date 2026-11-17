@@ -8,7 +8,7 @@ Esta secção regista os componentes selecionados no diagrama do grupo. A dispon
 | :--- | :---: | :--- |
 | **Microcontrolador:** LILYGO LoRa V1.3 ESP32 (SX1276, 868 MHz, OLED) | 1 em uso + 1 de reserva | Processamento local, envio de dados e ecrã. Confirmar a revisão física. |
 | **Sensor ECG:** DFRobot SEN0213 (analógico) | 1 | Leitura experimental do sinal ECG e estimativa de BPM, ainda por validar. |
-| **Acelerómetro:** ADXL335 (analógico) | 1 | Leitura do movimento; deteção de quedas ainda por implementar e validar. |
+| **Acelerómetro:** ADXL335 (analógico) | 1 | Leitura do movimento e algoritmo de possível queda implementados no firmware modular; calibração e validação física pendentes. |
 | **Localização:** módulo GPS NEO-M8N | 1 | Posição quando houver fix válido; ainda não obtido nos uplinks documentados. |
 | **Interface:** botão momentâneo | 1 | Ativa a monitorização pela sequência clique + pressão; no normal pede SOS sem cancelamento; na janela de suspeita automática permite cancelar. Ligação por validar. |
 | **Aviso local:** buzzer | 1 | Aviso intermitente, SOS em Morse e silêncio após 30 s de emergência; modelo elétrico por confirmar. |

@@ -23,6 +23,8 @@ O operador entra no dashboard do wearable com seletor **Simulação / Real**. O 
 frontend/
 ├── src/
 │   ├── main.jsx                  # Aplicação React e navegação
+│   ├── WearableDashboard.jsx     # Vista ativa do operador
+│   ├── WearableMap.jsx           # Mapa do wearable
 │   ├── client.js                 # Pedidos à API e WebSocket
 │   ├── domain.js                 # Rótulos e modelo de apresentação GPS
 │   ├── DeviceMap.jsx             # Mapas geral e individual
@@ -37,7 +39,7 @@ frontend/
 └── package.json
 ```
 
-Inclui visão geral, técnicos, trabalhos, dispositivos, monitorização, alertas, histórico, simulador e perfis/hardware. A área do técnico permite registar o trabalho pelo telemóvel; a localização provém apenas do GPS do dispositivo.
+A vista ativa do operador inclui resumo, dispositivos, monitorização, incidentes, histórico e simulador do wearable. As páginas anteriores de técnicos, trabalhos e drone permanecem no código, mas não estão montadas nesta vista. A área do técnico continua acessível pelo telemóvel e permite registar o trabalho; a localização provém apenas do GPS do dispositivo.
 
 ## Build e testes
 
@@ -53,6 +55,6 @@ npm run preview
 
 O mapa geral mostra os dispositivos com posição conhecida; a lista inclui os que não têm GPS. A monitorização acompanha o escolhido. Posições antigas ou sem comunicação ficam identificadas. Alertas, emergências e dados simulados são distinguidos visualmente.
 
-O fundo OpenStreetMap requer Internet e mantém a atribuição. A ligação «Abrir no Google Maps» continua disponível. Sem localização pelo telemóvel ou despacho automático de drones.
+O fundo OpenStreetMap requer Internet e mantém a atribuição. A ligação «Abrir no Google Maps» pertence à interface anterior e não aparece na vista ativa do wearable. Sem localização pelo telemóvel ou despacho automático de drones.
 
-O modal dá prioridade a emergências e volta a avisar em caso de escalada. Dispensar o aviso não assume nem encerra o incidente. As contas de demonstração estão no README do backend. A API controla permissões e valida os dados em `../backend/src/domain/contracts.js`.
+A vista ativa apresenta incidentes abertos e permite ao operador assumir e encerrar cada um com resultado registado. O antigo modal de alertas permanece na interface anterior, fora desta vista. As contas de demonstração estão no [README do backend](../backend/README.md). A API controla permissões e valida os dados em `../backend/src/domain/contracts.js`.

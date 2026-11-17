@@ -1,6 +1,6 @@
-#include "button.h"
+#include "../headers/button.h"
 
-#include "config.h"
+#include "../headers/config.h"
 
 namespace {
 

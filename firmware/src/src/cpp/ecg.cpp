@@ -1,8 +1,8 @@
-#include "ecg.h"
+#include "../headers/ecg.h"
 
-#include "accelerometer.h"
-#include "adc_lock.h"
-#include "config.h"
+#include "../headers/accelerometer.h"
+#include "../headers/adc_lock.h"
+#include "../headers/config.h"
 
 #include <esp_timer.h>
 #include <freertos/task.h>

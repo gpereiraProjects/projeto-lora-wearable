@@ -1,14 +1,16 @@
 # Firmware modular do wearable
 
-**Estado em 14-11-2026: código preparado, ainda não compilado, carregado nem ensaiado na LILYGO.** Os quatro uplinks históricos pertencem aos ensaios anteriores; não validam este firmware, os três sensores em conjunto nem um fix GPS. O formatter FPort 3 foi verificado apenas com dados sintéticos em Node.js.
+**Estado em 17-11-2026: código preparado, ainda não compilado, carregado nem ensaiado na LILYGO.** Os quatro uplinks históricos pertencem aos ensaios anteriores; não validam este firmware, os três sensores em conjunto nem um fix GPS. O formatter FPort 3 foi verificado apenas com dados sintéticos em Node.js.
 
 ## Abrir e configurar
 
-Abrir `src.ino` na pasta `src` no Arduino IDE. Dependências previstas: plataforma Arduino-ESP32, RadioLib, TinyGPS++, Adafruit GFX e Adafruit SSD1306. É necessário ter um `credentials.h` **local** nesta pasta com `TTN_JOIN_EUI`, `TTN_DEV_EUI` e `TTN_APP_KEY`. Existe um exemplo sem segredos em [`credentials_template.h`](credentials_template.h); a cópia local das credenciais do ensaio já está ignorada pelo Git. Nunca publicar o conteúdo ou limpar a NVS sem considerar o histórico DevNonce na TTN.
+Abrir `src.ino` nesta pasta no Arduino IDE. Dependências previstas: plataforma Arduino-ESP32, RadioLib, TinyGPS++, Adafruit GFX e Adafruit SSD1306. É necessário ter um `credentials.h` **local** em `src/headers/` com `TTN_JOIN_EUI`, `TTN_DEV_EUI` e `TTN_APP_KEY`. Existe um exemplo sem segredos em [`src/headers/credentials_template.h`](src/headers/credentials_template.h); a cópia local das credenciais do ensaio continua ignorada pelo Git. Nunca publicar o conteúdo ou limpar a NVS sem considerar o histórico DevNonce na TTN.
 
-As constantes e os GPIO ficam em [`config.h`](config.h). Cada sensor tem um módulo próprio (`accelerometer`, `ecg`, `gps`). `events` controla estados, botão, buzzer e prioridade; `lorawan` gere OTAA, nonces e filas; `payload` codifica FPort 3; `display` mostra diagnóstico. O contrato binário está em [`../../protocol/README.md`](../../protocol/README.md).
+Esta pasta contém apenas o sketch [`src.ino`](src.ino) e este README na raiz. Os `.h` ficam em [`src/headers/`](src/headers/), os `.cpp` em [`src/cpp/`](src/cpp/) e os `.js` em [`js/`](js/). A segunda pasta `src` é necessária porque o [Arduino compila recursivamente o código dentro dela](https://docs.arduino.cc/arduino-cli/sketch-specification/#src-subfolder); os `.js` servem para o formatter TTN e testes locais, não para o ESP32.
 
-Os identificadores criados pelo projeto (funções, variáveis, tipos e constantes) usam português de Portugal sem acentos, para serem fáceis de ler no código. Os nomes dos ficheiros mantêm-se. `setup`, `loop`, `decodeUplink`, as APIs das bibliotecas e os campos do payload TTN conservam os nomes exigidos pelas respetivas interfaces.
+As constantes e os GPIO ficam em [`src/headers/config.h`](src/headers/config.h). Cada sensor tem um módulo próprio (`accelerometer`, `ecg`, `gps`). `events` controla estados, botão, buzzer e prioridade; `lorawan` gere OTAA, nonces e filas; `payload` codifica FPort 3; `display` mostra diagnóstico. O contrato binário está em [`../../protocol/README.md`](../../protocol/README.md).
+
+Os identificadores criados pelo projeto (funções, variáveis, tipos e constantes) usam português de Portugal sem acentos, para serem fáceis de ler no código. Os nomes dos ficheiros mantêm-se. `setup`, `loop`, `decodeUplink`, as APIs das bibliotecas e os campos do payload TTN conservam os nomes exigidos pelas respetivas interfaces. Para testar o formatter localmente, executar `node firmware/src/js/test_formatter.js` a partir da raiz do repositório.
 
 ## Estados e tempos
 

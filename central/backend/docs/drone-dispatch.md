@@ -1,6 +1,6 @@
 # Drone a partir de um alerta
 
-No aviso de incidente e no acompanhamento de alertas existe uma avaliação de apoio por drone.
+O backend conserva uma avaliação experimental de apoio por drone para incidentes com GPS. A vista atual do operador está centrada no wearable e não apresenta os controlos de drone; este fluxo pode ser exercitado pela API ou pela interface anterior, se voltar a ser montada.
 O destino é sempre a posição GPS registada no alerta, sem introdução manual de um destino diferente.
 A localização do técnico deve ser recente (até 5 minutos). Sem posição, com posição histórica ou com incidente encerrado, a preparação fica bloqueada.
 
@@ -43,6 +43,6 @@ Não é feita inferência sobre a meteorologia ao longo do percurso a partir dos
 - `POST /api/drone/missions/:id/approve`: missões de alerta voltam a validar a decisão, GPS, bateria e meteorologia antes de aprovar.
 - `POST /api/drone/missions/:id/execute` responde 501 por omissão. Com execução SITL ativada, exige confirmação de voo separada; ver `sitl-execution.md`. Preparar e aprovar continuam sem armar ou descolar.
 
-No frontend: abrir um alerta → **Avaliar envio do drone**. No aviso imediato, a avaliação abre automaticamente.
-Para receber as rotas novas, reiniciar o backend; o frontend em desenvolvimento atualiza automaticamente.
+Na interface anterior, abrir um alerta → **Avaliar envio do drone**. Essa interface permanece no código, mas não está montada na vista atual do operador; usar as rotas acima para ensaios da API.
+Após alterações ao backend, reiniciar o serviço. O frontend em desenvolvimento atualiza automaticamente.
 Testes: `npm test` e `npm run check` no backend; `npm test` e `npm run build` no frontend.

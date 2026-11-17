@@ -36,7 +36,7 @@ Os certificados foram emitidos para `192.168.1.92`. Se o router alterar o IP do 
 
 ## Confirmar dados
 
-No dashboard, iniciar sessão como operador e abrir **Drone** ou **Visão geral**. O módulo deve aparecer online mesmo sem fix GPS. Uma posição só aparece após um fix válido; a altitude é GPS sobre o nível médio do mar, e não altura de voo. O TT não recebe comandos de voo nesta integração.
+Consultar `GET /api/gps-drones` com sessão de operador para verificar o módulo: pode estar online mesmo sem fix GPS. A página **Drone** da interface anterior permanece no código, mas não está montada na vista atual do operador. Uma posição só aparece após um fix válido; a altitude é GPS sobre o nível médio do mar, e não altura de voo. O TT não recebe comandos de voo nesta integração.
 
 No Monitor Série a 115200 baud, `GPS HTTP status: 202` confirma uma nova amostra e `200` uma repetição idempotente. Fechar o Monitor Série antes de outro carregamento, pois ocupa a COM3.
 

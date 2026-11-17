@@ -1,6 +1,6 @@
-#include "buzzer.h"
+#include "../headers/buzzer.h"
 
-#include "config.h"
+#include "../headers/config.h"
 
 namespace {
 

@@ -8,11 +8,11 @@ Está previsto **um wearable**; a segunda placa ESP32/LoRa fica de reserva. Há 
 
 O gateway foi identificado como **SenseCAP M2 Multi-Platform** e configurado para a **The Things Network (TTN)**. Segundo a verificação feita na consola TTN, o gateway já aparece como **Connected**. Quatro uplinks da LILYGO chegaram à TTN, mas a entrega à central e as medições dos sensores ainda não foram validadas. Os detalhes estão em [`docs/validation.md`](docs/validation.md) e [`docs/gateway.md`](docs/gateway.md).
 
-O GPS faz parte do plano, embora nenhum dos quatro uplinks tenha demonstrado um fix. Não estão previstos GSR, oxímetro ou radar mmWave. O Tello está previsto apenas para uma demonstração supervisionada, se a integração for concluída e validada.
+O GPS faz parte do plano, embora nenhum dos quatro uplinks tenha demonstrado um fix. Não estão previstos GSR, oxímetro ou radar mmWave. O Tello está previsto apenas para uma demonstração supervisionada, se a integração for concluída e validada. Há também experiências separadas com [ArduPilot SITL](central/backend/docs/sitl-execution.md) e com [GPS de um RoboMaster TT por HTTPS](central/backend/docs/esp32-tt-https.md); nenhuma delas valida voo do Tello nem o wearable final.
 
 ## Iniciar o dashboard
 
-No PowerShell, a partir desta pasta, executar `./iniciar-dashboard.ps1`. O script verifica Node.js e as dependências, inicia backend e dashboard em modo de demonstração, e abre `http://127.0.0.1:5173/`. Mantém o terminal aberto; `Ctrl+C` para os dois processos. O modo de demonstração guarda dados apenas em memória. A ligação real à TTN ainda não está implementada.
+No PowerShell, a partir desta pasta, executar `./central/iniciar-dashboard.ps1`. O script verifica Node.js e as dependências, inicia backend e dashboard em modo de demonstração, e abre `http://127.0.0.1:5173/`. Mantém o terminal aberto; `Ctrl+C` para os dois processos. O modo de demonstração guarda dados apenas em memória. A ligação real à TTN ainda não está implementada.
 
 ## Organização
 

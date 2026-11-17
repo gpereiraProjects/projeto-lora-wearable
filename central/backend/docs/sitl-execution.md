@@ -26,7 +26,9 @@ O script configura o failsafe antes do arranque: `MAV_GCS_SYSID=254`, `FS_GCS_EN
 O controlador lê e verifica estes parâmetros por MAVLink; não altera parâmetros em execução nem desativa verificações de armamento.
 São mantidos os fluxos de posição e estado na porta de leitura.
 
-## No frontend
+## Interface experimental e API
+
+Os passos abaixo descrevem a interface anterior de drone, que permanece no código mas não está montada na vista atual do operador. Para ensaios sem essa interface, usar as [rotas de despacho](drone-dispatch.md) e as rotas de execução indicadas abaixo, com sessão de operador.
 
 1. Criar ou abrir um alerta com GPS recente, avaliar as condições e preparar um rascunho.
 2. Rever e aprovar a missão simulada.

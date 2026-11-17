@@ -1,9 +1,9 @@
-#include "lorawan.h"
+#include "../headers/lorawan.h"
 
-#include "config.h"
-#include "ecg.h"
-#include "gps.h"
-#include "payload.h"
+#include "../headers/config.h"
+#include "../headers/ecg.h"
+#include "../headers/gps.h"
+#include "../headers/payload.h"
 
 #include <Preferences.h>
 #include <RadioLib.h>
@@ -11,7 +11,7 @@
 #include <freertos/queue.h>
 #include <freertos/task.h>
 
-#include "credentials.h"
+#include "../headers/credentials.h"
 
 namespace {
 

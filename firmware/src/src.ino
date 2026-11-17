@@ -1,12 +1,12 @@
-#include "config.h"
-#include "types.h"
-#include "adc_lock.h"
-#include "events.h"
-#include "display.h"
-#include "ecg.h"
-#include "accelerometer.h"
-#include "gps.h"
-#include "lorawan.h"
+#include "src/headers/config.h"
+#include "src/headers/types.h"
+#include "src/headers/adc_lock.h"
+#include "src/headers/events.h"
+#include "src/headers/display.h"
+#include "src/headers/ecg.h"
+#include "src/headers/accelerometer.h"
+#include "src/headers/gps.h"
+#include "src/headers/lorawan.h"
 
 #include <cstring>
 

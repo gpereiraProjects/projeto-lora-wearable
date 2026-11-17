@@ -6,7 +6,7 @@ Fluxo acordado: LILYGO → SenseCAP M2-EU868 → The Things Stack Sandbox → ba
 
 O código da API está em `backend/src`, em JavaScript. O dashboard React + Vite está em `frontend/src`, com JavaScript e JSX. Cada pasta instala as suas dependências e não existe pacote partilhado. A validação das mensagens está em `backend/src/domain/contracts.js`.
 
-O gateway já está ligado ao The Things Stack Sandbox. O adaptador nativo deste servidor ainda não está implementado: o webhook abaixo recebe um formato normalizado por um bridge de confiança. O decoder ChirpStack é mantido por compatibilidade e não deve ser ligado diretamente ao formato nativo do The Things Stack.
+O gateway já está ligado ao The Things Stack Sandbox. O backend valida eventos FPort 3 gerados pelo simulador, mas o adaptador nativo deste servidor ainda não está implementado: o webhook abaixo recebe um formato normalizado por um bridge de confiança. O decoder ChirpStack é mantido por compatibilidade e não deve ser ligado diretamente ao formato nativo do The Things Stack.
 
 Cada protótipo real deve ter um DevEUI próprio, configurado no firmware LoRaWAN e registado no servidor de rede. O dashboard associa esse DevEUI ao ID interno do protótipo, por exemplo PROTO-01. O ID interno identifica o registo da aplicação; não substitui o DevEUI.
 
@@ -14,7 +14,7 @@ No separador Dispositivos:
 1. Registar ID interno, nome, origem real e DevEUI, ou registar primeiro e associar o DevEUI depois.
 2. O DevEUI tem 16 caracteres hexadecimais. São aceites separadores ":" e "-"; o backend conserva maiúsculas sem separadores.
 3. O mesmo DevEUI não pode estar associado a dois protótipos.
-4. Em Técnicos, escolher o dispositivo de cada técnico e guardar. Uma atribuição existente tem de ser removida antes de passar o dispositivo a outra pessoa.
+4. A atribuição de um dispositivo a um técnico continua disponível na API/interface anterior; a vista ativa do operador está centrada no wearable e não apresenta o separador Técnicos.
 5. Não é possível iniciar um trabalho real sem dispositivo/DevEUI associado, nem trocar essas associações com trabalhos ativos.
 
 Na receção, o backend procura o DevEUI nos dispositivos reais registados e escolhe o ID interno correspondente. Emissores desconhecidos são rejeitados, não criados automaticamente. O gateway é partilhado por vários dispositivos e não é usado como identidade do técnico.
@@ -85,7 +85,7 @@ Fontes oficiais consultadas:
 
 SenseCapMqttAdapter reutiliza o decoder de eventos ChirpStack v4; ainda não existe cliente MQTT/subscrição configurado. O transporte futuro deve autenticar-se no broker, receber apenas tópicos autorizados e encaminhar pelo mesmo Engine.ingestUplink. Não chamar diretamente o motor com um deviceId fornecido por rádio.
 
-O payload binário do sensor não necessita de transportar o ID interno do dashboard, o DevEUI ou um UUID do servidor em cada mensagem: o servidor fornece a identidade no evento de integração. O [firmware modular](../../../protocol/README.md) codifica FPort 3 com 24 bytes versionados, SOS manual, emergência automática, cancelamento auditável e heartbeat de 30 minutos. O backend ainda não implementa este codec nem a subscrição MQTT da TTN. O ECG bruto não é enviado; os algoritmos e a cadência de rádio ainda não foram validados na placa.
+O payload binário do sensor não necessita de transportar o ID interno do dashboard, o DevEUI ou um UUID do servidor em cada mensagem: o servidor fornece a identidade no evento de integração. O [firmware modular](../../../protocol/README.md) codifica FPort 3 com 24 bytes versionados, SOS manual, emergência automática, cancelamento auditável e heartbeat de 30 minutos. O backend já implementa o modelo de eventos e a simulação FPort 3, mas ainda não implementa a descodificação binária nem a subscrição MQTT da TTN. O ECG bruto não é enviado; os algoritmos e a cadência de rádio ainda não foram validados na placa.
 
 ## GPS e botões
 
@@ -115,4 +115,4 @@ Coordenadas em graus decimais; accuracy em metros ou null se desconhecida; altit
 
 O backend preserva a última posição válida. Não existe recolha de localização do telemóvel. SEN0213 exige cálculo de bpm/qualidade no firmware e ADXL335 exige amostragem/calibração local. O formato FPort 3 não envia `iAmOk`: o cancelamento de suspeita é um evento próprio para auditoria e o SOS manual não pode ser cancelado no wearable. Os campos `fall`, `sos` e `iAmOk` aqui descritos pertencem ao contrato anterior do backend; é necessária adaptação explícita antes de integrar o dispositivo real.
 
-O firmware contém lógica local para o buzzer, ainda por testar na placa; não recebe comandos de buzzer/LED por downlink. Não há comando de voo nem despacho do Tello implementado.
+O firmware contém lógica local para o buzzer, ainda por testar na placa; não recebe comandos de buzzer/LED por downlink. Não há comando de voo nem despacho do Tello implementado. As experiências com ArduPilot SITL são separadas do Tello.

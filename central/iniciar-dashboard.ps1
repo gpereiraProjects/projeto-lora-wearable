@@ -6,8 +6,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $projectRoot = $PSScriptRoot
-$backendDir = Join-Path $projectRoot 'central\backend'
-$frontendDir = Join-Path $projectRoot 'central\frontend'
+$backendDir = Join-Path $projectRoot 'backend'
+$frontendDir = Join-Path $projectRoot 'frontend'
 $dashboardUrl = 'http://127.0.0.1:5173/'
 $backendUrl = 'http://127.0.0.1:3001/api/health'
 $backendProcess = $null

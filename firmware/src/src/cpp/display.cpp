@@ -1,6 +1,6 @@
-#include "display.h"
+#include "../headers/display.h"
 
-#include "config.h"
+#include "../headers/config.h"
 
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>

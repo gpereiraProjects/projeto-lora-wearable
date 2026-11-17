@@ -1,6 +1,6 @@
-#include "gps.h"
+#include "../headers/gps.h"
 
-#include "config.h"
+#include "../headers/config.h"
 
 #include <TinyGPS++.h>
 #include <freertos/task.h>

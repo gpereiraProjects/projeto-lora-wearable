@@ -1,4 +1,4 @@
-#include "adc_lock.h"
+#include "../headers/adc_lock.h"
 
 SemaphoreHandle_t mutexAdcSensores = nullptr;
 
