@@ -4,17 +4,12 @@
 
 namespace {
 
-bool armado = false;
 bool estavel = false;
 bool ultimaLeituraBruta = false;
-bool ativacaoPendente = false;
 bool sosPendente = false;
-bool primeiroClique = false;
-bool pressaoConsumida = false;
 
 uint32_t alteracaoBrutaEm = 0;
 uint32_t inicioPressao = 0;
-uint32_t primeiroCliqueEm = 0;
 
 }  // namespace
 
@@ -23,15 +18,11 @@ namespace botao {
 // Liga o pull-up interno para que uma pressão feche o GPIO à massa.
 void iniciar() {
   pinMode(configuracao::PINO_BOTAO, INPUT_PULLUP);
-}
-
-// Define se o botão já pode produzir SOS e limpa eventos antigos.
-void definirAtivado(bool valor) {
-  armado = valor;
-  primeiroClique = false;
-  ativacaoPendente = false;
+  estavel = digitalRead(configuracao::PINO_BOTAO) == LOW;
+  ultimaLeituraBruta = estavel;
+  alteracaoBrutaEm = millis();
+  inicioPressao = estavel ? alteracaoBrutaEm : 0;
   sosPendente = false;
-  pressaoConsumida = false;
 }
 
 // Devolve o estado do botão após antirressalto.
@@ -39,7 +30,7 @@ bool premido() {
   return estavel;
 }
 
-// Aplica antirressalto e reconhece clique, pressão de ativação e SOS.
+// Aplica antirressalto e reconhece uma nova pressão como pedido de SOS.
 void atualizar(uint32_t agora) {
   bool leituraBruta = digitalRead(configuracao::PINO_BOTAO) == LOW;
 
@@ -52,33 +43,9 @@ void atualizar(uint32_t agora) {
     estavel = leituraBruta;
     if (estavel) {
       inicioPressao = agora;
-      pressaoConsumida = false;
-      if (armado) {
-        sosPendente = true;
-      }
-    } else if (!armado && !pressaoConsumida) {
-      primeiroClique = true;
-      primeiroCliqueEm = agora;
+      sosPendente = true;
     }
   }
-
-  if (!armado && primeiroClique && agora - primeiroCliqueEm > configuracao::SEGUNDA_PRESSAO_MS) {
-    primeiroClique = false;
-  }
-
-  if (!armado && estavel && primeiroClique && inicioPressao > primeiroCliqueEm &&
-      agora - inicioPressao >= configuracao::PRESSAO_ATIVACAO_MS) {
-    ativacaoPendente = true;
-    pressaoConsumida = true;
-    primeiroClique = false;
-  }
-}
-
-// Devolve e limpa a ativação pendente.
-bool consumirAtivacao() {
-  bool resultado = ativacaoPendente;
-  ativacaoPendente = false;
-  return resultado;
 }
 
 // Devolve e limpa o pedido de SOS pendente.

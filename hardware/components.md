@@ -10,7 +10,7 @@ Esta secção regista os componentes selecionados no diagrama do grupo. A dispon
 | **Sensor ECG:** DFRobot SEN0213 (analógico) | 1 | Leitura experimental do sinal ECG e estimativa de BPM, ainda por validar. |
 | **Acelerómetro:** ADXL335 (analógico) | 1 | Leitura do movimento e algoritmo de possível queda implementados no firmware modular; calibração e validação física pendentes. |
 | **Localização:** módulo GPS NEO-M8N | 1 | Posição quando houver fix válido; ainda não obtido nos uplinks documentados. |
-| **Interface:** botão momentâneo | 1 | Ativa a monitorização pela sequência clique + pressão; no normal pede SOS sem cancelamento; na janela de suspeita automática permite cancelar. Ligação por validar. |
+| **Interface:** botão momentâneo | 1 | No normal pede SOS manual sem cancelamento; na janela de suspeita automática permite cancelar com pressão prolongada. A monitorização começa ao ligar a placa. Ligação por validar. |
 | **Aviso local:** buzzer | 1 | Aviso intermitente, SOS em Morse e silêncio após 30 s de emergência; modelo elétrico por confirmar. |
 | **Alimentação:** powerbank USB ou Li-Po 3,7 V / 4200 mAh | 1 | Alternativas por ensaiar. Confirmar proteção da Li-Po, conector, polaridade e autonomia; a LoRa32 V1.3 não inclui BMS. |
 

@@ -4,7 +4,7 @@
 
 namespace eventos {
 
-// Inicializa o botão e o buzzer antes da ativação lógica.
+// Inicializa o botão, o buzzer, os sensores e a rede ao ligar a placa.
 void iniciar();
 
 // Processa botão, sensores, alarmes e criação de eventos.

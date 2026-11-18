@@ -15,8 +15,8 @@
 
 namespace {
 
-enum class Modo { Aguardar, Inicializar, Normal, Suspeita, Alarme };
-Modo modo = Modo::Aguardar;
+enum class Modo { Inicializar, Normal, Suspeita, Alarme, Falha };
+Modo modo = Modo::Inicializar;
 
 uint32_t ativadoEm = 0;
 uint32_t ultimoSinalPeriodico = 0;
@@ -84,17 +84,34 @@ void ativarAlarme(TipoEvento tipo, uint32_t identificador, uint32_t agora) {
 
 namespace eventos {
 
-// Prepara o botão e o buzzer enquanto o wearable aguarda ativação.
+// Inicia o botão, o buzzer, os sensores e a rede ao ligar a placa.
 void iniciar() {
   botao::iniciar();
   avisador::iniciar();
+
+  if (!mutexAdcSensores) {
+    modo = Modo::Falha;
+    Serial.println("ADC mutex indisponivel; monitorizacao parada");
+    return;
+  }
+
+  ativadoEm = ultimoSinalPeriodico = millis();
+  bool acelerometroOk = acelerometro::iniciar();
+  bool ecgOk = ecg::iniciar();
+  bool gpsOk = sensorGps::iniciar();
+  bool redeOk = lorawan::iniciar();
+
+  if (!acelerometroOk || !ecgOk || !gpsOk || !redeOk) {
+    Serial.printf("Falha tarefa ACC=%d ECG=%d GPS=%d TTN=%d\n",
+                  acelerometroOk, ecgOk, gpsOk, redeOk);
+  }
+  modo = Modo::Inicializar;
+  Serial.println("Monitorizacao iniciada; diagnostico ECG 10 s");
 }
 
 // Descreve o estado atual para apresentação no OLED.
 const char* descricaoEstado() {
   switch (modo) {
-    case Modo::Aguardar:
-      return "Aguardar botao";
     case Modo::Inicializar:
       return "A verificar";
     case Modo::Normal:
@@ -103,42 +120,23 @@ const char* descricaoEstado() {
       return "Suspeita: cancelar?";
     case Modo::Alarme:
       return "EMERGENCIA";
+    case Modo::Falha:
+      return "Falha inicializacao";
   }
   return "Estado desconhecido";
 }
 
-// Processa ativação, pedidos SOS, suspeitas, cancelamentos e heartbeats.
+// Processa pedidos SOS, suspeitas, cancelamentos e heartbeats.
 void atualizar(uint32_t agora) {
   botao::atualizar(agora);
   avisador::atualizar(agora);
 
-  if (temNaoEnviado && lorawan::enfileirar(naoEnviado)) {
-    temNaoEnviado = false;
+  if (modo == Modo::Falha) {
+    return;
   }
 
-  if (modo == Modo::Aguardar) {
-    if (!botao::consumirAtivacao()) {
-      return;
-    }
-    if (!mutexAdcSensores) {
-      Serial.println("ADC mutex indisponivel; ativacao recusada");
-      return;
-    }
-
-    botao::definirAtivado(true);
-    ativadoEm = ultimoSinalPeriodico = agora;
-    bool acelerometroOk = acelerometro::iniciar();
-    bool ecgOk = ecg::iniciar();
-    bool gpsOk = sensorGps::iniciar();
-    bool redeOk = lorawan::iniciar();
-
-    if (!acelerometroOk || !ecgOk || !gpsOk || !redeOk) {
-      Serial.printf("Falha tarefa ACC=%d ECG=%d GPS=%d TTN=%d\n",
-                    acelerometroOk, ecgOk, gpsOk, redeOk);
-    }
-    modo = Modo::Inicializar;
-    Serial.println("Ativado; diagnostico de sensores 10 s");
-    return;
+  if (temNaoEnviado && lorawan::enfileirar(naoEnviado)) {
+    temNaoEnviado = false;
   }
 
   bool sos = botao::consumirSos();

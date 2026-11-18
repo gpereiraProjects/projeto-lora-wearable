@@ -71,21 +71,7 @@ void guardarSessao(uint8_t* dados, size_t tamanho) {
   preferencias.end();
 }
 
-// Restaura a sessao, quando existir, com os contadores anteriores.
-void restaurarSessao(uint8_t* dados, size_t tamanho) {
-  Preferences preferencias;
-  if (!preferencias.begin("lorawan", true)) {
-    memset(dados, 0, tamanho);
-    return;
-  }
-  size_t lidos = preferencias.getBytes("session_v8", dados, tamanho);
-  preferencias.end();
-  if (lidos != tamanho) {
-    memset(dados, 0, tamanho);
-  }
-}
-
-// Rejeita dados legados incompativeis e configura a persistencia da RadioLib 8.
+// Rejeita dados legados e restaura apenas os nonces para fazer novo join por arranque.
 bool configurarPersistencia() {
   Preferences preferencias;
   if (!preferencias.begin("lorawan", false)) {
@@ -113,10 +99,6 @@ bool configurarPersistencia() {
   if (temPersistencia) {
     noLoRaWAN.setCallbackRestorePersistence(restaurarPersistencia);
   }
-  if (temSessao) {
-    noLoRaWAN.setCallbackRestoreSession(restaurarSessao);
-  }
-
   int16_t resultado = noLoRaWAN.loadBuffers();
   if (resultado != RADIOLIB_ERR_NONE) {
     Serial.printf("NVS: restauracao RadioLib falhou: %d; join bloqueado\n", resultado);
@@ -225,19 +207,20 @@ void setup() {
     return;
   }
 
-  Serial.println("A tentar join OTAA...");
-  resultado = noLoRaWAN.activateOTAA();
+  Serial.println("A transmitir um novo JoinRequest OTAA...");
+  LoRaWANJoinEvent_t eventoAdesao{};
+  resultado = noLoRaWAN.activateOTAA(&eventoAdesao);
   if (!gravacaoPersistenciaOk) {
     Serial.println("Falha ao guardar estado LoRaWAN; envio parado");
     return;
   }
-  if (resultado != RADIOLIB_LORAWAN_NEW_SESSION &&
-      resultado != RADIOLIB_LORAWAN_SESSION_RESTORED) {
-    Serial.printf("Join falhou: %d; sem novas tentativas neste arranque\n", resultado);
+  if (resultado != RADIOLIB_LORAWAN_NEW_SESSION) {
+    Serial.printf("Join novo nao confirmado: %d; sem novas tentativas neste arranque\n", resultado);
     return;
   }
   adesaoConcluida = true;
-  Serial.println("Join aceite localmente; verificar na TTN");
+  Serial.printf("Join OTAA novo aceite; DevNonce=%u; verificar evento na TTN\n",
+                (unsigned)eventoAdesao.devNonce);
 }
 
 // Envia no maximo quatro uplinks, separados por um minuto, e depois para.
@@ -266,7 +249,9 @@ void loop() {
   imprimirPayload(bytes);
 
   ++proximoCenario;  // Conta tentativas, mesmo que o radio reporte falha.
-  int16_t resultado = noLoRaWAN.sendReceive(bytes, sizeof(bytes), PORTA_APLICACAO, false);
+  LoRaWANEvent_t eventoEnvio{};
+  int16_t resultado = noLoRaWAN.sendReceive(bytes, sizeof(bytes), PORTA_APLICACAO,
+                                            false, &eventoEnvio);
   ultimoEnvioMs = millis();
   if (!gravacaoPersistenciaOk) {
     Serial.println("Falha ao guardar sessao/contadores; novos envios bloqueados");
@@ -276,7 +261,9 @@ void loop() {
   if (resultado < RADIOLIB_ERR_NONE) {
     Serial.printf("Falha local no uplink: %d\n", resultado);
   } else {
-    Serial.printf("RadioLib aceitou o uplink: %d; confirmar rececao na TTN\n", resultado);
+    Serial.printf("Uplink local concluido: %d; f_cnt=%lu, freq=%lu Hz, DR=%u; confirmar na TTN\n",
+                  resultado, (unsigned long)eventoEnvio.fCnt,
+                  (unsigned long)eventoEnvio.freq, (unsigned)eventoEnvio.datarate);
   }
   if (proximoCenario >= TOTAL_CENARIOS) {
     Serial.println("Ensaio concluido: quatro tentativas; nenhum envio automatico adicional");

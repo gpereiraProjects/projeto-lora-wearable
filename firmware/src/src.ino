@@ -8,9 +8,7 @@
 #include "src/headers/gps.h"
 #include "src/headers/lorawan.h"
 
-#include <cstring>
-
-// Inicializa a consola, o OLED, o acesso ao ADC e a máquina de estados.
+// Inicializa a consola, o OLED e a monitorização ao receber alimentação.
 void setup() {
   Serial.begin(115200);
   analogReadResolution(12);
@@ -21,7 +19,7 @@ void setup() {
   }
 
   eventos::iniciar();
-  ecra::mostrar("Clique + 1,5 s", "para iniciar");
+  ecra::mostrar(eventos::descricaoEstado(), "Sensores e TTN");
 }
 
 // Atualiza estados, ecrã e diagnóstico periódico sem bloquear os sensores.
@@ -38,22 +36,18 @@ void loop() {
   if (agora - ultimaAtualizacaoEcra >= configuracao::PERIODO_ECRA_MS) {
     ultimaAtualizacaoEcra = agora;
 
-    if (!strcmp(eventos::descricaoEstado(), "Aguardar botao")) {
-      ecra::mostrar("Aguardar botao", "Clique + segure 1,5s");
-    } else {
-      LeituraEcg coracao = ecg::obterLeitura();
-      LeituraAcelerometro aceleracao = acelerometro::obterLeitura();
-      LeituraGps posicao = sensorGps::obterLeitura();
-      char detalhes[64];
+    LeituraEcg coracao = ecg::obterLeitura();
+    LeituraAcelerometro aceleracao = acelerometro::obterLeitura();
+    LeituraGps posicao = sensorGps::obterLeitura();
+    char detalhes[64];
 
-      snprintf(detalhes, sizeof(detalhes),
-               "ECG:%s ACC:%s\nGPS:%s TTN:%s\nBPM:%u CAL:PEND",
-               coracao.sinalValido ? "OK" : "--",
-               aceleracao.amostras && agora - aceleracao.ultimaAmostraMs < 100 ? "OK" : "--",
-               posicao.posicaoValida ? "FIX" : "--", lorawan::ligadoARede() ? "OK" : "--",
-               coracao.bpmValido ? coracao.bpm : 0);
-      ecra::mostrar(eventos::descricaoEstado(), detalhes);
-    }
+    snprintf(detalhes, sizeof(detalhes),
+             "ECG:%s ACC:%s\nGPS:%s TTN:%s\nBPM:%u CAL:PEND",
+             coracao.sinalValido ? "OK" : "--",
+             aceleracao.amostras && agora - aceleracao.ultimaAmostraMs < 100 ? "OK" : "--",
+             posicao.posicaoValida ? "FIX" : "--", lorawan::ligadoARede() ? "OK" : "--",
+             coracao.bpmValido ? coracao.bpm : 0);
+    ecra::mostrar(eventos::descricaoEstado(), detalhes);
   }
 
   if (agora - ultimoDiagnostico >= configuracao::PERIODO_DIAGNOSTICO_MS) {
