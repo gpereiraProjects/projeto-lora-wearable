@@ -41,3 +41,5 @@ Todos os inteiros com mais de um byte são **big-endian**. O [formatter TTN](../
 O formatter passou num teste local com payloads sintéticos (`node firmware/src/js/test_formatter.js`). Isto **não comprova** que o firmware compilou, que os sensores funcionam ou que o uplink chega à TTN ou ao dashboard. Antes de instalar o formatter na TTN ou adaptar o backend, validar bytes, tempos e campos num ensaio conjunto na placa. Os formatos dos [ensaios GPS/ADXL335](../firmware/tests/gps_acelerometro_ttn/README.md) e [GPS/ADXL335/SEN0213](../firmware/tests/tres_sensores_ttn/README.md) continuam separados nas portas 1 e 2.
 
 [`examples.json`](examples.json) continua sem payloads observados; adicionar pares de bytes e descodificação apenas após validar um uplink real desta versão.
+
+O [ensaio FPort 3 com valores fictícios](../firmware/tests/uplink_simulado_fport3/README.md) permite comparar bytes enviados pela LILYGO com os recebidos na TTN. Os seus eventos são artificiais, não validam sensores e não devem ser colocados em `examples.json` como medições reais.

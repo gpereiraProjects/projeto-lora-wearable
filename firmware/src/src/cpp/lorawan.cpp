@@ -11,6 +11,8 @@
 #include <freertos/queue.h>
 #include <freertos/task.h>
 
+#include <cstring>
+
 #include "../headers/credentials.h"
 
 namespace {
@@ -28,36 +30,98 @@ QueueHandle_t filaSinalPeriodico = nullptr;
 volatile bool sessaoAtiva = false;
 volatile int16_t codigoErro = 0;
 volatile uint32_t envios = 0;
-Preferences preferencias;
+bool gravacaoPersistenciaOk = true;
 
-// Recupera os nonces OTAA da NVS antes de tentar uma nova ativação.
-bool recuperarNonces() {
+// Grava o buffer de persistência OTAA quando a RadioLib o atualiza.
+void guardarPersistencia(uint8_t* dados, size_t tamanho) {
+  Preferences preferencias;
   if (!preferencias.begin("lorawan", false)) {
-    return false;
+    gravacaoPersistenciaOk = false;
+    return;
   }
-  if (!preferencias.isKey("nonces")) {
-    preferencias.end();
-    return true;
-  }
-
-  uint8_t dados[RADIOLIB_LORAWAN_NONCES_BUF_SIZE];
-  size_t tamanho = preferencias.getBytes("nonces", dados, sizeof(dados));
+  gravacaoPersistenciaOk &=
+      preferencias.putBytes("persist_v8", dados, tamanho) == tamanho;
   preferencias.end();
-  return tamanho == sizeof(dados) &&
-         noLoRaWAN.setBufferNonces(dados) == RADIOLIB_ERR_NONE;
 }
 
-// Persiste os nonces OTAA depois de cada tentativa de ativação.
-bool guardarNonces() {
-  uint8_t dados[RADIOLIB_LORAWAN_NONCES_BUF_SIZE];
-  memcpy(dados, noLoRaWAN.getBufferNonces(), sizeof(dados));
+// Restaura o buffer OTAA validado antes de permitir uma nova ativação.
+void restaurarPersistencia(uint8_t* dados, size_t tamanho) {
+  Preferences preferencias;
+  if (!preferencias.begin("lorawan", true)) {
+    memset(dados, 0, tamanho);
+    return;
+  }
+  size_t lidos = preferencias.getBytes("persist_v8", dados, tamanho);
+  preferencias.end();
+  if (lidos != tamanho) {
+    memset(dados, 0, tamanho);
+  }
+}
 
+// Guarda o estado da sessão após cada uplink para preservar o contador.
+void guardarSessao(uint8_t* dados, size_t tamanho) {
+  Preferences preferencias;
+  if (!preferencias.begin("lorawan", false)) {
+    gravacaoPersistenciaOk = false;
+    return;
+  }
+  gravacaoPersistenciaOk &=
+      preferencias.putBytes("session_v8", dados, tamanho) == tamanho;
+  preferencias.end();
+}
+
+// Restaura a sessão guardada, incluindo o contador dos uplinks.
+void restaurarSessao(uint8_t* dados, size_t tamanho) {
+  Preferences preferencias;
+  if (!preferencias.begin("lorawan", true)) {
+    memset(dados, 0, tamanho);
+    return;
+  }
+  size_t lidos = preferencias.getBytes("session_v8", dados, tamanho);
+  preferencias.end();
+  if (lidos != tamanho) {
+    memset(dados, 0, tamanho);
+  }
+}
+
+// Rejeita nonces legados e configura os callbacks de NVS da RadioLib 8.
+bool configurarPersistencia() {
+  Preferences preferencias;
   if (!preferencias.begin("lorawan", false)) {
     return false;
   }
-  size_t tamanho = preferencias.putBytes("nonces", dados, sizeof(dados));
+  bool legado = preferencias.isKey("nonces");
+  bool temPersistencia = preferencias.isKey("persist_v8");
+  bool temSessao = preferencias.isKey("session_v8");
+  size_t tamanhoPersistencia = temPersistencia ? preferencias.getBytesLength("persist_v8") : 0;
+  size_t tamanhoSessao = temSessao ? preferencias.getBytesLength("session_v8") : 0;
   preferencias.end();
-  return tamanho == sizeof(dados);
+
+  if (legado && !temPersistencia) {
+    Serial.println("NVS: nonces antigos; migracao pendente; join bloqueado");
+    return false;
+  }
+  if ((temPersistencia && tamanhoPersistencia != RADIOLIB_LORAWAN_PERSISTENCE_BUF_SIZE) ||
+      (temSessao && (!temPersistencia || tamanhoSessao != RADIOLIB_LORAWAN_SESSION_BUF_SIZE))) {
+    Serial.println("NVS: buffers LoRaWAN incompletos; join bloqueado");
+    return false;
+  }
+
+  noLoRaWAN.setCallbackStorePersistence(guardarPersistencia);
+  noLoRaWAN.setCallbackStoreSession(guardarSessao);
+  if (temPersistencia) {
+    noLoRaWAN.setCallbackRestorePersistence(restaurarPersistencia);
+  }
+  if (temSessao) {
+    noLoRaWAN.setCallbackRestoreSession(restaurarSessao);
+  }
+
+  int16_t resultado = noLoRaWAN.loadBuffers();
+  if (resultado != RADIOLIB_ERR_NONE) {
+    Serial.printf("NVS: restauracao LoRaWAN falhou: %d; join bloqueado\n", resultado);
+    return false;
+  }
+  return true;
 }
 
 // Retira o próximo evento segundo a prioridade das três filas.
@@ -71,14 +135,16 @@ bool retirarProximo(Evento& evento) {
 void tarefa(void*) {
   SPI.begin(configuracao::PINO_LORA_SCK, configuracao::PINO_LORA_MISO,
             configuracao::PINO_LORA_MOSI, configuracao::PINO_LORA_CS);
-  codigoErro = radio.begin(868.0);
+  ConfigLoRa_t configuracaoRadio;
+  configuracaoRadio.frequency = RADIOLIB_UNIT_MEGA(868);
+  codigoErro = radio.begin(configuracaoRadio);
   if (codigoErro != RADIOLIB_ERR_NONE) {
     Serial.printf("Radio init: %d\n", codigoErro);
     vTaskDelete(nullptr);
   }
 
   codigoErro = noLoRaWAN.beginOTAA(TTN_JOIN_EUI, TTN_DEV_EUI, nullptr, TTN_APP_KEY);
-  if (codigoErro != RADIOLIB_ERR_NONE || !recuperarNonces()) {
+  if (codigoErro != RADIOLIB_ERR_NONE || !configurarPersistencia()) {
     Serial.println("OTAA/NVS init failed; join stopped to protect DevNonce");
     vTaskDelete(nullptr);
   }
@@ -100,9 +166,9 @@ void tarefa(void*) {
         adesaoTentada = true;
         int16_t resultado = noLoRaWAN.activateOTAA();
 
-        if (!guardarNonces()) {
+        if (!gravacaoPersistenciaOk) {
           codigoErro = -32000;
-          Serial.println("DevNonce NVS write failed");
+          Serial.println("LoRaWAN NVS write failed; join stopped");
           vTaskDelete(nullptr);
         }
 
@@ -166,6 +232,12 @@ void tarefa(void*) {
         cargaUtil::codificar(pendente, bytes);
         int16_t resultado =
             noLoRaWAN.sendReceive(bytes, sizeof(bytes), configuracao::PORTA_APLICACAO, false);
+
+        if (!gravacaoPersistenciaOk) {
+          codigoErro = -32000;
+          Serial.println("LoRaWAN NVS write failed; uplinks stopped");
+          vTaskDelete(nullptr);
+        }
 
         if (resultado >= RADIOLIB_ERR_NONE) {
           if (pendente.tipo != TipoEvento::Cancelamento) {

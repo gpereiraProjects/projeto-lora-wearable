@@ -4,7 +4,7 @@
 
 ## Abrir e configurar
 
-Abrir `src.ino` nesta pasta no Arduino IDE. Dependências previstas: plataforma Arduino-ESP32, RadioLib, TinyGPS++, Adafruit GFX e Adafruit SSD1306. É necessário ter um `credentials.h` **local** em `src/headers/` com `TTN_JOIN_EUI`, `TTN_DEV_EUI` e `TTN_APP_KEY`. Existe um exemplo sem segredos em [`src/headers/credentials_template.h`](src/headers/credentials_template.h); a cópia local das credenciais do ensaio continua ignorada pelo Git. Nunca publicar o conteúdo ou limpar a NVS sem considerar o histórico DevNonce na TTN.
+Abrir `src.ino` nesta pasta no Arduino IDE. Dependências previstas: plataforma Arduino-ESP32, **RadioLib 8**, TinyGPS++, Adafruit GFX e Adafruit SSD1306. É necessário ter um `credentials.h` **local** em `src/headers/` com `TTN_JOIN_EUI`, `TTN_DEV_EUI` e `TTN_APP_KEY`. Existe um exemplo sem segredos em [`src/headers/credentials_template.h`](src/headers/credentials_template.h); a cópia local das credenciais do ensaio continua ignorada pelo Git. Nunca publicar o conteúdo ou limpar a NVS sem considerar o histórico DevNonce na TTN.
 
 Esta pasta contém apenas o sketch [`src.ino`](src.ino) e este README na raiz. Os `.h` ficam em [`src/headers/`](src/headers/), os `.cpp` em [`src/cpp/`](src/cpp/) e os `.js` em [`js/`](js/). A segunda pasta `src` é necessária porque o [Arduino compila recursivamente o código dentro dela](https://docs.arduino.cc/arduino-cli/sketch-specification/#src-subfolder); os `.js` servem para o formatter TTN e testes locais, não para o ESP32.
 
@@ -23,6 +23,8 @@ Os identificadores criados pelo projeto (funções, variáveis, tipos e constant
 Depois de um SOS ou alarme automático, o estado local fica em emergência até reiniciar o wearable. O botão não cancela SOS nem emergências já ativadas. Heartbeats continuam. Sem fix GPS ou ECG válido, esses campos são marcados inválidos; a ausência de sensor não impede o SOS manual. Se a rede não estiver disponível, o alerta local funciona e a fila aguarda OTAA. Um uplink pedido ao rádio **não prova receção pela TTN ou pelo dashboard**.
 
 As filas em RAM têm capacidade limitada (8 emergências, 8 cancelamentos e 1 heartbeat substituível); existe apenas uma posição local adicional para um evento que não coube. Uma indisponibilidade prolongada da rede ou muitos eventos seguidos podem perder eventos. Não há armazenamento persistente de mensagens para retransmitir após reinício; isto tem de ser avaliado no ensaio de fiabilidade.
+
+A RadioLib 8 guarda a persistência OTAA em `lorawan/persist_v8` e o estado da sessão em `lorawan/session_v8` na NVS. Se apenas existir `lorawan/nonces` de uma versão anterior, o firmware bloqueia o join para evitar reutilizar DevNonce; não apagar a NVS nem fazer reset dos nonces da TTN para ultrapassar o bloqueio. É necessária uma migração validada ou uma identidade TTN nova com armazenamento separado. Uma sessão restaurada pode dispensar novo join no arranque; verificar também o contador `f_cnt` nos uplinks após reiniciar.
 
 ## Algoritmos experimentais
 

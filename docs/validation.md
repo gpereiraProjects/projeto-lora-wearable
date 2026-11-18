@@ -19,6 +19,7 @@
 | SEN0213: sinal ECG e elétrodos | Sinal analisável apenas com montagem e contacto adequados; BPM inválido quando não houver sinal suficiente. | Por testar; verificar se o módulo expõe indicação de elétrodos desligados. |
 | GPS NEO-M8N | Posição marcada inválida sem fix e coordenadas plausíveis quando houver fix. | Quatro uplinks sem fix; ligação, alimentação e receção NMEA por testar. |
 | Ensaio conjunto GPS + ADXL335 + SEN0213 | Uplink FPort 2 com 24 bytes, flags de validade para GPS e ECG, e valores comparáveis com o Monitor Série; leituras do ADXL335 avaliadas em ensaio físico. | Código e descodificador preparados; compilação, montagem, upload e receção na TTN por testar. |
+| Ensaio FPort 3 com dados fictícios | Até quatro uplinks de 24 bytes, com `payload_hex` do Monitor Série igual aos bytes recebidos na TTN através do SenseCAP. | Compilação local confirmada; utilizador reportou upload concluído na ESP32 pela COM4 em 2026-11-18. Join e receção TTN por confirmar. Não valida sensores nem entrega ao dashboard. |
 | Perda de comunicação | Dashboard indica último contacto e ausência de dados novos. | Limiar configurável e pausa de dispositivo simulado implementados; percurso físico por testar. |
 | Mensagem repetida | Sem duplicação do alerta. | Deduplicação da API exercitada em testes de software; repetição pela TTN real por testar. |
 
@@ -71,3 +72,14 @@ O diagrama anterior do grupo mostra DFRobot SEN0213, ADXL335, NEO-M8N e dois bot
 Preencher durante os ensaios: contagens de acertos, falhas e falsos alarmes; mensagens enviadas e recebidas; tempo entre evento e apresentação do alerta; qualidade do ECG em movimento; validade e plausibilidade das posições GPS; limitações observadas.
 
 Não colocar neste repositório registos biométricos identificáveis de voluntários. Usar dados fictícios nos exemplos de software.
+
+### Ensaio de uplink FPort 3 fictício preparado em 2026-11-18
+
+- Foi criado um [sketch isolado](../firmware/tests/uplink_simulado_fport3/README.md) que prepara quatro tentativas de uplink FPort 3 com GPS/BPM inventados, sem ler sensores. A RadioLib 8 guarda a persistência OTAA e a sessão nas chaves `persist_v8` e `session_v8` do namespace NVS `lorawan`; o formato antigo `nonces` não é migrado e bloqueia o join quando é o único presente. Os IDs de ensaio usam outro namespace. O código limita o tráfego a quatro tentativas por arranque.
+- **Compilação local confirmada em 2026-11-18:** Arduino CLI, placa `esp32:esp32:esp32` da plataforma ESP32 3.3.12 e RadioLib 8.0.0; 345 614 bytes de programa (26%) e 26 308 bytes de variáveis globais (8%). Foram resolvidos os erros da API antiga de nonces e da inicialização SX1276. Join e receção pelo SenseCAP/TTN ainda precisam de prova no Monitor Série e em Live data. A integração MQTT e a apresentação destes uplinks no dashboard continuam pendentes.
+- **Upload reportado pelo utilizador em 2026-11-18:** compilação do sketch de teste com 345 806 bytes de programa e 26 308 bytes de variáveis globais; `esptool` ligou à ESP32 na COM4, verificou a imagem na flash e terminou com `Hard resetting via RTS pin`. Isto confirma o carregamento, não o join ou a entrega dos uplinks. O OLED manteve o aspeto anterior; o sketch de teste não o inicializa nem escreve nele. Falta recolher a saída do Monitor Série e os eventos Live data da TTN.
+
+### Compatibilidade da RadioLib no firmware principal em 2026-11-18
+
+- O erro de compilação reportado para `firmware/src/src/cpp/lorawan.cpp` mostrava chamadas à API antiga de nonces e `radio.begin(868.0)`, incompatíveis com a RadioLib 8 instalada. O módulo foi adaptado para os callbacks de persistência e sessão e para `ConfigLoRa_t`. Buffers NVS antigos não são migrados automaticamente.
+- A tentativa de compilação local do firmware principal com ESP32 3.3.12 parou em `display.cpp` porque este ambiente não tem a biblioteca `Adafruit_GFX.h`. Por isso, **a compilação completa do firmware principal ainda não foi confirmada** após a correção. Upload, join, reinício e uplinks reais continuam por testar.

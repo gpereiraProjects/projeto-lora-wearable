@@ -21,3 +21,5 @@ O dispositivo está registado na **aplicação TTN do grupo** com EU868 e OTAA. 
 O [firmware modular do wearable](src/README.md) implementa a lógica final proposta em FPort 3, incluindo tarefas FreeRTOS, buzzer e botão. **Ainda não foi compilado nem ensaiado fisicamente**; os quatro uplinks confirmados pertencem apenas a sketches anteriores. O formatter TTN novo tem um teste local sintético. O backend modela e simula os eventos FPort 3, mas ainda não recebe este formato da TTN.
 
 Os ensaios de firmware ficam em [`tests/`](tests/). O descodificador do ensaio conjunto tem um teste local em [`tests/tres_sensores_ttn/test_formatter.js`](tests/tres_sensores_ttn/test_formatter.js).
+
+O [ensaio FPort 3 com dados fictícios](tests/uplink_simulado_fport3/README.md) prepara quatro uplinks limitados por arranque para verificar LILYGO → SenseCAP → TTN antes da integração com o dashboard. Não lê sensores e ainda não tem resultado observado na placa ou na TTN.
