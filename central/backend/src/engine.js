@@ -80,6 +80,9 @@ export class Engine {
       outcome: a.outcome ?? null,
       events: a.events ?? [],
       location: a.location?.source === "device" ? a.location : null,
+      resetRequest: a.resetRequest?.status === "sending"
+        ? { ...a.resetRequest, status: "failed", error: "Pedido interrompido antes da confirmação da fila TTN" }
+        : (a.resetRequest ?? null),
     }));
   }
   seed() {
@@ -188,6 +191,13 @@ export class Engine {
     d.lastGpsFix = null;
     d.latched = [];
   }
+  bindTtnDevice(id, ttnDeviceId) {
+    const device = this.devices.find((item) => item.id === id && item.source === "real");
+    if (!device) throw new Error("Escolhe um dispositivo real");
+    if (this.devices.some((item) => item.id !== id && item.ttnDeviceId === ttnDeviceId))
+      throw new Error("ID de dispositivo TTN já associado a outro wearable");
+    device.ttnDeviceId = ttnDeviceId;
+  }
   assignDevice(technicianId, deviceId, now = Date.now()) {
     const tech = this.technicians.find((t) => t.id === technicianId);
     if (!tech) throw new Error("Técnico inexistente");
@@ -274,7 +284,44 @@ export class Engine {
       };
       this.alerts.unshift(alert);
     }
+    if (e.event_type === "reset_normal") {
+      for (const alert of this.alerts.filter((item) =>
+        item.deviceId === d.id && item.eventId === e.event_id && ["sending", "queued"].includes(item.resetRequest?.status))) {
+        alert.resetRequest.status = "confirmed";
+        alert.resetRequest.confirmedAt = e.received_at;
+        alert.events.push(this.event("reset-normal-confirmed", "Confirmação RESET_NORMAL recebida; wearable regressou ao modo normal", Date.parse(e.received_at)));
+      }
+    }
     return true;
+  }
+  prepareResetNormal(alertId, operator, now = Date.now()) {
+    const alert = this.alerts.find((item) => item.id === alertId);
+    if (!alert || alert.resolvedAt || alert.source !== "real")
+      throw new Error("RESET_NORMAL exige uma emergência real ainda ativa");
+    if (!alert.acknowledged)
+      throw new Error("Assume primeiro o acompanhamento desta emergência antes de enviar RESET_NORMAL");
+    const device = this.devices.find((item) => item.id === alert.deviceId && item.source === "real");
+    if (!device?.devEui || !device?.ttnDeviceId)
+      throw new Error("Associa o DevEUI e o ID do dispositivo na TTN antes de enviar RESET_NORMAL");
+    if (["sending", "queued", "confirmed"].includes(alert.resetRequest?.status))
+      throw new Error("Conflito: já existe um RESET_NORMAL enviado ou pendente para este incidente");
+    const request = { id: randomUUID(), status: "sending", requestedAt: new Date(now).toISOString(), requestedBy: operator };
+    alert.resetRequest = request;
+    alert.events.push(this.event("reset-normal-requested", "Operador pediu RESET_NORMAL; a emergência só termina após confirmação do wearable", now));
+    return { alertId: alert.id, deviceId: device.ttnDeviceId, requestId: request.id };
+  }
+  setResetNormalStatus(alertId, status, details = null, now = Date.now()) {
+    const alert = this.alerts.find((item) => item.id === alertId);
+    if (!alert?.resetRequest) throw new Error("Pedido RESET_NORMAL inexistente");
+    if (status === "queued") {
+      if (alert.resetRequest.status !== "confirmed") alert.resetRequest.status = "queued";
+      alert.resetRequest.queuedAt = new Date(now).toISOString();
+      alert.events.push(this.event("reset-normal-queued", "RESET_NORMAL aceite na fila de downlinks da TTN; aguarda confirmação do wearable", now));
+    } else if (status === "failed") {
+      alert.resetRequest.status = status;
+      alert.resetRequest.error = String(details ?? "Falha ao colocar downlink na fila TTN").slice(0, 240);
+      alert.events.push(this.event("reset-normal-failed", alert.resetRequest.error, now));
+    }
   }
   configureSimulation(id, config) {
     const d = this.devices.find((item) => item.id === id && item.source === "simulated");

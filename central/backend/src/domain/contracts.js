@@ -122,6 +122,7 @@ export const deviceInputSchema = z
     name: z.string().trim().min(1).max(80),
     source: z.enum(["simulated", "real"]),
     devEui: devEuiSchema.nullable().optional(),
+    ttnDeviceId: z.string().regex(/^[a-z0-9][a-z0-9-]{1,34}[a-z0-9]$/).nullable().optional(),
   })
   .strict()
   .superRefine((d, ctx) => {
@@ -131,8 +132,20 @@ export const deviceInputSchema = z
         path: ["devEui"],
         message: "Dispositivos simulados não usam DevEUI real",
       });
+    if (d.source === "simulated" && d.ttnDeviceId)
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["ttnDeviceId"],
+        message: "Dispositivos simulados não usam ID TTN",
+      });
   });
-export const bindDeviceSchema = z.object({ devEui: devEuiSchema }).strict();
+export const bindDeviceSchema = z.object({
+  devEui: devEuiSchema,
+  ttnDeviceId: z.string().regex(/^[a-z0-9][a-z0-9-]{1,34}[a-z0-9]$/).optional(),
+}).strict();
+export const bindTtnDeviceSchema = z.object({
+  ttnDeviceId: z.string().regex(/^[a-z0-9][a-z0-9-]{1,34}[a-z0-9]$/),
+}).strict();
 export const assignDeviceSchema = z
   .object({ deviceId: z.string().min(1).nullable() })
   .strict();

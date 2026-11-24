@@ -47,7 +47,7 @@ Na pasta `central/backend`:
 npm run device:tt:provision
 ```
 
-Gera uma credencial aleatória de 256 bits em `firmware/tt_gps/guardian_tt_config.h` (ignorado pelo Git), sem a imprimir. O comando recusa sobrescrever um config existente. Copiar a linha **DRONE_TT_TOKEN_SHA256** impressa para o `.env` do backend. O backend guarda apenas o hash, a credencial não é enviada ao dashboard e não permite iniciar sessões, ler dados ou comandar o drone. Não reutilizar `INGEST_TOKEN` dos wearables. Para rotação, guardar/retirar explicitamente o config antigo, gerar outro e substituir o hash no backend; o token anterior deixa de funcionar após reinício.
+Gera uma credencial aleatória de 256 bits em `firmware/tt_gps/guardian_tt_config.h` (ignorado pelo Git), sem a imprimir. O comando recusa sobrescrever um config existente. Copiar a linha **DRONE_TT_TOKEN_SHA256** impressa para o `.env` do backend. O backend guarda apenas o hash, a credencial não é enviada ao dashboard e não permite iniciar sessões, ler dados ou comandar o drone. Não reutilizar as chaves de integração TTN dos wearables. Para rotação, guardar/retirar explicitamente o config antigo, gerar outro e substituir o hash no backend; o token anterior deixa de funcionar após reinício.
 
 Editar `firmware/tt_gps/guardian_tt_config.h` com SSID/password da rede e URL real. Para teste numa LAN isolada:
 

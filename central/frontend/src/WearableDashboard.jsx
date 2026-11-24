@@ -5,7 +5,7 @@ import { WearableMap } from "./WearableMap.jsx";
 
 const labels = {
   manual_sos: "SOS manual", automatic_alarm: "Emergência automática",
-  cancelled: "Suspeita cancelada", heartbeat: "Heartbeat",
+  cancelled: "Suspeita cancelada", heartbeat: "Heartbeat", reset_normal: "Confirmação RESET_NORMAL",
 };
 const initialMode = () => localStorage.getItem("guardian-wearable-mode") === "real" ? "real" : "simulated";
 const exampleConfig = { latitude: 38.7223, longitude: -9.1393, gps_valid: true, bpm_valid: true, bpm_mean: 75, bpm_reference: 75, utc_valid: true, paused: false };
@@ -33,8 +33,13 @@ function EventDetails({ event }) {
     <small>Localização: {event.gps_valid ? `${event.latitude.toFixed(6)}, ${event.longitude.toFixed(6)} · fix com ${event.gps_age_s} s` : "localização indisponível"}</small>
   </>;
 }
-function Incident({ incident, onAction, busy }) {
+function Incident({ incident, device, onAction, busy }) {
   const [outcome, setOutcome] = useState("");
+  const reset = incident.resetRequest;
+  const requestReset = () => {
+    if (window.confirm("Confirmas que o operador avaliou a situação e quer enviar RESET_NORMAL para o wearable?"))
+      onAction(`alerts/${incident.id}/reset-normal`, {});
+  };
   return <article className="wearable-card wearable-incident">
     <div className="wearable-card-heading">
       <strong>{labels[incident.kind]} · {incident.deviceId}</strong>
@@ -50,11 +55,16 @@ function Incident({ incident, onAction, busy }) {
     <small>{incident.devEui ? `DevEUI: ${incident.devEui}` : "Dados fictícios"}</small>
     <small>{incident.acknowledged ? `Assumido por ${incident.acknowledgedBy}` : "Por assumir"}</small>
     {incident.outcome && <p>Resultado: {incident.outcome}</p>}
+    {reset && <small className={reset.status === "confirmed" ? "good-text" : reset.status === "failed" ? "error-text" : ""}>
+      RESET_NORMAL: {reset.status === "sending" ? "a enviar para a TTN…" : reset.status === "queued" ? "na fila TTN; à espera da confirmação do wearable" : reset.status === "confirmed" ? `confirmado pelo wearable em ${date(reset.confirmedAt)}` : `falhou — ${reset.error ?? "erro desconhecido"}`}
+    </small>}
     {!incident.resolvedAt && <div className="wearable-actions">
       <button disabled={busy || incident.acknowledged} onClick={() => onAction(`alerts/${incident.id}/ack`, {})}>Assumir acompanhamento</button>
+      {incident.source === "real" && <button disabled={busy || !incident.acknowledged || !device?.devEui || !device?.ttnDeviceId || ["sending", "queued", "confirmed"].includes(reset?.status)} onClick={requestReset}>Enviar RESET_NORMAL</button>}
       <input aria-label="Resultado do incidente" value={outcome} onChange={(e) => setOutcome(e.target.value)} placeholder="Resultado para encerrar" maxLength={1000} />
       <button disabled={busy || !incident.acknowledged || outcome.trim().length < 5} onClick={() => onAction(`alerts/${incident.id}/close`, { outcome })}>Encerrar incidente</button>
     </div>}
+    {incident.source === "real" && !incident.resolvedAt && (!device?.devEui || !device?.ttnDeviceId) && <small>Para habilitar RESET_NORMAL, associa o DevEUI e o ID do dispositivo na TTN na secção Dispositivos.</small>}
     <small>O incidente é encerrado pelo operador. O buzzer silenciar não altera este estado.</small>
   </article>;
 }
@@ -130,7 +140,7 @@ export function WearableDashboard({ user, onLogout }) {
         </div>
         <nav className="wearable-nav" aria-label="Secções">{["Visão geral", "Dispositivos", "Monitorização", "Incidentes", "Histórico", ...(mode === "simulated" ? ["Simulador"] : [])].map((item) => <button key={item} className={page === item ? "selected" : ""} onClick={() => setPage(item)}>{item}</button>)}</nav>
       </div>
-      <p className="wearable-banner">{mode === "simulated" ? "Modo de simulação · todos os eventos e valores são fictícios." : "Modo real · a receção TTN FPort 3 ainda não está ligada. A aguardar uplinks observados."} A deteção de queda e alteração cardíaca é experimental, sem diagnóstico médico.</p>
+      <p className="wearable-banner">{mode === "simulated" ? "Modo de simulação — todos os eventos e valores são fictícios." : "Modo real — o operador pode enviar RESET_NORMAL pela API de downlinks TTN; o wearable confirma a mudança com um evento reset_normal associado à emergência."} A deteção de queda e alteração cardíaca é experimental, sem diagnóstico médico.</p>
       {error && <p className="error" role="alert">{error} <button onClick={() => setError("")}>Fechar</button></p>}
       {page === "Visão geral" && <>
         <div className="wearable-stats"><div><small>Dispositivos</small><strong>{devices.length}</strong></div><div><small>Emergências abertas</small><strong>{open.length}</strong></div><div><small>Cancelamentos auditados</small><strong>{cancelled.length}</strong></div><div><small>Contacto em falta</small><strong>{devices.filter((d) => deviceContact(d, lastFor(d.id), state.contactMissingMinutes ?? 75, now).includes("Contacto em falta") || d.simulation?.paused).length}</strong></div></div>
@@ -139,7 +149,7 @@ export function WearableDashboard({ user, onLogout }) {
       </>}
       {page === "Dispositivos" && <>
         <section className="panel wearable-panel"><h2>Contacto</h2><p>O wearable prevê um heartbeat a cada 30 minutos. O prazo seguinte indica quando assinalar contacto em falta; não garante entrega pontual.</p><div className="wearable-actions"><label>Prazo em minutos <input type="number" min="31" max="1440" value={contactMinutes} onChange={(e) => setContactMinutes(Number(e.target.value))} /></label><button disabled={busy} onClick={() => action("settings/contact", { minutes: contactMinutes })}>Guardar prazo</button></div></section>
-        <section className="panel wearable-panel"><h2>Dispositivos {mode === "simulated" ? "simulados" : "reais"}</h2>{devices.map((d) => <div className="wearable-row" key={d.id}><strong>{d.name}</strong><small>{d.id}</small><small>Último contacto: {date(lastFor(d.id))} · {deviceContact(d, lastFor(d.id), state.contactMissingMinutes ?? 75, now)}</small>{mode === "real" && <><small>DevEUI associado: {d.devEui ?? "por associar"}</small><form className="wearable-actions" onSubmit={async (e) => { e.preventDefault(); const form = e.currentTarget; const ok = await action(`devices/${d.id}/identity`, { devEui: new FormData(form).get("devEui") }); if (ok) form.reset(); }}><input name="devEui" aria-label={`DevEUI de ${d.id}`} placeholder="DevEUI · 16 dígitos hexadecimais" required /><button disabled={busy}>Associar DevEUI</button></form></>}</div>)}{!devices.length && <p>Sem dispositivos neste modo.</p>}<h3>Registar dispositivo</h3><form className="wearable-actions" onSubmit={async (e) => { e.preventDefault(); const form = e.currentTarget; const data = new FormData(form); const ok = await action("devices", { id: data.get("id"), name: data.get("name"), source: mode, ...(mode === "real" && data.get("devEui") ? { devEui: data.get("devEui") } : {}) }); if (ok) form.reset(); }}><input name="id" aria-label="ID interno" placeholder="ID interno" pattern="[a-zA-Z0-9-]{1,64}" required /><input name="name" aria-label="Nome do dispositivo" placeholder="Nome do dispositivo" required maxLength={80} />{mode === "real" && <input name="devEui" aria-label="DevEUI" placeholder="DevEUI · opcional" />}<button disabled={busy}>Registar</button></form></section>
+        <section className="panel wearable-panel"><h2>Dispositivos {mode === "simulated" ? "simulados" : "reais"}</h2>{devices.map((d) => <div className="wearable-row" key={d.id}><strong>{d.name}</strong><small>{d.id}</small><small>Último contacto: {date(lastFor(d.id))} · {deviceContact(d, lastFor(d.id), state.contactMissingMinutes ?? 75, now)}</small>{mode === "real" && <><small>DevEUI associado: {d.devEui ?? "por associar"}</small><form className="wearable-actions" onSubmit={async (e) => { e.preventDefault(); const form = e.currentTarget; const ok = await action(`devices/${d.id}/identity`, { devEui: new FormData(form).get("devEui"), ...(new FormData(form).get("ttnDeviceId") ? { ttnDeviceId: new FormData(form).get("ttnDeviceId") } : {}) }); if (ok) form.reset(); }}><input name="devEui" aria-label={`DevEUI de ${d.id}`} placeholder="DevEUI · 16 dígitos hexadecimais" required /><input name="ttnDeviceId" defaultValue={d.ttnDeviceId ?? ""} aria-label="ID do dispositivo TTN" placeholder="ID na TTN (ex.: wearable-01)" pattern="[a-z0-9][a-z0-9-]{1,34}[a-z0-9]" /><button disabled={busy}>Guardar identidade</button></form></>}</div>)}{!devices.length && <p>Sem dispositivos neste modo.</p>}<h3>Registar dispositivo</h3><form className="wearable-actions" onSubmit={async (e) => { e.preventDefault(); const form = e.currentTarget; const data = new FormData(form); const ok = await action("devices", { id: data.get("id"), name: data.get("name"), source: mode, ...(mode === "real" && data.get("devEui") ? { devEui: data.get("devEui") } : {}) }); if (ok) form.reset(); }}><input name="id" aria-label="ID interno" placeholder="ID interno" pattern="[a-zA-Z0-9-]{1,64}" required /><input name="name" aria-label="Nome do dispositivo" placeholder="Nome do dispositivo" required maxLength={80} />{mode === "real" && <input name="devEui" aria-label="DevEUI" placeholder="DevEUI · opcional" />}<button disabled={busy}>Registar</button></form></section>
       </>}
       {page === "Monitorização" && <section className="panel wearable-panel"><div className="wearable-card-heading"><h2>Monitorização</h2><select aria-label="Dispositivo" value={current?.id ?? ""} onChange={(e) => setDeviceId(e.target.value)}>{devices.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></div>{current ? <>
         <p>{current.name} · Último contacto: {date(lastFor(current.id))} · {deviceContact(current, lastFor(current.id), state.contactMissingMinutes ?? 75, now)}</p>
@@ -147,8 +157,8 @@ export function WearableDashboard({ user, onLogout }) {
         <div className="wearable-chart">{currentEvents.some((e) => e.bpm_valid) ? <ResponsiveContainer width="100%" height="100%"><AreaChart data={currentEvents.filter((e) => e.bpm_valid).slice(0, 40).reverse().map((e) => ({ time: new Date(e.received_at).toLocaleTimeString("pt-PT"), bpm: e.bpm_mean }))}><CartesianGrid stroke="var(--line)" /><XAxis dataKey="time" /><YAxis domain={[0, 250]} /><Tooltip /><Area dataKey="bpm" stroke="#40d4ad" fill="#40d4ad22" /></AreaChart></ResponsiveContainer> : <p>Sem BPM válido recebido.</p>}</div>
         <h3>Eventos recebidos</h3>{currentEvents.map((e) => <div className="wearable-row" key={e.id}><EventDetails event={e} /></div>)}{!currentEvents.length && <p>A aguardar mensagens.</p>}
       </> : <p>Sem dispositivos neste modo.</p>}</section>}
-      {page === "Incidentes" && <section className="panel wearable-panel"><h2>Emergências abertas</h2>{open.map((a) => <Incident key={a.id} incident={a} onAction={action} busy={busy} />)}{!open.length && <p>Sem emergências abertas neste modo.</p>}</section>}
-      {page === "Histórico" && <section className="panel wearable-panel"><h2>Histórico e auditoria</h2><p>Cancelamentos não abrem incidentes e podem chegar sem alerta anterior.</p>{events.filter((e) => e.event_type !== "heartbeat").map((e) => <div className="wearable-row" key={e.id}><strong>{e.deviceId}</strong><EventDetails event={e} /></div>)}{!events.length && <p>Sem eventos neste modo.</p>}<h3>Incidentes encerrados</h3>{incidents.filter((a) => a.resolvedAt).map((a) => <Incident key={a.id} incident={a} onAction={action} busy={busy} />)}</section>}
+      {page === "Incidentes" && <section className="panel wearable-panel"><h2>Emergências abertas</h2>{open.map((a) => <Incident key={a.id} incident={a} device={devices.find((d) => d.id === a.deviceId)} onAction={action} busy={busy} />)}{!open.length && <p>Sem emergências abertas neste modo.</p>}</section>}
+      {page === "Histórico" && <section className="panel wearable-panel"><h2>Histórico e auditoria</h2><p>Cancelamentos não abrem incidentes e podem chegar sem alerta anterior.</p>{events.filter((e) => e.event_type !== "heartbeat").map((e) => <div className="wearable-row" key={e.id}><strong>{e.deviceId}</strong><EventDetails event={e} /></div>)}{!events.length && <p>Sem eventos neste modo.</p>}<h3>Incidentes encerrados</h3>{incidents.filter((a) => a.resolvedAt).map((a) => <Incident key={a.id} incident={a} device={devices.find((d) => d.id === a.deviceId)} onAction={action} busy={busy} />)}</section>}
       {page === "Simulador" && mode === "simulated" && <section className="panel wearable-panel"><div className="wearable-card-heading"><div><h2>Simular mensagens FPort 3</h2><p>Cada dispositivo tem posição, BPM e contacto independentes.</p></div><button disabled={busy} onClick={() => action("simulator/running", { running: !state.running })}>{state.running ? "Pausar heartbeats periódicos" : "Retomar heartbeats periódicos"}</button></div><div className="wearable-grid">{devices.map((d) => <SimulationDevice key={d.id} device={d} onAction={action} busy={busy} />)}</div></section>}
     </main>
   </div>;

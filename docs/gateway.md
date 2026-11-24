@@ -40,7 +40,7 @@ O Gateway EUI, o plano de frequências e as credenciais de ativação do sensor 
 - O firmware final usa inicialmente **um heartbeat a cada 30 minutos**, ainda sujeito à medição de `consumed_airtime` nos uplinks reais. Deve caber no orçamento com margem para joins, emergências e cancelamentos; um *spreading factor* elevado pode tornar necessário aumentar o intervalo. O dashboard deve mostrar a hora do último contacto e assinalar a ausência de novos heartbeats. Esta limitação impede assumir vigilância com atualização frequente na rede comunitária.
 - Evitar mensagens frequentes e confirmações (*confirmed uplinks*) em todos os envios. SOS e queda devem usar mensagens pequenas e um ritmo compatível com LoRaWAN e com a política TTN.
 - Quando ativada para uma aplicação, a integração de armazenamento do Sandbox retém dados por **24 horas**; a central deve guardar o histórico necessário ao projeto.
-- Para MQTT, a TTN publica *uplinks* em tópicos do tipo `v3/<application-id>@ttn/devices/<device-id>/up`. Cada aplicação precisa da sua própria chave de integração. A aplicação também pode usar webhook HTTP, se for preferível.
+- Para MQTT, a TTN publica *uplinks* em tópicos do tipo `v3/<application-id>@ttn/devices/<device-id>/up`. Cada aplicação precisa da sua própria chave de integração. Este projeto recebe os uplinks por MQTT no backend local.
 
 ### Medir a taxa de rádio observada
 

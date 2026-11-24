@@ -1,20 +1,36 @@
 # Ligações do wearable
 
-**Estado em 18-11-2026: pinagem definida em `firmware/src/src/headers/config.h`, ainda por confirmar na montagem e por ensaiar na LILYGO.** Usar o esquema da revisão impressa na placa e verificar os terminais dos módulos reais. Os GPIO dos ensaios anteriores não comprovam funcionamento dos três sensores em conjunto.
+**Estado em 20-11-2026: pinagem definida em [`firmware/wearable/src/headers/config.h`](../firmware/wearable/src/headers/config.h), ainda por confirmar na montagem e por ensaiar na LILYGO.** Usar o esquema da revisão impressa na placa e verificar os terminais dos módulos reais. Os GPIO dos ensaios anteriores não comprovam funcionamento dos três sensores em conjunto.
 
-Para a placa informada pelo grupo, **LILYGO LoRa32/T3 V1.3 ESP32 + SX1276**, a [pinagem publicada pela LILYGO](https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/docs/en/t3_v13_sx1276/t3_v13_sx1276.md) identifica os GPIO do rádio e do OLED abaixo. O [ficheiro de configuração do firmware](../firmware/src/src/headers/config.h) é a referência para os GPIO que o programa efetivamente utiliza.
+Para a placa informada pelo grupo, **LILYGO LoRa32/T3 V1.3 ESP32 + SX1276**, a [pinagem publicada pela LILYGO](https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/docs/en/t3_v13_sx1276/t3_v13_sx1276.md) identifica os GPIO do rádio e do OLED abaixo. O [ficheiro de configuração do firmware](../firmware/wearable/src/headers/config.h) é a referência para os GPIO que o programa efetivamente utiliza.
 
-## Módulos externos e comandos
+## Ligações completas dos módulos externos
 
-| Componente | Terminal do módulo → terminal da LILYGO | Função no firmware | Estado elétrico |
-| --- | --- | --- | --- |
-| DFRobot SEN0213 | Saída analógica → **GPIO36** (ADC1); GND → GND; VCC → alimentação a confirmar | Amostragem ECG e estimativa de BPM | O fabricante indica entrada de 3,3–6 V e saída de 0–3,3 V. Começar pela hipótese de alimentação a 3,3 V e confirmar o funcionamento e a tensão de saída no módulo real. Os elétrodos ligam-se ao SEN0213, não a GPIO da LILYGO. |
-| ADXL335 | X → **GPIO4** (ADC2); Y → **GPIO34** (ADC1); Z → **GPIO39** (ADC1); GND → GND; alimentação → terminal correto da **placa breakout**, ainda por identificar | Três leituras analógicas para movimento e possível queda | Se houver `VIN` e `3Vo`/`3V3`, não assumir que ambos são entradas: `VIN` pode alimentar um regulador e `3Vo` ser a sua saída. Consultar a referência da placa antes de escolher entre 3V3 → `VIN` e 3V3 → entrada direta do sensor. Medir a alimentação efetiva, zero e sensibilidade. GPIO4 pertence ao ADC2: não ativar Wi-Fi durante a amostragem. |
-| GPS NEO-M8N | TX do GPS → **GPIO17** (RX2 da LILYGO); GND → GND; RX do GPS ← **GPIO16** (TX2 da LILYGO) apenas se for necessário configurar o módulo | Receção NMEA por UART2 a 9600 baud | Confirmar alimentação permitida pela placa GPS e níveis UART compatíveis com 3,3 V. O firmware atual apenas usa os dados recebidos. |
-| Botão único, normalmente aberto | Um terminal → **GPIO13**; outro → **GND** | Entrada `INPUT_PULLUP`: solto = alto, premido = baixo | Não precisa de alimentação separada. O código usa-o para ativação, SOS manual e cancelamento da suspeita automática. |
-| Buzzer | Entrada de comando ou estágio de acionamento ← **GPIO23**; retorno → GND | Saída digital para avisos e SOS em Morse | O firmware alterna apenas níveis alto/baixo, pelo que o padrão sonoro pressupõe um **buzzer ativo**. Para um buzzer passivo, seria necessário gerar uma frequência no firmware. Confirmar tensão e corrente; decidir ligação direta ou transistor após conhecer o modelo. |
+As setas indicam o sentido do sinal. A alimentação marcada **3V3** sai do pino 3V3 da LILYGO; todas as massas dos módulos têm de chegar a um pino GND da LILYGO, diretamente ou por uma massa comum.
 
-Todos os módulos ligados por sinais elétricos precisam de **massa comum** com a LILYGO. Não atribuir 5 V a uma entrada ADC ou a um GPIO do ESP32. Os terminais adicionais eventualmente presentes nos módulos só devem ser ligados depois de identificar a variante física; o firmware atual não os utiliza.
+| Componente / pino do módulo | Pino da LILYGO | Notas de ligação |
+| --- | --- | --- |
+| **SEN0213 — VCC** | **3V3** | O SEN0213 aceita 3,3–6 V; 3,3 V está dentro do intervalo indicado pelo fabricante. |
+| **SEN0213 — GND** | **GND** | Massa comum. |
+| **SEN0213 — OUT/SIGNAL** | **GPIO36 (ADC1)** | Saída analógica indicada como 0–3,3 V. Não ligar a saída a 5 V. |
+| **SEN0213 — cabo de elétrodos** | Conector de elétrodos do SEN0213 | Os elétrodos ligam-se ao módulo, não à LILYGO. A placa SEN0213 não tem ligação digital de deteção de elétrodos usada pelo firmware. |
+| **ADXL335 — VCC / alimentação** | **3V3** | Para o circuito ADXL335 nu, a alimentação especificada é 1,8–3,6 V. Se o breakout tiver `VIN` e `3Vo`/`3V3`, ligar 3V3 apenas à entrada de alimentação identificada pelo fabricante; `3Vo` é normalmente uma saída, não uma entrada. |
+| **ADXL335 — GND** | **GND** | Massa comum. |
+| **ADXL335 — X / XOUT** | **GPIO4 (ADC2)** | Saída analógica do eixo X. O ADC2 não deve ser usado simultaneamente com Wi-Fi; o firmware wearable não inicia Wi-Fi. |
+| **ADXL335 — Y / YOUT** | **GPIO34 (ADC1)** | Saída analógica do eixo Y; GPIO34 é apenas entrada. |
+| **ADXL335 — Z / ZOUT** | **GPIO39 (ADC1)** | Saída analógica do eixo Z; GPIO39 é apenas entrada. |
+| **GPS NEO-M8N — VCC** | **3V3** | O módulo NEO-M8N nu aceita 2,7–3,6 V. Num breakout, confirmar no próprio modelo que o pino `VCC` aceita 3,3 V; não aplicar 5 V sem especificação. |
+| **GPS NEO-M8N — GND** | **GND** | Massa comum. |
+| **GPS NEO-M8N — TX** | **GPIO17 (RX2)** | Caminho de dados usado pelo firmware; UART2, 9600 baud, 8N1. |
+| **GPS NEO-M8N — RX** | **GPIO16 (TX2)** | Opcional. O firmware atual só lê dados do GPS e não precisa deste fio; deixar desligado se não forem enviar comandos de configuração. |
+| **GPS — PPS / TIMEPULSE**, se existir | **Sem ligação** | Não é usado pelo firmware. |
+| **Botão normalmente aberto — terminal 1** | **GPIO13** | Entrada configurada como `INPUT_PULLUP`. |
+| **Botão normalmente aberto — terminal 2** | **GND** | Premido liga GPIO13 à massa; não ligar o botão a 3V3. Não tem polaridade nem alimentação própria. |
+| **Buzzer ativo em módulo com `IN`, `VCC`, `GND` — IN** | **GPIO23** | Comando digital; nível alto ativa o sinal no firmware. |
+| **Buzzer ativo em módulo — VCC e GND** | **3V3 e GND**, se o módulo aceitar 3,3 V | Confirmar tensão/corrente do módulo. Se não aceitar 3,3 V, usar alimentação apropriada e massa comum; não aplicar essa tensão a GPIO23. |
+| **Buzzer nu de corrente desconhecida** | GPIO23 **não** deve alimentar diretamente o buzzer | Usar transistor/MOSFET de acionamento: GPIO23 → resistência de comando → base/gate; emissor/source → GND; coletor/drain → terminal negativo do buzzer; terminal positivo → alimentação nominal do buzzer. Usar díodo de roda livre se for um buzzer magnético/indutivo. |
+
+O limite de corrente disponível no pino 3V3 da revisão concreta da LILYGO ainda não está registado. Confirmar que suporta a soma dos módulos; se não, usar uma fonte regulada de 3,3 V com capacidade adequada e ligar o GND dessa fonte ao GND da LILYGO. Nunca aplicar 5 V a GPIOs ou entradas ADC do ESP32. Identificar a variante exata dos breakouts antes de usar qualquer pino `VIN`, `3Vo`, `3V3`, `PPS` ou semelhante que não esteja descrito na tabela.
 
 ## Componentes integrados na LILYGO
 
@@ -34,7 +50,7 @@ O GPIO32 apareceu no ensaio antigo do ECG, mas foi evitado no firmware modular p
 | Powerbank | Saída USB da powerbank → entrada USB da LILYGO | Confirmar que a saída se mantém ativa com a corrente consumida pelo protótipo. |
 | Li-Po 3,7 V / 4200 mAh | Bateria **com proteção** → conector de bateria apropriado da LILYGO | Confirmar conector, polaridade, proteção, corrente e revisão da placa. A LILYGO indica que esta versão não inclui BMS. Não ligar a célula diretamente aos pinos 3V3 ou 5V. |
 
-Medir a tensão disponível para cada módulo nas duas opções de alimentação. A alimentação do SEN0213, do breakout GPS e do ADXL335 continua por decidir após identificar as placas físicas. O circuito integrado ADXL335 admite 1,8–3,6 V; a tensão admitida em `VIN` depende dos componentes da placa breakout. Não ligar `VIN` e `3Vo`/`3V3` simultaneamente à alimentação sem confirmar o esquema da placa.
+Medir a tensão disponível para cada módulo nas duas opções de alimentação. A tabela define 3V3 como alimentação pretendida, mas a compatibilidade do pino de alimentação de cada breakout e o limite de corrente total continuam por confirmar nas placas físicas. O circuito integrado ADXL335 admite 1,8-3,6 V; a tensão admitida em `VIN` depende dos componentes da placa breakout. Não ligar `VIN` e `3Vo`/`3V3` simultaneamente à alimentação sem confirmar o esquema da placa.
 
 Durante a montagem, registar fotografias/diagrama, tensões medidas, identificação de cada breakout e qualquer alteração à tabela. Confirmar ECG, ADXL335 e GPS com o rádio ativo, antes de considerar a pinagem validada. Não ligar uma pessoa aos elétrodos do ECG enquanto o circuito estiver ligado diretamente a equipamento de bancada ou a um PC sem isolamento adequado.
 

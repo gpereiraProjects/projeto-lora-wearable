@@ -4,11 +4,11 @@ import { WeatherProvider, mountDispatchRoutes } from "./droneDispatch.js";
 import { MissionExecution, mountExecutionRoutes } from "./missionExecution.js";
 import express from "express";
 import { createServer } from "node:http";
-import { timingSafeEqual } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import {
   deviceInputSchema,
   bindDeviceSchema,
+  bindTtnDeviceSchema,
   assignDeviceSchema,
   scenarioSchema,
   startSessionSchema,
@@ -16,10 +16,8 @@ import {
   loginSchema,
   closeIncidentSchema,
 } from "./domain/contracts.js";
-import {
-  NormalizedWebhookAdapter,
-  ChirpStackUplinkAdapter,
-} from "./adapters.js";
+import { enqueueResetNormal } from "./ttnDownlink.js";
+import { decodeTtnWearableUplink } from "./ttnUplink.js";
 export function userSnapshot(s, u) {
   const { seenEventKeys: _internalEventKeys, ...visible } = s;
   if (u.role === "operator") return visible;
@@ -110,6 +108,16 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
     queue = result.catch((e) => console.error("Operação falhou:", e.message));
     return result;
   }
+  async function ingestTtnUplink(envelope) {
+    const event = decodeTtnWearableUplink(envelope);
+    let accepted;
+    await change(() => {
+      const device = engine.devices.find((item) => item.source === "real" && item.devEui === event.devEui);
+      if (!device) throw new Error("DevEUI não associado a um wearable real");
+      accepted = engine.ingestWearable({ ...event, deviceId: device.id });
+    });
+    return { ok: true, duplicate: !accepted };
+  }
   server.on("upgrade", (q, socket, head) => {
     if (
       q.url !== "/ws" ||
@@ -176,45 +184,6 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
   });
   app.get("/api/health", (_q, r) =>
     r.json({ status: "ok", storage: engine.storage }),
-  );
-  // O webhook tem autenticação própria; não depende de uma sessão do navegador.
-  function receive(adapter, onlyUplink = false) {
-    return async (q, r, next) => {
-      try {
-        const token = process.env.INGEST_TOKEN;
-        if (!token) {
-          r.status(503).json({ error: "Ingestão desativada" });
-          return;
-        }
-        const actual = Buffer.from(q.get("authorization") ?? ""),
-          expected = Buffer.from("Bearer " + token);
-        if (
-          actual.length !== expected.length ||
-          !timingSafeEqual(actual, expected)
-        ) {
-          r.sendStatus(401);
-          return;
-        }
-        if (onlyUplink && q.query.event !== "up") {
-          r.status(400).json({ error: "Este endpoint aceita apenas event=up" });
-          return;
-        }
-        const uplink = adapter.decode(q.body);
-        if (
-          Math.abs(Date.now() - Date.parse(uplink.telemetry.timestamp)) > 300000
-        )
-          throw new Error("Timestamp fora da janela de 5 minutos");
-        await change(() => engine.ingestUplink(uplink));
-        r.status(202).json({ ok: true });
-      } catch (e) {
-        next(e);
-      }
-    };
-  }
-  app.post("/api/ingest/webhook", receive(new NormalizedWebhookAdapter()));
-  app.post(
-    "/api/ingest/chirpstack",
-    receive(new ChirpStackUplinkAdapter(), true),
   );
   // Device authentication is independent of browser sessions and flight commands.
   app.post(`/api/ingest/drones/${GPS_DEVICE_ID}/gps`, async (q, r) => {
@@ -316,14 +285,22 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
   });
   app.post("/api/devices/:id/identity", async (q, r, next) => {
     try {
-      const { devEui } = bindDeviceSchema.parse(q.body);
-      await change(() =>
-        engine.bindDevice(String(q.params.id), devEui, users.get(q).name),
-      );
+      const { devEui, ttnDeviceId } = bindDeviceSchema.parse(q.body);
+      await change(() => {
+        engine.bindDevice(String(q.params.id), devEui, users.get(q).name);
+        if (ttnDeviceId) engine.bindTtnDevice(String(q.params.id), ttnDeviceId);
+      });
       r.json({ ok: true });
     } catch (e) {
       next(e);
     }
+  });
+  app.post("/api/devices/:id/ttn", async (q, r, next) => {
+    try {
+      const { ttnDeviceId } = bindTtnDeviceSchema.parse(q.body);
+      await change(() => engine.bindTtnDevice(String(q.params.id), ttnDeviceId));
+      r.json({ ok: true });
+    } catch (e) { next(e); }
   });
   app.post("/api/technicians/:id/device", async (q, r, next) => {
     try {
@@ -431,6 +408,27 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
       next(e);
     }
   });
+  app.post("/api/alerts/:id/reset-normal", async (q, r, next) => {
+    let request;
+    const alertId = String(q.params.id);
+    try {
+      if (users.get(q).role !== "operator") {
+        r.status(403).json({ error: "Só o operador pode enviar RESET_NORMAL" });
+        return;
+      }
+      await change(() => {
+        request = engine.prepareResetNormal(alertId, users.get(q).name);
+      });
+      try {
+        await enqueueResetNormal(request.deviceId, request.requestId);
+        await change(() => engine.setResetNormalStatus(alertId, "queued"));
+        r.status(202).json({ ok: true, status: "queued" });
+      } catch (e) {
+        await change(() => engine.setResetNormalStatus(alertId, "failed", e.message));
+        throw e;
+      }
+    } catch (e) { next(e); }
+  });
   app.post("/api/alerts/:id/close", async (q, r, next) => {
     try {
       const { outcome } = closeIncidentSchema.parse(q.body);
@@ -463,6 +461,7 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
     server,
     wss,
     change,
+    ingestTtnUplink,
     publish,
     drain: () => Promise.all([queue, gps.queue]),
     closeSockets: () => {

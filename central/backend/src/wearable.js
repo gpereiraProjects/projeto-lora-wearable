@@ -7,7 +7,7 @@ export const wearableEventSchema = z.object({
   deviceId: z.string().min(1).max(64),
   devEui: devEuiSchema.nullable().default(null),
   payload_version: z.literal(1),
-  event_type: z.enum(["manual_sos", "automatic_alarm", "cancelled", "heartbeat"]),
+  event_type: z.enum(["manual_sos", "automatic_alarm", "cancelled", "heartbeat", "reset_normal"]),
   event_id: z.number().int().min(1).max(4294967295).nullable(),
   manual_sos: z.boolean(),
   fall_detected: z.boolean(),
@@ -28,7 +28,7 @@ export const wearableEventSchema = z.object({
   if (e.source === "simulated" && e.devEui) issue("devEui", "Evento simulado não usa DevEUI");
   if ((e.event_type === "heartbeat") !== (e.event_id === null)) issue("event_id", "Heartbeat usa ID zero; os restantes eventos exigem ID");
   if (e.manual_sos !== (e.event_type === "manual_sos")) issue("manual_sos", "Flag SOS incoerente");
-  if (e.event_type === "manual_sos" || e.event_type === "heartbeat") {
+  if (e.event_type === "manual_sos" || e.event_type === "heartbeat" || e.event_type === "reset_normal") {
     if (e.fall_detected || e.cardiac_change_detected) issue("fall_detected", "Este tipo não tem causa automática");
   }
   if (e.event_type === "automatic_alarm" && !e.fall_detected && !e.cardiac_change_detected) issue("fall_detected", "Indica uma causa automática");

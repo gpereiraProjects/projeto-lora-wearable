@@ -43,8 +43,9 @@ function Wait-ForService {
 }
 
 function Ensure-Dependencies {
-    param([string]$Directory, [string]$ExpectedPackage)
-    if (Test-Path -LiteralPath (Join-Path $Directory "node_modules\$ExpectedPackage\package.json")) { return }
+    param([string]$Directory, [string[]]$ExpectedPackages)
+    $missing = @($ExpectedPackages | Where-Object { -not (Test-Path -LiteralPath (Join-Path $Directory "node_modules\$_\package.json")) })
+    if ($missing.Count -eq 0) { return }
     Write-Host "A instalar dependências em $Directory ..."
     Push-Location $Directory
     try {
@@ -63,8 +64,8 @@ try {
         throw 'É necessário Node.js 22.12 ou superior.'
     }
 
-    Ensure-Dependencies -Directory $backendDir -ExpectedPackage 'express'
-    Ensure-Dependencies -Directory $frontendDir -ExpectedPackage 'vite'
+    Ensure-Dependencies -Directory $backendDir -ExpectedPackages @('express', 'mqtt')
+    Ensure-Dependencies -Directory $frontendDir -ExpectedPackages @('vite')
 
     Write-Host 'A iniciar o backend em modo de demonstração...'
     $backendProcess = Start-Process -FilePath $nodeCommand.Source `
