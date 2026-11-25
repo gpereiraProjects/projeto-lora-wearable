@@ -6,6 +6,22 @@ import {
   deviceInputSchema,
   devEuiSchema,
 } from "./domain/contracts.js";
+import { eventKey, eventUuid, simulationConfigSchema, simulationEventSchema, wearableEventSchema } from "./wearable.js";
+
+const simulationPlaces = [
+  [38.7223, -9.1393], [41.1579, -8.6291], [40.2033, -8.4103],
+  [37.0194, -7.9304], [38.5714, -7.9135], [41.5454, -8.4265],
+];
+const defaultSimulation = (index) => ({
+  latitude: simulationPlaces[index % simulationPlaces.length][0],
+  longitude: simulationPlaces[index % simulationPlaces.length][1],
+  gps_valid: true,
+  bpm_valid: true,
+  bpm_mean: 72 + index * 3,
+  bpm_reference: 75,
+  utc_valid: true,
+  paused: false,
+});
 export class Engine {
   storage;
   devices = [];
@@ -16,6 +32,8 @@ export class Engine {
   responsibles = [];
   sessions = [];
   deviceRequests = [];
+  seenEventKeys = [];
+  contactMissingMinutes = 75;
   constructor(storage = "memory") {
     this.storage = storage;
   }
@@ -30,6 +48,8 @@ export class Engine {
       responsibles: this.responsibles,
       sessions: this.sessions,
       deviceRequests: this.deviceRequests,
+      seenEventKeys: this.seenEventKeys,
+      contactMissingMinutes: this.contactMissingMinutes,
     };
   }
   restore(s) {
@@ -47,6 +67,8 @@ export class Engine {
       };
     });
     this.deviceRequests = s.deviceRequests ?? [];
+    this.seenEventKeys = s.seenEventKeys ?? [];
+    this.contactMissingMinutes = s.contactMissingMinutes ?? 75;
     this.alerts = (s.alerts ?? []).map((a) => ({
       ...a,
       status: a.resolvedAt ? "closed" : (a.status ?? "warning"),
@@ -58,6 +80,9 @@ export class Engine {
       outcome: a.outcome ?? null,
       events: a.events ?? [],
       location: a.location?.source === "device" ? a.location : null,
+      resetRequest: a.resetRequest?.status === "sending"
+        ? { ...a.resetRequest, status: "failed", error: "Pedido interrompido antes da confirmação da fila TTN" }
+        : (a.resetRequest ?? null),
     }));
   }
   seed() {
@@ -72,6 +97,7 @@ export class Engine {
         lastSeen: null,
         latest: null,
         faults: [],
+        ...(i ? { simulation: defaultSimulation(i - 1), nextEventId: 1 } : {}),
       }));
     if (!this.devices.some((d) => d.source === "real"))
       this.devices.push({
@@ -110,6 +136,11 @@ export class Engine {
         email: "tecnico" + (i + 1) + "@guardian.local",
         deviceId: d.id,
       }));
+    this.devices.filter((d) => d.source === "simulated").forEach((d, i) => {
+      d.simulation ??= defaultSimulation(i);
+      d.simulation.utc_valid ??= true;
+      d.nextEventId ??= 1;
+    });
   }
   activeSession(deviceId) {
     return this.sessions.find((s) => s.deviceId === deviceId && !s.endedAt);
@@ -125,6 +156,7 @@ export class Engine {
       lastSeen: null,
       latest: null,
       faults: [],
+      ...(data.source === "simulated" ? { simulation: defaultSimulation(this.devices.filter((d) => d.source === "simulated").length), nextEventId: 1 } : {}),
       identityHistory: data.devEui
         ? [{ devEui: data.devEui, operator, at: new Date(now).toISOString() }]
         : [],
@@ -158,6 +190,13 @@ export class Engine {
     d.gpsReport = null;
     d.lastGpsFix = null;
     d.latched = [];
+  }
+  bindTtnDevice(id, ttnDeviceId) {
+    const device = this.devices.find((item) => item.id === id && item.source === "real");
+    if (!device) throw new Error("Escolhe um dispositivo real");
+    if (this.devices.some((item) => item.id !== id && item.ttnDeviceId === ttnDeviceId))
+      throw new Error("ID de dispositivo TTN já associado a outro wearable");
+    device.ttnDeviceId = ttnDeviceId;
   }
   assignDevice(technicianId, deviceId, now = Date.now()) {
     const tech = this.technicians.find((t) => t.id === technicianId);
@@ -197,6 +236,145 @@ export class Engine {
     if (uplink.telemetry.radio?.devEui !== d.devEui)
       throw new Error("Identidade LoRaWAN incoerente");
     this.ingest({ ...uplink.telemetry, deviceId: d.id }, now);
+  }
+  setContactMissingMinutes(value) {
+    if (!Number.isInteger(value) || value < 31 || value > 1440)
+      throw new Error("O limiar de contacto deve estar entre 31 e 1440 minutos");
+    this.contactMissingMinutes = value;
+  }
+  ingestWearable(input) {
+    const e = wearableEventSchema.parse(input);
+    const d = this.devices.find((item) => item.id === e.deviceId && item.source === e.source);
+    if (!d) throw new Error("Dispositivo inexistente ou origem incoerente");
+    if (e.source === "real" && d.devEui !== e.devEui)
+      throw new Error("DevEUI não associado a este dispositivo");
+    const key = eventKey(e);
+    if (key && this.seenEventKeys.includes(key)) return false;
+    if (key) this.seenEventKeys.push(key);
+    const t = { ...e, id: eventUuid(e) ?? randomUUID(), timestamp: e.received_at, protocol: "wearable-fport3-v1" };
+    this.telemetry.push(t);
+    this.telemetry = this.telemetry.slice(-5000);
+    if (!d.lastSeen || Date.parse(e.received_at) > Date.parse(d.lastSeen)) {
+      d.lastSeen = e.received_at;
+      d.latest = t;
+      d.gpsReport = { valid: e.gps_valid, received_at: e.received_at };
+      if (e.gps_valid) d.lastGpsFix = {
+        latitude: e.latitude,
+        longitude: e.longitude,
+        received_at: e.received_at,
+        gps_age_s: e.gps_age_s,
+      };
+    }
+    if (e.event_type === "manual_sos" || e.event_type === "automatic_alarm") {
+      const session = this.activeSession(d.id);
+      const alert = {
+        id: randomUUID(), deviceId: d.id, devEui: e.devEui,
+        source: e.source, eventId: e.event_id, kind: e.event_type,
+        fall_detected: e.fall_detected,
+        cardiac_change_detected: e.cardiac_change_detected,
+        createdAt: e.received_at, eventTimeUtc: e.event_time_utc,
+        resolvedAt: null, acknowledged: false, status: "emergency",
+        sessionId: session?.id ?? null, task: session?.task ?? null,
+        deadlineAt: null, responseAt: null, acknowledgedBy: null, outcome: null,
+        events: [this.event("received", "Emergência recebida; estado local do wearable independente do incidente", Date.parse(e.received_at))],
+        location: e.gps_valid ? {
+          source: "device", latitude: e.latitude, longitude: e.longitude,
+          received_at: e.received_at, gps_age_s: e.gps_age_s,
+        } : null,
+      };
+      this.alerts.unshift(alert);
+    }
+    if (e.event_type === "reset_normal") {
+      for (const alert of this.alerts.filter((item) =>
+        item.deviceId === d.id && item.eventId === e.event_id && ["sending", "queued"].includes(item.resetRequest?.status))) {
+        alert.resetRequest.status = "confirmed";
+        alert.resetRequest.confirmedAt = e.received_at;
+        alert.events.push(this.event("reset-normal-confirmed", "Confirmação RESET_NORMAL recebida; wearable regressou ao modo normal", Date.parse(e.received_at)));
+      }
+    }
+    return true;
+  }
+  prepareResetNormal(alertId, operator, now = Date.now()) {
+    const alert = this.alerts.find((item) => item.id === alertId);
+    if (!alert || alert.resolvedAt || alert.source !== "real")
+      throw new Error("RESET_NORMAL exige uma emergência real ainda ativa");
+    if (!alert.acknowledged)
+      throw new Error("Assume primeiro o acompanhamento desta emergência antes de enviar RESET_NORMAL");
+    const device = this.devices.find((item) => item.id === alert.deviceId && item.source === "real");
+    if (!device?.devEui || !device?.ttnDeviceId)
+      throw new Error("Associa o DevEUI e o ID do dispositivo na TTN antes de enviar RESET_NORMAL");
+    if (["sending", "queued", "confirmed"].includes(alert.resetRequest?.status))
+      throw new Error("Conflito: já existe um RESET_NORMAL enviado ou pendente para este incidente");
+    const request = { id: randomUUID(), status: "sending", requestedAt: new Date(now).toISOString(), requestedBy: operator };
+    alert.resetRequest = request;
+    alert.events.push(this.event("reset-normal-requested", "Operador pediu RESET_NORMAL; a emergência só termina após confirmação do wearable", now));
+    return { alertId: alert.id, deviceId: device.ttnDeviceId, requestId: request.id };
+  }
+  setResetNormalStatus(alertId, status, details = null, now = Date.now()) {
+    const alert = this.alerts.find((item) => item.id === alertId);
+    if (!alert?.resetRequest) throw new Error("Pedido RESET_NORMAL inexistente");
+    if (status === "queued") {
+      if (alert.resetRequest.status !== "confirmed") alert.resetRequest.status = "queued";
+      alert.resetRequest.queuedAt = new Date(now).toISOString();
+      alert.events.push(this.event("reset-normal-queued", "RESET_NORMAL aceite na fila de downlinks da TTN; aguarda confirmação do wearable", now));
+    } else if (status === "failed") {
+      alert.resetRequest.status = status;
+      alert.resetRequest.error = String(details ?? "Falha ao colocar downlink na fila TTN").slice(0, 240);
+      alert.events.push(this.event("reset-normal-failed", alert.resetRequest.error, now));
+    }
+  }
+  configureSimulation(id, config) {
+    const d = this.devices.find((item) => item.id === id && item.source === "simulated");
+    if (!d) throw new Error("Escolhe um dispositivo simulado");
+    d.simulation = simulationConfigSchema.parse(config);
+  }
+  simulateEvent(id, input, now = Date.now()) {
+    const d = this.devices.find((item) => item.id === id && item.source === "simulated");
+    if (!d) throw new Error("Escolhe um dispositivo simulado");
+    const request = simulationEventSchema.parse(input);
+    const config = d.simulation ?? defaultSimulation(this.devices.filter((item) => item.source === "simulated").indexOf(d));
+    const type = request.event_type;
+    if (d.simulatedEmergencyActive && type !== "heartbeat")
+      throw new Error("Emergência ativa no wearable simulado; reinicia o protótipo antes de outro evento");
+    const automatic = type === "automatic_alarm" || type === "cancelled";
+    const fall = automatic && !!request.fall_detected;
+    const cardiac = automatic && !!request.cardiac_change_detected;
+    if (type === "automatic_alarm" && !fall && !cardiac)
+      throw new Error("Indica queda e/ou alteração cardíaca experimental");
+    const eventId = type === "heartbeat" ? null : d.nextEventId++;
+    const receivedAt = new Date(now).toISOString();
+    const event = {
+      source: "simulated", deviceId: id, devEui: null,
+      payload_version: 1, event_type: type, event_id: eventId,
+      manual_sos: type === "manual_sos",
+      fall_detected: fall, cardiac_change_detected: cardiac,
+      bpm_valid: config.bpm_valid,
+      bpm_mean: config.bpm_valid ? config.bpm_mean : null,
+      bpm_reference: config.bpm_valid ? config.bpm_reference : null,
+      gps_valid: config.gps_valid,
+      latitude: config.gps_valid ? config.latitude : null,
+      longitude: config.gps_valid ? config.longitude : null,
+      gps_age_s: config.gps_valid ? 0 : null,
+      event_time_utc: config.utc_valid ? receivedAt : null,
+      received_at: receivedAt,
+      cancel_elapsed_s: type === "cancelled" ? (request.cancel_elapsed_s ?? 3) : null,
+    };
+    this.ingestWearable(event);
+    if (type === "manual_sos" || type === "automatic_alarm") d.simulatedEmergencyActive = true;
+    return event;
+  }
+  restartSimulation(id) {
+    const d = this.devices.find((item) => item.id === id && item.source === "simulated");
+    if (!d) throw new Error("Escolhe um dispositivo simulado");
+    d.simulatedEmergencyActive = false;
+  }
+  tickWearables(now = Date.now()) {
+    if (!this.running) return;
+    for (const d of this.devices.filter((item) => item.source === "simulated")) {
+      if (d.simulation?.paused) continue;
+      if (!d.lastSeen || now - Date.parse(d.lastSeen) >= 30 * 60000)
+        this.simulateEvent(d.id, { event_type: "heartbeat" }, now);
+    }
   }
   event(kind, detail, now, id = randomUUID()) {
     return { id, kind, detail, at: new Date(now).toISOString() };
@@ -422,7 +600,7 @@ export class Engine {
     const d = this.devices.find((d) => d.id === t.deviceId);
     if (!d) throw new Error("Dispositivo desconhecido");
     if (this.telemetry.some((x) => x.id === t.id)) return;
-    this.telemetry.push(t);
+    this.telemetry.push({ ...t, protocol: "legacy-normalized" });
     this.telemetry = this.telemetry.slice(-5000);
     if (t.gps) {
       if (

@@ -1,118 +1,32 @@
-# Integração LoRaWAN — identidade e telemetria
+# Integração LoRaWAN — TTN por MQTT
 
-## Identidade de cada protótipo
+> **Estado em 23-11-2026:** o backend já subscreve uplinks da TTN por MQTT e descodifica o payload FPort 3 v1 de 24 bytes. A integração ainda requer a chave MQTT e um ensaio com o firmware atual na LILYGO. Os uplinks históricos não validam este percurso.
 
-Fluxo acordado: LILYGO → SenseCAP M2-EU868 → The Things Stack Sandbox → backend → dashboard.
+## Percurso dos dados
 
-O código da API está em `backend/src`, em JavaScript. O dashboard React + Vite está em `frontend/src`, com JavaScript e JSX. Cada pasta instala as suas dependências e não existe pacote partilhado. A validação das mensagens está em `backend/src/domain/contracts.js`.
+LILYGO → gateway SenseCAP M2 → The Things Stack Sandbox → ligação MQTT de saída do backend → dashboard local por WebSocket.
 
-O gateway já está ligado ao The Things Stack Sandbox. O adaptador nativo deste servidor ainda não está implementado: o webhook abaixo recebe um formato normalizado por um bridge de confiança. O decoder ChirpStack é mantido por compatibilidade e não deve ser ligado diretamente ao formato nativo do The Things Stack.
+Configurar no `.env` do backend:
 
-Cada protótipo real deve ter um DevEUI próprio, configurado no firmware LoRaWAN e registado no servidor de rede. O dashboard associa esse DevEUI ao ID interno do protótipo, por exemplo PROTO-01. O ID interno identifica o registo da aplicação; não substitui o DevEUI.
+```dotenv
+TTN_MQTT_ENABLED=true
+TTN_MQTT_URL=mqtts://eu1.cloud.thethings.network:8883
+TTN_APPLICATION_ID=grupo4-pratica2
+TTN_MQTT_API_KEY=<chave criada em Integrations → MQTT na TTN>
+```
 
-No separador Dispositivos:
-1. Registar ID interno, nome, origem real e DevEUI, ou registar primeiro e associar o DevEUI depois.
-2. O DevEUI tem 16 caracteres hexadecimais. São aceites separadores ":" e "-"; o backend conserva maiúsculas sem separadores.
-3. O mesmo DevEUI não pode estar associado a dois protótipos.
-4. Em Técnicos, escolher o dispositivo de cada técnico e guardar. Uma atribuição existente tem de ser removida antes de passar o dispositivo a outra pessoa.
-5. Não é possível iniciar um trabalho real sem dispositivo/DevEUI associado, nem trocar essas associações com trabalhos ativos.
+O cliente autentica-se como `grupo4-pratica2@ttn` e subscreve `v3/grupo4-pratica2@ttn/devices/+/up` com QoS 0. Depois de uma reconexão, volta a subscrever o tópico. A ligação é iniciada pelo backend local; não é necessário publicar a API na Internet. O [README do dashboard](../../frontend/README.md#receber-dados-reais-da-ttn-por-mqtt) explica como criar a chave e a escolha de MQTT.
 
-Na receção, o backend procura o DevEUI nos dispositivos reais registados e escolhe o ID interno correspondente. Emissores desconhecidos são rejeitados, não criados automaticamente. O gateway é partilhado por vários dispositivos e não é usado como identidade do técnico.
+## Identidade e validação
 
-DevEUI não é um segredo nem constitui autenticação isoladamente. A validação LoRaWAN e as chaves pertencem ao servidor de rede e ao firmware. A integração HTTP exige INGEST_TOKEN. Não guardar AppKey, NwkKey ou chaves de sessão no dashboard, formulários ou payload das medições.
+Cada wearable real deve ter um DevEUI próprio na TTN e no registo de dispositivos do dashboard. O `device_id` da TTN pode ser usado para o downlink `RESET_NORMAL`, mas o uplink é associado ao registo interno pelo **DevEUI dos metadados da TTN**, nunca por um ID enviado no payload de rádio. DevEUIs desconhecidos são rejeitados. O gateway é partilhado e não identifica o wearable.
 
-## Endpoint JSON normalizado (bridge de confiança)
+O backend aceita apenas uplinks FPort 3 da aplicação configurada, com payload de 24 bytes na versão 1. Valida o tipo, as flags e os valores antes de atualizar o estado. Emergências e cancelamentos repetidos são deduplicados por dispositivo, `event_id` e tipo. Heartbeats atualizam o último contacto, sem abrir incidentes. O modo Real não inventa leituras quando ainda não há mensagens.
 
-POST /api/ingest/webhook
-Authorization: Bearer <INGEST_TOKEN>
+As coordenadas e os BPM só são apresentados quando as respetivas flags são válidas. Sem fix GPS, a localização é indicada como indisponível. O `received_at` da TTN é mantido separadamente da hora GPS do evento, que pode faltar. O payload não inclui bateria, ECG bruto, eixos do acelerómetro, altitude, precisão GPS nem `iAmOk`. A deteção de queda e de alteração cardíaca é experimental, não um diagnóstico médico.
 
-    {
-      "devEui": "0102030405060708",
-      "id": "54c99d1a-ad46-4c64-b978-4f7f37d090ee",
-      "timestamp": "2026-11-04T12:00:00.000Z",
-      "rssi": -81,
-      "heartRate": 82,
-      "heartRateQuality": "valid",
-      "battery": 91,
-      "fall": false,
-      "sos": false,
-      "iAmOk": false
-    }
+## Downlink de reposição
 
-Os identificadores e valores são exemplos fictícios. Atualizar hora e UUID para os ensaios; o uplink é aceite numa janela de cinco minutos. O bridge obtém o DevEUI dos metadados do servidor, nunca de um campo livre do payload dos sensores. deviceId interno não é necessário; se for enviado, tem de corresponder ao registo associado.
+O operador pode pedir `RESET_NORMAL` pela API HTTPS da TTN, usando `TTN_API_KEY` com permissão de escrita na fila de downlinks. Esta chave é distinta da configuração `TTN_MQTT_API_KEY` para receber uplinks. O aceite HTTP da TTN significa apenas que o comando entrou na fila. O wearable precisa de Classe C durante a emergência e envia um evento `reset_normal` em FPort 3 com o ID da emergência depois de aceitar o comando. O dashboard só marca a reposição como confirmada ao receber esse uplink por MQTT. O incidente é encerrado separadamente pelo operador. Ver [TTN_DOWNLINK.md](../TTN_DOWNLINK.md).
 
-O UUID do evento deve manter-se numa retransmissão. O backend deriva um UUID por origem/DevEUI/evento, para uma mensagem repetida não duplicar leituras e para o mesmo UUID em protótipos diferentes não colidir. A janela recente em memória mantém 5000 leituras; a tabela SQL tem unicidade por UUID.
-
-Este endpoint é para um bridge autenticado e confiável. Não transforma LoRa ponto a ponto em LoRaWAN nem autentica diretamente um sinal de rádio.
-
-## Integração HTTP ChirpStack v4
-
-POST /api/ingest/chirpstack?event=up
-Authorization: Bearer <INGEST_TOKEN>
-
-    {
-      "deduplicationId": "54c99d1a-ad46-4c64-b978-4f7f37d090ee",
-      "time": "2026-11-04T12:00:00.000Z",
-      "deviceInfo": {
-        "devEui": "0102030405060708",
-        "applicationId": "application-example"
-      },
-      "fCnt": 42,
-      "fPort": 1,
-      "rxInfo": [{"rssi": -81}],
-      "object": {
-        "heartRate": 82,
-        "heartRateQuality": "valid",
-        "fall": false,
-        "sos": false
-      }
-    }
-
-O codec do servidor deve produzir object com as medições normalizadas. Dados binários sem codec não são interpretados pelo backend. A identidade vem de deviceInfo.devEui; a hora vem de time; o RSSI vem de rxInfo. Valores deviceId/devEui/id/timestamp/rssi colocados dentro de object não substituem os metadados do envelope.
-
-A API guarda DevEUI, origem, applicationId, fCnt, fPort e identificador original do evento na telemetria. A tabela mostra o DevEUI associado e o último emissor recebido. Incidentes conservam também o DevEUI registado na deteção.
-
-CHIRPSTACK_APPLICATION_ID, se configurado, restringe a aplicação aceite. Deduplicação de retransmissões da integração não substitui a proteção de contadores/replay e a validação criptográfica do servidor LoRaWAN.
-
-A configuração do gateway, rede EU868, servidor, credenciais, DevEUIs e codec cabe aos outros membros do grupo. Confirmar a versão/formato do servidor: este adaptador é para ChirpStack v4; outros formatos requerem adaptação ou o bridge normalizado.
-
-Fontes oficiais consultadas:
-- https://www.chirpstack.io/docs/chirpstack/integrations/events.html
-- https://www.chirpstack.io/docs/chirpstack/integrations/http.html
-- https://wiki.seeedstudio.com/Network/SenseCAP_Network/SenseCAP_M2_Multi_Platform/SenseCAP_M2_MP_Gateway_LNS_Configuration/
-
-## MQTT e payload de rádio
-
-SenseCapMqttAdapter reutiliza o decoder de eventos ChirpStack v4; ainda não existe cliente MQTT/subscrição configurado. O transporte futuro deve autenticar-se no broker, receber apenas tópicos autorizados e encaminhar pelo mesmo Engine.ingestUplink. Não chamar diretamente o motor com um deviceId fornecido por rádio.
-
-O payload binário do sensor não necessita de transportar o ID interno do dashboard, o DevEUI ou um UUID do servidor em cada mensagem: o servidor fornece a identidade no evento de integração. O [firmware modular](../../../protocol/README.md) codifica FPort 3 com 24 bytes versionados, SOS manual, emergência automática, cancelamento auditável e heartbeat de 30 minutos. O backend ainda não implementa este codec nem a subscrição MQTT da TTN. O ECG bruto não é enviado; os algoritmos e a cadência de rádio ainda não foram validados na placa.
-
-## GPS e botões
-
-O campo gps de Telemetry é opcional e exclusivo do dispositivo.
-
-Com posição válida:
-
-    "gps": {
-      "fix": true,
-      "latitude": 38.72,
-      "longitude": -9.14,
-      "capturedAt": "2026-11-04T12:00:00.000Z",
-      "accuracy": null,
-      "altitude": 30,
-      "satellites": 8
-    }
-
-Sem posição válida:
-
-    "gps": {
-      "fix": false,
-      "capturedAt": "2026-11-04T12:01:00.000Z",
-      "satellites": 0
-    }
-
-Coordenadas em graus decimais; accuracy em metros ou null se desconhecida; altitude em metros, opcional e com referência a acordar. capturedAt é a aquisição UTC. Sem fix não enviar coordenadas fictícias 0,0. Se não houver informação GPS, omitir gps.
-
-O backend preserva a última posição válida. Não existe recolha de localização do telemóvel. SEN0213 exige cálculo de bpm/qualidade no firmware e ADXL335 exige amostragem/calibração local. O formato FPort 3 não envia `iAmOk`: o cancelamento de suspeita é um evento próprio para auditoria e o SOS manual não pode ser cancelado no wearable. Os campos `fall`, `sos` e `iAmOk` aqui descritos pertencem ao contrato anterior do backend; é necessária adaptação explícita antes de integrar o dispositivo real.
-
-O firmware contém lógica local para o buzzer, ainda por testar na placa; não recebe comandos de buzzer/LED por downlink. Não há comando de voo nem despacho do Tello implementado.
+Os endpoints HTTP de receção de uplinks anteriores foram removidos. O endpoint autenticado de GPS do drone é independente deste percurso.

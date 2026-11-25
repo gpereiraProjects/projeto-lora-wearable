@@ -8,7 +8,7 @@ Este ensaio junta a leitura de ECG analógico do código fornecido pelo grupo ao
 | --- | --- | --- |
 | GPS NEO-M8N | TX do GPS → GPIO17 (RX2 da LILYGO); RX do GPS → GPIO16 (TX2), se necessário; UART 9600 | Confirmar fios, alimentação, níveis e baud no protótipo. |
 | ADXL335 | X → GPIO35; Y → GPIO34; Z → GPIO39 | Confirmar fios, massa comum e tensão de alimentação. A sensibilidade usada é uma aproximação de 330 mV/g a 3,3 V. |
-| DFRobot SEN0213 | Saída analógica → **GPIO32** (ADC1) | Confirmar no módulo a saída, a tensão de alimentação e os níveis. O código ECG isolado usava GPIO34, ocupado pelo eixo Y do ADXL335 neste ensaio. |
+| DFRobot SEN0213 | Saída analógica → **GPIO32** (ADC1) | Confirmar no módulo a saída, a tensão de alimentação e os níveis. O código ECG isolado usava GPIO34, ocupado pelo eixo Y do ADXL335 neste ensaio. GPIO32 também está associado ao DIO2 do rádio no mapa da LILYGO; ver [pinagem atual](../../../hardware/wiring.md). |
 | OLED integrado | SDA → GPIO21; SCL → GPIO22 | Pinagem assumida da LILYGO V1.3. |
 | SX1276 integrado | SPI e controlo conforme o sketch | Confirmar a revisão física da placa e usar antena EU868. |
 
@@ -48,4 +48,4 @@ Copiar [`ttn_payload_formatter.js`](ttn_payload_formatter.js) para o descodifica
 3. Na TTN, confirmar **FPort 2**, **24 bytes** e o marcador v2. Comparar ADC/BPM/flags com o Monitor Série imediatamente antes do envio; confirmar que BPM inválido é descodificado como `null`. Verificar fix GPS e leituras do ADXL335 separadamente; não inferir validação dos três sensores a partir da mera receção do uplink.
 4. Reiniciar sem apagar a NVS nem fazer reset dos DevNonces na TTN. Guardar o resultado do novo join e o evento correspondente.
 
-Registar resultados observados em [`../../../docs/validation.md`](../../../docs/validation.md). Este payload é apenas para o ensaio conjunto; o contrato final do wearable continua em elaboração.
+Registar resultados observados em [`../../../docs/validation.md`](../../../docs/validation.md). Este payload pertence apenas ao ensaio conjunto histórico. O [contrato FPort 3 do wearable](../../../protocol/README.md) já está definido e implementado no código modular, ainda sem validação na placa.

@@ -64,6 +64,16 @@ export function DeviceLocation({ device }) {
     const timer = setInterval(() => setNow(Date.now()), 15000);
     return () => clearInterval(timer);
   }, []);
+  if (device?.latest?.event_type) {
+    const latest = device.latest;
+    return (
+      <div className="device-location">
+        <p>Última mensagem: {date(latest.received_at)} · GPS: {latest.gps_valid ? "fix válido" : "localização indisponível"}</p>
+        {latest.gps_valid && <p>{latest.latitude.toFixed(6)}, {latest.longitude.toFixed(6)} · idade do fix {latest.gps_age_s} s</p>}
+        <small>Hora GPS do evento: {date(latest.event_time_utc)}</small>
+      </div>
+    );
+  }
   const report = device?.gpsReport ?? device?.latest?.gps;
   const offline =
     !device?.lastSeen || now - Date.parse(device.lastSeen) > 60000;

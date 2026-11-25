@@ -1,5 +1,9 @@
 # Decisões acordadas para o projeto
 
+> **Atualização de implementação — 23-11-2026:** esta página conserva decisões e notas históricas. A interação mais recente do wearable substitui as descrições antigas do botão abaixo: três cliques consecutivos iniciam SOS manual; durante a janela de suspeita automática, manter premido por 2 s cancela a suspeita; depois de uma emergência ativada, o botão não tem efeito. O operador pede a reposição enviando `RESET_NORMAL` por FPort 4; o wearable usa Classe C durante a emergência e confirma a reposição num uplink FPort 3 tipo 5. Backend, subscrição MQTT TTN e pedido de downlink estão implementados no código, mas configuração TTN e validação física fim a fim continuam pendentes. Ver [protocolo](../../../protocol/README.md), [guia de integração](integracao.md) e [estado de validação](../../../docs/validation.md).
+
+Este documento conserva decisões e ideias de fases anteriores. O [estado atual](../../../README.md) distingue a integração TTN implementada no backend da validação física ainda pendente do firmware e do percurso FPort 3/FPort 4. O dashboard oferece simulação e uma integração real que depende da configuração MQTT na TTN. As integrações de drone são experimentais e separadas.
+
 ## Objetivo e utilizadores
 
 Acompanhar técnicos isolados em instalações/manutenção, postes e outros trabalhos de campo. O técnico usa o telemóvel para registar a tarefa e um dispositivo no corpo para sensores, SOS e confirmação. O operador acompanha toda a equipa e cada trabalho identifica também o responsável.
@@ -14,7 +18,7 @@ A combinação movimento/impacto e imobilidade será validada com dados reais. O
 
 ## Resposta a incidentes
 
-Na idealização inicial, uma possível queda seria visível imediatamente no escritório enquanto se pedia confirmação ao técnico; ausência de resposta escalaria. O SOS seria imediato. Essa descrição antecede a decisão de usar um botão único e a proposta de uma janela local antes de alertar a central. Buzzer, LED e OLED disponíveis; sem vibração.
+Na idealização inicial, uma possível queda seria visível imediatamente no escritório enquanto se pedia confirmação ao técnico; ausência de resposta escalaria. O SOS seria imediato. Essa descrição antecede a decisão de usar um botão único e a janela local de 7 s antes do alarme automático. O firmware atual usa buzzer e OLED; LED não integra este contrato.
 
 Uma resposta passa a “Técnico respondeu — aguarda avaliação”, mantendo o incidente aberto. Uma emergência já escalada mantém a prioridade e regista a resposta. O operador assume e encerra com o resultado documentado.
 
@@ -30,19 +34,19 @@ Alterações móveis pendentes são enviadas após reconexão, preservando ident
 
 ## Demonstração e hardware
 
-Um dispositivo real e restantes simulados, com falhas simultâneas. LILYGO LoRa v1.3 ESP32/SX1276 868 MHz/OLED, SEN0213, ADXL335, GPS u-blox NEO-M8N-0-10, buzzer/LED e um botão momentâneo.
+Um dispositivo real e restantes simulados, com falhas simultâneas. LILYGO LoRa v1.3 ESP32/SX1276 868 MHz/OLED, SEN0213, ADXL335, GPS u-blox NEO-M8N-0-10, buzzer e um botão momentâneo.
 
-## Atualização da interação do wearable — 12 de novembro de 2026
+## Atualização histórica da interação do wearable - 12 de novembro de 2026
 
-A decisão mais recente do grupo prevê **um botão**: SOS manual no estado normal, sem cancelamento, e cancelamento auditável de uma suspeita automática. O firmware final foi escrito com janela local de **7 segundos**; a pressão tem de começar antes do limite e durar 2,5 segundos. Se for cancelada, chega um uplink de cancelamento para auditoria, mesmo sem emergência aberta. O SOS manual é colocado para envio imediato. Estes comportamentos ainda não foram compilados ou validados na placa nem integrados no backend.
+A decisão registada nessa data previa **um botão** e pressão de 2,5 segundos para cancelar uma suspeita. Foi substituída pela atualização de 20-11-2026 acima: três cliques consecutivos para SOS manual e pressão contínua de 2 segundos durante a janela de suspeita. A decisão atual continua por validar fisicamente.
 
-O simulador/backend existente pode apresentar uma possível queda imediatamente, conforme a idealização inicial. É preciso alinhar essa interação com a janela local escolhida e implementar os tipos FPort 3 descritos em [`../../../protocol/README.md`](../../../protocol/README.md). No firmware final, o botão não cancela uma emergência já ativada. O backend deve distinguir o cancelamento de suspeita (auditoria sem incidente ativo) do SOS/alarme recebido. O operador continua a encerrar incidentes com resultado documentado; não há resposta de receção ao wearable.
+O backend representa os tipos FPort 3 descritos em [`../../../protocol/README.md`](../../../protocol/README.md), recebe uplinks por MQTT TTN e disponibiliza o pedido de downlink `RESET_NORMAL`. Continua por configurar e testar o percurso real pela TTN e placa. O backend distingue o cancelamento de suspeita (auditoria) de um SOS/alarme e só confirma a reposição quando recebe o evento tipo 5 correspondente.
 
 Drone Tello: experiência separada em espaço controlado com destinos e percursos predefinidos. Modelo/SDK e método de posicionamento por verificar. Não assumir GPS nem suporte a Mission Pads: a documentação do fabricante associa estes a Tello EDU/SDK 2.0.
 
 ## Pendências
 
-Definir montagem no corpo; pinagem/alimentação e leitura dos sensores; cálculo de bpm/qualidade e amostragem local; calibração do ADXL335; lógica local de avisos e/ou downlink; intervalo de uplink e deteção de perda; decoder e identificadores LoRaWAN; teste com hardware; gestão completa de contas; avaliação do drone.
+Confirmar montagem no corpo, pinagem e alimentação; compilar e testar amostragem, qualidade ECG, calibração do ADXL335, buzzer e botão na LILYGO; validar GPS com fix e DevNonce após reinício; configurar credenciais MQTT TTN, Classe C e API de downlink; medir airtime e falsos alarmes; testar o percurso fim a fim de `RESET_NORMAL`. A gestão completa de contas e a demonstração com Tello continuam fora da validação atual. A avaliação e execução ArduPilot SITL são experiências separadas.
 
 ## Fontes técnicas consultadas
 

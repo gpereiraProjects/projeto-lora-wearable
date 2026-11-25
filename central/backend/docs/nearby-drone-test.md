@@ -1,6 +1,6 @@
 # Testar aprovação com um técnico perto do drone
 
-Em **Drone**, abrir **Testar aprovação com técnico perto do drone**, marcar a confirmação e escolher **Criar alerta de teste a 100 m**.
+O cenário continua disponível pela API `POST /api/simulator/drone-nearby-alert` com `{"confirmTest":true}` e sessão de operador. O antigo painel **Drone** contém o controlo visual, mas não está montado na vista atual do operador.
 É necessário ter o SITL ligado, desarmado e com GPS válido. Disponível apenas na demonstração em memória com adaptador de leitura SITL.
 
 O cenário cria um técnico e um dispositivo dedicados, simulados, cerca de 100 metros a norte (ou a sul perto do polo norte) do GPS atual do drone.
@@ -9,7 +9,7 @@ Cria um SOS com GPS e meteorologia **fictícios**, identificados no alerta. Não
 Condições fictícias: dia, 20 °C, vento 1 m/s, rajadas 2 m/s, sem chuva, visibilidade 10 km.
 O cenário expira após 5 minutos e deixa de ser válido após reiniciar o backend. A bateria e o GPS do drone continuam a ser validados.
 
-No alerta, preparar o envio simulado, rever o rascunho, marcar a confirmação e aprovar.
+Pela API de despacho, preparar o envio simulado, rever o rascunho e aprovar com a confirmação exigida.
 Criar, preparar e aprovar não armam nem descolam. Se a execução SITL estiver ativada, existe depois uma confirmação separada para iniciar o voo; ver `sitl-execution.md`.
 Para criar outro cenário, assumir e encerrar primeiro o alerta de teste anterior com um resultado.
 

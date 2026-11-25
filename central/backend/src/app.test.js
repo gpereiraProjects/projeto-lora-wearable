@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { WebSocket } from "ws";
 import { Engine } from "./engine.js";
 import { Auth } from "./auth.js";
 import { createApplication } from "./app.js";
+import { startTtnMqtt } from "./ttnMqtt.js";
 async function fixture() {
   const engine = new Engine();
   engine.seed();
@@ -33,6 +35,95 @@ async function fixture() {
   }
   return { engine, runtime, base, call, login, close };
 }
+
+test("ingestão TTN associa os eventos FPort 3 ao dispositivo registado pelo DevEUI", async () => {
+  const f = await fixture();
+  try {
+    const device = f.engine.devices.find((item) => item.source === "real");
+    const devEui = "0102030405060708";
+    f.engine.bindDevice(device.id, devEui, "Teste");
+    f.engine.bindTtnDevice(device.id, "wearable-teste");
+
+    function receive(hex, identity = devEui) {
+      return f.runtime.ingestTtnUplink({
+        end_device_ids: { dev_eui: identity },
+        uplink_message: { f_port: 3, frm_payload: Buffer.from(hex, "hex").toString("base64") },
+      });
+    }
+
+    const heartbeat = "010400030000000000000000024edafcff748b9c48480200";
+    const cancelled = "010301010000002900000000024edafcff748b9c00000202";
+    const alarm = "010202030000002a00000000024edafcff748b9c76480200";
+    const reset = "010500030000002a00000000024edafcff748b9c76480200";
+    await assert.rejects(receive(heartbeat, "1111111111111111"), /DevEUI não associado/);
+    assert.deepEqual(await receive(heartbeat), { ok: true, duplicate: false });
+    assert.equal(f.engine.telemetry.at(-1).deviceId, device.id);
+    assert.equal(f.engine.telemetry.at(-1).bpm_mean, 72);
+    await receive(cancelled);
+    assert.equal(f.engine.telemetry.at(-1).cancel_elapsed_s, 2);
+    assert.equal(f.engine.alerts.length, 0);
+
+    await receive(alarm);
+    assert.deepEqual(await receive(alarm), { ok: true, duplicate: true });
+    assert.equal(f.engine.alerts.length, 1);
+    const incident = f.engine.alerts[0];
+    assert.equal(incident.eventId, 42);
+    assert.equal(incident.cardiac_change_detected, true);
+    assert.equal(incident.location.longitude, -9.1393);
+    assert.equal(f.engine.telemetry.at(-1).bpm_mean, 118);
+
+    f.engine.acknowledge(incident.id, "Teste");
+    f.engine.prepareResetNormal(incident.id, "Teste");
+    f.engine.setResetNormalStatus(incident.id, "queued");
+    await receive(reset);
+    assert.equal(incident.resetRequest.status, "confirmed");
+    assert.equal(incident.resolvedAt, null);
+  } finally {
+    await f.close();
+  }
+});
+
+test("uplink MQTT TTN cria uma emergência real uma única vez", async () => {
+  const f = await fixture();
+  const client = new EventEmitter();
+  client.subscribe = (_topic, _options, callback) => callback(null);
+  client.end = () => {};
+  const device = f.engine.devices.find((item) => item.source === "real");
+  const devEui = "0102030405060708";
+  f.engine.bindDevice(device.id, devEui, "Teste");
+  const subscriber = startTtnMqtt({
+    env: {
+      TTN_MQTT_ENABLED: "true",
+      TTN_MQTT_URL: "mqtts://eu1.cloud.thethings.network:8883",
+      TTN_APPLICATION_ID: "grupo4-pratica2",
+      TTN_MQTT_API_KEY: "test-key",
+    },
+    connect: () => client,
+    ingest: f.runtime.ingestTtnUplink,
+    logger: { log: () => {}, error: () => {} },
+  });
+  try {
+    client.emit("connect");
+    const envelope = {
+      end_device_ids: { application_ids: { application_id: "grupo4-pratica2" }, device_id: "lilygo-teste", dev_eui: devEui },
+      received_at: "2026-11-23T12:00:00.000Z",
+      uplink_message: { f_port: 3, frm_payload: Buffer.from("010202030000002a00000000024edafcff748b9c76480200", "hex").toString("base64") },
+    };
+    const topic = "v3/grupo4-pratica2@ttn/devices/lilygo-teste/up";
+    client.emit("message", topic, Buffer.from(JSON.stringify(envelope)));
+    await new Promise(setImmediate);
+    assert.equal(f.engine.alerts.length, 1);
+    assert.equal(f.engine.alerts[0].deviceId, device.id);
+    assert.equal(f.engine.alerts[0].createdAt, envelope.received_at);
+    client.emit("message", topic, Buffer.from(JSON.stringify(envelope)));
+    await new Promise(setImmediate);
+    assert.equal(f.engine.alerts.length, 1);
+  } finally {
+    subscriber.stop();
+    await f.close();
+  }
+});
+
 test('drone API requires operator; approval never enables execution', async () => {
   const f = await fixture();
   try {
@@ -182,85 +273,15 @@ test("origens externas são rejeitadas", async () => {
     await f.close();
   }
 });
-test("webhook valida token e recebe SOS/Estou bem do dispositivo real", async () => {
-  const f = await fixture(),
-    previous = process.env.INGEST_TOKEN;
-  process.env.INGEST_TOKEN = "test-ingest-secret";
+test("endpoints HTTP de uplink não estão expostos", async () => {
+  const f = await fixture();
   try {
-    const real = f.engine.devices.find((d) => d.source === "real"),
-      tech = f.engine.technicians.find((t) => t.deviceId === real.id);
-    f.engine.bindDevice(real.id, "0102030405060708", "Teste");
-    f.engine.startSession(tech.id, {
-      operationId: randomUUID(),
-      task: "height",
-      site: "Ensaio real",
-      responsibleId: "R-1",
-      durationMinutes: 60,
-    });
-    const uplink = {
-      id: randomUUID(),
-      deviceId: real.id,
-      devEui: "0102030405060708",
-      timestamp: new Date().toISOString(),
-      rssi: -78,
-      fall: true,
-      sos: true,
-      gps: {
-        fix: true,
-        latitude: 38.72,
-        longitude: -9.14,
-        capturedAt: new Date().toISOString(),
-      },
-    };
-    const send = (token, body) =>
-      fetch(f.base + "/api/ingest/webhook", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer " + token,
-        },
-        body: JSON.stringify(body),
-      });
-    assert.equal((await send("wrong", uplink)).status, 401);
-    assert.equal((await send("test-ingest-secret", uplink)).status, 202);
-    assert.equal(f.engine.alerts.length, 2);
-    assert.equal(f.engine.alerts[0].location?.source, "device");
-    assert.equal(real.lastGpsFix?.latitude, 38.72);
-    assert.equal(
-      (
-        await send("test-ingest-secret", {
-          ...uplink,
-          id: randomUUID(),
-          timestamp: new Date().toISOString(),
-          fall: false,
-          sos: false,
-          iAmOk: true,
-        })
-      ).status,
-      202,
-    );
-    assert.equal(
-      f.engine.alerts.find((a) => a.kind === "fall")?.status,
-      "responded",
-    );
-    assert.equal(
-      f.engine.alerts.find((a) => a.kind === "sos")?.status,
-      "emergency",
-    );
-    assert.ok(f.engine.alerts.every((a) => !a.resolvedAt));
-    assert.equal(
-      (
-        await send("test-ingest-secret", {
-          ...uplink,
-          id: randomUUID(),
-          deviceId: "UNKNOWN",
-        })
-      ).status,
-      400,
-    );
+    const cookie = await f.login("operador@guardian.local");
+    for (const path of ["ttn", "webhook", "chirpstack"]) {
+      const response = await fetch(`${f.base}/api/ingest/${path}`, { method: "POST", headers: { "Content-Type": "application/json", cookie }, body: "{}" });
+      assert.equal(response.status, 404);
+    }
   } finally {
-    if (previous === undefined) delete process.env.INGEST_TOKEN;
-    else process.env.INGEST_TOKEN = previous;
     await f.close();
   }
 });
@@ -347,64 +368,33 @@ test("API permite associação apenas ao operador e recusa DevEUI duplicado", as
     await f.close();
   }
 });
-test("endpoint ChirpStack encaminha dois protótipos e não aceita identidade do payload", async () => {
-  const f = await fixture(),
-    previous = process.env.INGEST_TOKEN;
-  process.env.INGEST_TOKEN = "test-ingest-secret";
+test("API do novo simulador separa dispositivos, eventos e incidentes FPort 3", async () => {
+  const f = await fixture();
   try {
+    const operator = await f.login("operador@guardian.local");
     const real = f.engine.devices.find((d) => d.source === "real");
-    f.engine.bindDevice(real.id, "0102030405060708", "Teste");
-    f.engine.registerDevice(
-      { id: "PROTO-B", name: "B", source: "real", devEui: "1020304050607080" },
-      "Teste",
-    );
-    const base = {
-      time: new Date().toISOString(),
-      fCnt: 1,
-      fPort: 1,
-      rxInfo: [{ rssi: -82 }],
-    };
-    const call = (devEui, heartRate, eventId = randomUUID()) =>
-      fetch(f.base + "/api/ingest/chirpstack?event=up", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer test-ingest-secret",
-        },
-        body: JSON.stringify({
-          ...base,
-          deduplicationId: eventId,
-          deviceInfo: { devEui, applicationId: "test-app" },
-          object: { heartRate, deviceId: "FORGED" },
-        }),
-      });
-    const eventId = randomUUID();
-    assert.equal((await call("0102030405060708", 75, eventId)).status, 202);
-    assert.equal((await call("0102030405060708", 75, eventId)).status, 202);
-    assert.equal((await call("1020304050607080", 95)).status, 202);
-    assert.equal(f.engine.telemetry.length, 2);
-    assert.equal(real.latest?.heartRate, 75);
-    assert.equal(
-      f.engine.devices.find((d) => d.id === "PROTO-B")?.latest?.heartRate,
-      95,
-    );
-    assert.equal((await call("FFFFFFFFFFFFFFFF", 80)).status, 400);
-    assert.equal(
-      (
-        await fetch(f.base + "/api/ingest/chirpstack?event=join", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: "Bearer test-ingest-secret",
-          },
-          body: "{}",
-        })
-      ).status,
-      400,
-    );
-  } finally {
-    if (previous === undefined) delete process.env.INGEST_TOKEN;
-    else process.env.INGEST_TOKEN = previous;
-    await f.close();
-  }
+    const simulated = f.engine.devices.filter((d) => d.source === "simulated");
+    const first = simulated[0];
+    assert.equal((await f.call(`simulator/${real.id}/event`, { event_type: "manual_sos" }, operator)).status, 400);
+    assert.equal((await f.call("settings/contact", { minutes: 90 }, operator)).status, 200);
+    assert.equal(f.engine.contactMissingMinutes, 90);
+    const configured = { ...first.simulation, gps_valid: false, bpm_valid: false, utc_valid: false };
+    assert.equal((await f.call(`simulator/${first.id}/configure`, configured, operator)).status, 200);
+    assert.equal((await f.call(`simulator/${first.id}/event`, { event_type: "cancelled", fall_detected: true, cancel_elapsed_s: 3 }, operator)).status, 201);
+    assert.equal(f.engine.alerts.length, 0);
+    const result = await f.call(`simulator/${first.id}/event`, { event_type: "manual_sos" }, operator);
+    assert.equal(result.status, 201);
+    const event = await result.json();
+    assert.equal(event.gps_valid, false);
+    assert.equal(event.latitude, null);
+    assert.equal(event.bpm_mean, null);
+    assert.equal(event.event_time_utc, null);
+    assert.equal(f.engine.alerts.length, 1);
+    assert.equal(f.engine.alerts[0].status, "emergency");
+    assert.equal((await f.call(`simulator/${first.id}/event`, { event_type: "cancelled" }, operator)).status, 400);
+    assert.equal((await f.call(`simulator/${first.id}/restart`, {}, operator)).status, 200);
+    assert.equal((await f.call(`simulator/${first.id}/event`, { event_type: "heartbeat" }, operator)).status, 201);
+    assert.equal(f.engine.alerts.length, 1);
+    assert.equal(simulated[1].latest, null);
+  } finally { await f.close(); }
 });

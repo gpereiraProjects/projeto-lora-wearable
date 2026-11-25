@@ -35,7 +35,10 @@ backend/
 │   ├── app.js            # API HTTP, permissões e WebSocket
 │   ├── auth.js           # Contas e sessões
 │   ├── engine.js         # Dispositivos, trabalhos, simulador e alertas
-│   ├── adapters.js       # Descodificação e identidade dos uplinks
+│   ├── ttnMqtt.js        # Subscrição MQTT de uplinks TTN
+│   ├── ttnUplink.js      # Descodificação FPort 3 do envelope TTN
+│   ├── wearable.js       # Contrato e validação dos eventos FPort 3
+│   ├── drone*.js         # Integrações experimentais de drones
 │   ├── store.js          # PostgreSQL
 │   ├── domain/contracts.js  # Validação dos dados com Zod
 │   └── *.test.js         # Testes do sistema
@@ -64,11 +67,21 @@ O último comando exige PostgreSQL e permissão para criar bases. Cria uma base 
 
 ## Integração e limites
 
+### Dashboard e simulador FPort 3
+
+O backend valida os cinco eventos FPort 3 v1 (`manual_sos`, `automatic_alarm`, `cancelled`, `heartbeat`, `reset_normal`), recebe uplinks TTN por MQTT e descodifica o payload binário de 24 bytes. O simulador emite os eventos normais sem inventar dados para dispositivos reais.
+
+O limiar de contacto em falta inicia-se em 75 minutos e pode ser alterado pelo operador entre 31 e 1440 minutos. Heartbeats simulados são gerados inicialmente e depois a cada 30 minutos. Pausar um protótipo simulado interrompe o contacto periódico; o simulador também permite enviar eventos manuais para testar estados. Em modo de demonstração em memória, o estado perde-se ao reiniciar.
+
+Endpoints autenticados do operador: `POST /api/settings/contact` (`minutes`), `POST /api/simulator/:id/configure` (posição, validade GPS/BPM/UTC e pausa), `POST /api/simulator/:id/event` (tipo e causa) e `POST /api/simulator/:id/restart`. Os controlos antigos de cenários/«Estou bem» foram desativados na API por não corresponderem ao FPort 3.
+
 Percurso previsto: **dispositivo → SenseCAP M2 EU868 → The Things Stack Sandbox → API → dashboard**. A configuração do gateway cabe à restante equipa.
 
-O webhook normalizado e o adaptador ChirpStack anteriores são mantidos. O formato nativo The Things Stack, o subscritor MQTT, o firmware e os downlinks reais ainda precisam de integração. Ver [docs/integracao.md](docs/integracao.md).
+Para ligar o MQTT, copiar `.env.example` para `.env`, definir `TTN_MQTT_ENABLED=true`, `TTN_MQTT_API_KEY` com a chave criada em **Integrations → MQTT** na aplicação TTN, e confirmar `TTN_APPLICATION_ID` e `TTN_MQTT_URL`. O cliente liga por TLS à porta 8883, usa o utilizador `grupo4-pratica2@ttn`, subscreve `v3/grupo4-pratica2@ttn/devices/+/up` com QoS 0 e volta a subscrever após reconexão. O backend valida FPort 3, identidade da aplicação/dispositivo no envelope, DevEUI registado e payload binário antes de atualizar os incidentes. A central local não precisa de endereço HTTPS público para receber uplinks. Os endpoints HTTP antigos de ingestão foram removidos.
 
-Identificação real por DevEUI registado. O simulador não inventa leituras para dispositivos reais. GPS exclusivamente do dispositivo. «Estou bem» regista uma resposta, mas só o operador encerra o incidente. Limiares experimentais, a calibrar no hardware. Sem email/SMS, notificações push ou controlo de voo Tello.
+O operador pode enviar `RESET_NORMAL` pelo endpoint de aplicação da TTN; esta operação usa `TTN_API_KEY` separada e só aparece confirmada quando chega o evento `reset_normal` com o ID da emergência. A ligação MQTT é de entrada de uplinks, não altera o percurso dos downlinks. O firmware continua por validar no hardware. Ver [README do dashboard](../frontend/README.md#receber-dados-reais-da-ttn-por-mqtt), [docs/integracao.md](docs/integracao.md) e [TTN_DOWNLINK.md](TTN_DOWNLINK.md).
+
+Identificação real por DevEUI registado. O simulador não inventa leituras para dispositivos reais. GPS exclusivamente do dispositivo. O contrato FPort 3 não inclui resposta «Estou bem»; o cancelamento de suspeita fica em auditoria e só o operador encerra um incidente ativo. Limiares experimentais, a calibrar no hardware. Sem email/SMS, notificações push ou controlo de voo Tello. A execução [ArduPilot SITL](docs/sitl-execution.md) é experimental, separada do Tello e desativada por omissão.
 
 A API escuta em `127.0.0.1`, usa cookies HttpOnly/SameSite e limita os dados de cada técnico. Não expor com credenciais de demonstração.
 

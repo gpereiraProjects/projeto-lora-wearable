@@ -6,6 +6,7 @@ import { Engine } from "./engine.js";
 import { Store } from "./store.js";
 import { Auth } from "./auth.js";
 import { createApplication } from "./app.js";
+import { startTtnMqtt } from "./ttnMqtt.js";
 const store = new Store(process.env.STORAGE === "memory");
 const engine = new Engine(store.pool ? "postgres" : "memory");
 const restored = await store.init();
@@ -26,10 +27,11 @@ const drone = new DroneAdapter({ enabled: process.env.DRONE_ENABLED === "true", 
 const gps = new DroneGps(store.pool ? new PostgresGpsRepository(store.pool) : new MemoryGpsRepository());
 await gps.init();
 const runtime = createApplication(engine, store, auth, drone, undefined, gps);
+const ttnMqtt = startTtnMqtt({ ingest: runtime.ingestTtnUplink });
 drone.start();
-await runtime.change(() => engine.tick());
+await runtime.change(() => engine.tickWearables());
 const timer = setInterval(() => {
-  void runtime.change(() => engine.tick()).catch(() => {});
+  void runtime.change(() => engine.tickWearables()).catch(() => {});
 }, 3000);
 runtime.server.listen(
   Number(process.env.PORT ?? 3001),
@@ -44,6 +46,7 @@ runtime.server.listen(
     ),
 );
 async function stop() {
+  ttnMqtt.stop();
   runtime.closeExecution();
   drone.stop();
   clearInterval(timer);

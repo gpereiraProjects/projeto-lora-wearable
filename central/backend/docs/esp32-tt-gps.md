@@ -47,7 +47,7 @@ Na pasta `central/backend`:
 npm run device:tt:provision
 ```
 
-Gera uma credencial aleatória de 256 bits em `firmware/tt_gps/guardian_tt_config.h` (ignorado pelo Git), sem a imprimir. O comando recusa sobrescrever um config existente. Copiar a linha **DRONE_TT_TOKEN_SHA256** impressa para o `.env` do backend. O backend guarda apenas o hash, a credencial não é enviada ao dashboard e não permite iniciar sessões, ler dados ou comandar o drone. Não reutilizar `INGEST_TOKEN` dos wearables. Para rotação, guardar/retirar explicitamente o config antigo, gerar outro e substituir o hash no backend; o token anterior deixa de funcionar após reinício.
+Gera uma credencial aleatória de 256 bits em `firmware/tt_gps/guardian_tt_config.h` (ignorado pelo Git), sem a imprimir. O comando recusa sobrescrever um config existente. Copiar a linha **DRONE_TT_TOKEN_SHA256** impressa para o `.env` do backend. O backend guarda apenas o hash, a credencial não é enviada ao dashboard e não permite iniciar sessões, ler dados ou comandar o drone. Não reutilizar as chaves de integração TTN dos wearables. Para rotação, guardar/retirar explicitamente o config antigo, gerar outro e substituir o hash no backend; o token anterior deixa de funcionar após reinício.
 
 Editar `firmware/tt_gps/guardian_tt_config.h` com SSID/password da rede e URL real. Para teste numa LAN isolada:
 
@@ -59,7 +59,7 @@ Ativar `GUARDIAN_ALLOW_HTTP true` apenas nessa LAN de confiança (HTTP transport
 
 O `HOST=127.0.0.1` padrão do backend **não aceita o ESP32 pela rede**. Configurar `HOST=<IP-LAN-do-PC>` ou `HOST=0.0.0.0` no `.env` para o ensaio e permitir a porta 3001 apenas na rede privada pretendida. Não abrir portas no router. A porta 5173 é do dashboard, não da ingestão. Não é necessário mudar `WEB_ORIGINS` para o ESP32; este não envia cabeçalho Origin. O dashboard continua a usar o proxy `/api` e `/ws` já existente.
 
-Com PostgreSQL disponível, executar `npm start` no backend. A migração e a limpeza de retenção arrancam antes do servidor aceitar pedidos. Não foram alteradas as configurações privadas nem reiniciadas instâncias existentes durante a implementação. No frontend, `npm run dev`; iniciar sessão como operador e abrir **Drone** ou **Visão geral**. O técnico não recebe estes dados por API nem por WebSocket. `GET /api/gps-drones` exige sessão de operador. As posições chegam no campo `gpsDrones` do evento `snapshot` existente em `/ws`, sem acrescentar outro socket.
+Com PostgreSQL disponível, executar `npm start` no backend. A migração e a limpeza de retenção arrancam antes do servidor aceitar pedidos. Não foram alteradas as configurações privadas nem reiniciadas instâncias existentes durante a implementação. Para consultar os dados, usar `GET /api/gps-drones` com sessão de operador. A antiga página **Drone** permanece no código, mas não está montada na vista atual do operador. O técnico não recebe estes dados por API nem por WebSocket. As posições chegam no campo `gpsDrones` do evento `snapshot` existente em `/ws`, sem acrescentar outro socket.
 
 Esta fase segue a arquitetura existente de **um processo backend**. A escrita PostgreSQL tem bloqueio por dispositivo e é transacional, mas o cache de snapshots, as sessões de login e o broadcast existentes são locais ao processo. Não distribuir ingestão e browsers por várias instâncias sem acrescentar um mecanismo partilhado de eventos/cache.
 

@@ -1,12 +1,14 @@
 # LoRa Guardian — integração ArduPilot SITL no Windows
 
+Este documento regista a fase inicial de **leitura de telemetria** e a verificação de 11/11/2026. O backend ganhou posteriormente avaliação de despacho e um executor SITL opcional. Consultar [despacho](drone-dispatch.md) e [execução](sitl-execution.md) para o estado atual; nenhuma destas funções controla o Tello.
+
 ## Implementação
 
-Backend de origem: `SISTEMAS EMBEBIDOS\GITHUB\projeto-lora-wearable\central\backend`.
+Backend deste repositório: `central/backend/`.
 Express 5, ES modules, sessões existentes e permissões de operador preservados.
 Nenhuma dependência nova. `src/drone.js` contém DroneAdapter, leitor MAVLink e MissionManager.
 `index.js` inicia e termina o adaptador; `app.js` monta as rotas depois da autenticação e da verificação de operador.
-O adaptador está desativado por omissão. Apenas recebe: não envia heartbeat, pedidos de frequência, comandos, missões, armamento ou descolagem.
+O adaptador de leitura está desativado por omissão. Nesta fase inicial apenas recebia telemetria; o executor SITL posterior pode enviar comandos quando ativado explicitamente com `DRONE_EXECUTION_ENABLED=true` e sujeito às suas verificações.
 
 MAVLink 1/2: HEARTBEAT, SYS_STATUS, GPS_RAW_INT e GLOBAL_POSITION_INT, CRC_EXTRA, truncagem de zeros v2 e filtragem por system/component ID.
 Pacotes assinados são rejeitados: não existe verificação de chaves/replay nesta fase.
@@ -109,11 +111,9 @@ Invoke-RestMethod "$base/drone/missions/$($mission.id)/approve" -Method Post -Co
 Rascunhos imutáveis, limite 100, validade 5 minutos, latitude/longitude válidas e altitude relativa 2–50 m.
 Aprovação exige texto exato, operador autenticado, heartbeat/posição/GPS recentes e GPS 3D.
 O estado passa a `approved_for_simulation`; não se transmite nada ao drone.
-`POST /api/drone/missions/:id/execute` devolve 501, mesmo após aprovação.
+`POST /api/drone/missions/:id/execute` devolve 501 por omissão; com o executor SITL ativado, exige confirmação separada e as verificações descritas em [execução](sitl-execution.md).
 Rascunhos e aprovações estão em memória e desaparecem no reinício; não constituem um registo de auditoria persistente.
-Antes de implementar upload/execução: persistir e auditar aprovações, associar cada missão à identidade/conexão do simulador,
-revalidar estado e limites no instante da execução, implementar protocolo MISSION com ACK/timeouts/cancelamento e testes SITL específicos.
-Não existe ligação automática entre alertas LoRa e missões.
+O executor posterior usa GUIDED, valida novamente estado e limites e mantém histórico temporário em memória; não implementa upload de missão AUTO. Ver [execução](sitl-execution.md). O [despacho](drone-dispatch.md) associa uma avaliação a um alerta, mas não envia autonomamente uma missão ao receber um uplink LoRaWAN.
 
 ## RoboMaster TT
 

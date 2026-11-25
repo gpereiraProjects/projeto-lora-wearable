@@ -1,5 +1,7 @@
 # Testes e validação
 
+> **Estado da implementação em 23-11-2026:** o backend passou a receber uplinks FPort 3 por MQTT da TTN e a enviar `RESET_NORMAL` em FPort 4; o firmware passou a incluir Classe C durante emergência, persistência do estado e confirmação tipo 5. Isto descreve código presente, não uma validação de rádio. Ainda não há ensaio fim a fim documentado desta versão: faltam compilar/carregar o firmware atualizado, configurar MQTT e Classe C na TTN, receber uplinks no dashboard e confirmar a receção/execução do downlink. Os resultados datados abaixo são históricos e só se aplicam às versões explicitamente ensaiadas.
+
 **Estado: gateway ligado à TTN, OTAA aceite e quatro uplinks de dados da LILYGO confirmados através do SenseCAP em 2026-11-04.** Os três primeiros payloads recebidos na aplicação `grupo4-pratica2` tinham tensões analógicas X/Y/Z em mV. No quarto, se usado esse formato, Y seria 65 117 mV, valor inválido; é necessário confirmar a versão de firmware antes de atribuir unidades. Todos indicaram GPS sem fix. Isto confirma a cadeia end device → gateway → TTN, mas não valida ainda uma posição GPS nem a calibração do ADXL335. Registar para cada ensaio a data, a versão do firmware e da central, o cenário, o resultado esperado e o observado. Indicar sempre quantos ensaios sustentam cada percentagem.
 
 | Cenário | Resultado esperado | Estado |
@@ -9,18 +11,20 @@
 | Uplink de teste LoRaWAN | Evento uplink `TEST` visível na aplicação TTN, com metadados do gateway. | Pendente: OLED reportou envio, mas não há uplink visível na captura. |
 | Uplink de ensaio GPS + acelerómetro | Evento de dados na aplicação TTN com payload identificável, GPS marcado válido apenas com fix e leituras do acelerómetro descodificáveis. | Quatro uplinks confirmados na TTN, todos sem fix GPS. O quarto contém um valor Y inválido se interpretado em mV; versão exata do firmware por confirmar. |
 | DevNonce OTAA | Reinícios e novas tentativas de join usam DevNonces inéditos. | Falha anterior `DevNonce has already been used`. Depois houve joins aceites e uplinks, mas a persistência da versão atual ainda precisa de teste após reinício sem reset na TTN. |
-| Entrega MQTT à central | Backend recebe, descodifica e guarda o uplink. | Por implementar e testar |
-| SOS | Alerta apresentado na central. | Por testar |
+| Ingestão de uplink TTN no dashboard | O cliente MQTT recebe o envelope, valida DevEUI/FPort 3, descodifica 24 bytes e atualiza o estado do dispositivo. | Cliente MQTT e descodificador implementados; configurar a chave MQTT e validar fim a fim. |
+| Comando RESET_NORMAL | Operador enfileira payload ASCII em FPort 4; wearable em Classe C repõe o estado, retoma a Classe A e envia FPort 3 tipo 5 com o ID da emergência. | Código do dashboard/backend/firmware implementado; configuração de Classe C, build/upload e ensaio de rádio ainda pendentes. O aceite HTTP da TTN não prova entrega. |
+| SOS | Alerta apresentado na central. | Modelo e simulador FPort 3 exercitados em software; firmware/TTN real por testar. |
 | Movimento normal | Sem alerta de queda. | Por testar |
 | Impacto sem imobilidade | Sem queda confirmada. | Por testar |
 | Queda simulada com imobilidade | Alerta de queda após a janela de cancelamento. | Por testar |
-| Suspeita automática cancelada na janela de 7 s | Pressão iniciada antes de 7 s e mantida 2,5 s gera uplink FPort 3 de cancelamento auditável, sem emergência ativa. | Código preparado; por compilar, carregar e observar na TTN/central. |
-| SOS manual | Uplink imediato, sem cancelamento; buzzer toca SOS em Morse e silencia após 30 s. | Código preparado; por compilar, carregar e observar. |
+| Suspeita automática cancelada na janela de 7 s | Pressão contínua de 2 s, iniciada dentro da janela, gera uplink FPort 3 de cancelamento auditável, sem emergência ativa. | Código atualizado; por compilar, carregar e observar na TTN/central. |
+| SOS manual | Três cliques consecutivos no estado normal iniciam SOS; botão não cancela emergência já ativa. Buzzer toca SOS em Morse e silencia após 30 s. | Código atualizado; por compilar, carregar e observar. |
 | SEN0213: sinal ECG e elétrodos | Sinal analisável apenas com montagem e contacto adequados; BPM inválido quando não houver sinal suficiente. | Por testar; verificar se o módulo expõe indicação de elétrodos desligados. |
 | GPS NEO-M8N | Posição marcada inválida sem fix e coordenadas plausíveis quando houver fix. | Quatro uplinks sem fix; ligação, alimentação e receção NMEA por testar. |
 | Ensaio conjunto GPS + ADXL335 + SEN0213 | Uplink FPort 2 com 24 bytes, flags de validade para GPS e ECG, e valores comparáveis com o Monitor Série; leituras do ADXL335 avaliadas em ensaio físico. | Código e descodificador preparados; compilação, montagem, upload e receção na TTN por testar. |
-| Perda de comunicação | Dashboard indica último contacto e ausência de dados novos. | Por testar |
-| Mensagem repetida | Sem duplicação do alerta. | Por testar |
+| Ensaio FPort 3 com dados fictícios | Até quatro uplinks de 24 bytes, com `payload_hex` do Monitor Série igual aos bytes recebidos na TTN através do SenseCAP. | Compilação local confirmada; utilizador reportou upload concluído na ESP32 pela COM4 em 2026-11-18. Join e receção TTN por confirmar. Não valida sensores nem entrega ao dashboard. |
+| Perda de comunicação | Dashboard indica último contacto e ausência de dados novos. | Limiar configurável e pausa de dispositivo simulado implementados; percurso físico por testar. |
+| Mensagem repetida | Sem duplicação do alerta. | Deduplicação da API exercitada em testes de software; repetição pela TTN real por testar. |
 
 ## Resultados
 
@@ -57,10 +61,34 @@ O diagrama anterior do grupo mostra DFRobot SEN0213, ADXL335, NEO-M8N e dois bot
 
 - Foi criado o firmware em [`../firmware/src/`](../firmware/src/README.md), com módulos dos três sensores, tarefas FreeRTOS, botão, buzzer, OLED, fila LoRaWAN e payload versionado de 24 bytes na porta 3. O `credentials.h` local está ignorado pelo Git. Os quatro uplinks históricos **não** pertencem a esta versão.
 - O GPIO35 usado para ADXL335 X nos testes antigos é ADC da bateria no mapa LILYGO; o GPIO32 usado para ECG está associado ao DIO2 do rádio. O firmware novo propõe X/Y/Z em GPIO4/34/39, ECG em GPIO36, botão em GPIO13 e buzzer em GPIO23. **Pinagem, alimentação, tipo de buzzer e leituras pendentes de confirmação física.**
-- O formatter FPort 3 passou no teste local `node firmware/src/test_formatter.js` com payloads sintéticos e inválidos. O Arduino CLI está disponível, mas sem plataforma ESP32 nem bibliotecas e não consegue obter o índice por falta de acesso à rede; **compilação, upload e teste TTN desta versão não realizados**. A integração do backend com FPort 3 continua pendente.
-- Ensaio necessário: verificar sequência clique + pressão de 1,5 s; SOS manual sem cancelamento; buzzer 0,5 s/1 s durante 7 s e SOS Morse + 1 s/5 s até 30 s; cancelamento auditável com pressão de 2,5 s iniciada antes do limite; prioridade em concorrência; heartbeat de 30 min; reinício e DevNonce; cadências e lacunas ECG/ADXL durante OTAA/uplinks; fix GPS e idade; calibração dos sensores e falsos alarmes. Registar tempos observados na TTN e no dashboard separadamente.
+- O formatter FPort 3 passou no teste local `node firmware/src/js/test_formatter.js` com payloads sintéticos e inválidos. O Arduino CLI está disponível, mas sem plataforma ESP32 nem bibliotecas e não consegue obter o índice por falta de acesso à rede; **compilação, upload e teste TTN desta versão não realizados**. À data, a integração do backend com FPort 3 continuava pendente; ver a atualização de 2026-11-17 abaixo.
+- Ensaio necessário: verificar início automático da monitorização ao ligar a placa e SOS manual por três cliques consecutivos; buzzer 0,5 s/1 s durante 7 s e SOS Morse + 1 s/5 s até 30 s; cancelamento auditável com pressão contínua de 2 s dentro da janela; confirmar que o botão não altera uma emergência ativa; testar `RESET_NORMAL` em Classe C e a confirmação tipo 5; prioridade em concorrência; heartbeat de 30 min; reinício, sessão e DevNonce quando houver novo join; cadências e lacunas ECG/ADXL durante OTAA/uplinks; fix GPS e idade; calibração dos sensores e falsos alarmes. Registar tempos observados na TTN e no dashboard separadamente.
 - Simular falha prolongada de rede e vários eventos para medir a perda possível nas filas limitadas em RAM; repetir após reinício. O êxito local de `sendReceive` não confirma receção na TTN, pois os uplinks são não confirmados.
+
+### Registo histórico da central em 2026-11-17 (estado nessa data; sem novo ensaio físico)
+
+- Naquela data, o backend validava quatro tipos de evento FPort 3 e o simulador permitia observar heartbeats, SOS manual, alarme automático, cancelamento auditável, ausência de contacto e histórico no dashboard. Estes dados de demonstração são fictícios; não representam uplinks recebidos da LILYGO. A versão atual inclui também o evento `reset_normal` tipo 5.
+- Naquela data, a receção TTN e o descodificador binário ainda estavam por implementar. Desde então foram acrescentados a subscrição MQTT da TTN, a descodificação FPort 3 e o percurso de downlink `RESET_NORMAL`; a configuração e validação em hardware continuam pendentes. Não foi observado novo uplink FPort 3 desta versão, fix GPS, calibração dos sensores nem reinício OTAA com DevNonce persistido.
+- A organização descrita nessa data era `firmware/src/`; a estrutura atual do sketch principal está em `firmware/wearable/`. A reorganização não é evidência de compilação nem de funcionamento físico.
+- Verificação local de software: 68 testes do backend e 9 do frontend passaram; a verificação de sintaxe do backend, o build do frontend e o teste sintético do formatter FPort 3 também passaram. O atalho `central/iniciar-dashboard.ps1` iniciou e parou os serviços de demonstração em `127.0.0.1`. Os testes da API precisam de portas loopback disponíveis; a primeira tentativa no ambiente restrito falhou com `EACCES`, e a repetição com acesso local passou. Nenhum destes resultados valida sensores, rádio ou TTN.
 
 Preencher durante os ensaios: contagens de acertos, falhas e falsos alarmes; mensagens enviadas e recebidas; tempo entre evento e apresentação do alerta; qualidade do ECG em movimento; validade e plausibilidade das posições GPS; limitações observadas.
 
 Não colocar neste repositório registos biométricos identificáveis de voluntários. Usar dados fictícios nos exemplos de software.
+
+### Ensaio de uplink FPort 3 fictício preparado em 2026-11-18
+
+- Foi criado um [sketch isolado](../firmware/tests/uplink_simulado_fport3/README.md) que prepara quatro tentativas de uplink FPort 3 com GPS/BPM inventados, sem ler sensores. A RadioLib 8 guarda a persistência OTAA e a sessão nas chaves `persist_v8` e `session_v8` do namespace NVS `lorawan`; o formato antigo `nonces` não é migrado e bloqueia o join quando é o único presente. Os IDs de ensaio usam outro namespace. O código limita o tráfego a quatro tentativas por arranque.
+- **Compilação local confirmada em 2026-11-18:** Arduino CLI, placa `esp32:esp32:esp32` da plataforma ESP32 3.3.12 e RadioLib 8.0.0; 345 614 bytes de programa (26%) e 26 308 bytes de variáveis globais (8%). Foram resolvidos os erros da API antiga de nonces e da inicialização SX1276. Join e receção pelo SenseCAP/TTN ainda precisam de prova no Monitor Série e em Live data. A integração MQTT e a apresentação destes uplinks no dashboard continuam pendentes.
+- **Upload reportado pelo utilizador em 2026-11-18:** compilação do sketch de teste com 345 806 bytes de programa e 26 308 bytes de variáveis globais; `esptool` ligou à ESP32 na COM4, verificou a imagem na flash e terminou com `Hard resetting via RTS pin`. Isto confirma o carregamento, não o join ou a entrega dos uplinks. O OLED manteve o aspeto anterior; o sketch de teste não o inicializa nem escreve nele. Falta recolher a saída do Monitor Série e os eventos Live data da TTN.
+- **Monitor Série reportado em 2026-11-18:** `NVS: persistencia RadioLib 8 restaurada`, `Join aceite localmente; verificar na TTN`, primeira tentativa de heartbeat FPort 3 com `payload_hex=010400030000000000000000024EDAFCFF748B9C48460200` e `RadioLib aceitou o uplink: 0`. O utilizador não observou evento na TTN. Este registo **não prova que houve novo JoinRequest**: a versão carregada restaurava também a sessão e a RadioLib podia devolver `RADIOLIB_LORAWAN_SESSION_RESTORED` sem transmitir join. Também não prova que o uplink chegou ao gateway. O diagnóstico atualizado restaura apenas a persistência OTAA, exige novo join e imprime `f_cnt`, frequência e DR. Compilou localmente com ESP32 3.3.12 e RadioLib 8.0.0 (345 522 bytes de programa; 26 308 bytes de variáveis globais); ainda não foi carregado nem ensaiado na placa.
+
+### Compatibilidade da RadioLib no firmware principal em 2026-11-18
+
+- O erro de compilação reportado para `firmware/src/src/cpp/lorawan.cpp` mostrava chamadas à API antiga de nonces e `radio.begin(868.0)`, incompatíveis com a RadioLib 8 instalada. O módulo foi adaptado para os callbacks de persistência e sessão e para `ConfigLoRa_t`. Buffers NVS antigos não são migrados automaticamente.
+- A tentativa de compilação local do firmware principal com ESP32 3.3.12 parou em `display.cpp` porque este ambiente não tem a biblioteca `Adafruit_GFX.h`. Por isso, **a compilação completa do firmware principal ainda não foi confirmada** após a correção. Upload, join, reinício e uplinks reais continuam por testar.
+
+### Arranque automático do firmware principal em 2026-11-18
+
+- Registo histórico: a sequência clique + pressão de 1,5 s foi retirada. Pelo código da altura, os sensores e a tarefa LoRaWAN iniciavam ao ligar a placa; o botão servia SOS manual e cancelamento da suspeita automática. A regra atual é três cliques consecutivos para SOS manual e pressão contínua de 2 s durante a janela para cancelar suspeita. Um botão já premido durante o arranque não gera SOS até ser solto e premido novamente.
+- Esta alteração ainda não foi observada na LILYGO. A compilação local voltou a parar em `display.cpp` pela ausência de `Adafruit_GFX.h`; a execução e as temporizações dependem de teste físico.

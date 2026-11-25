@@ -1,19 +1,57 @@
 # Ligações do wearable
 
-**Estado: proposta de ligação do firmware final, ainda por confirmar na montagem.** Usar o esquema da versão exata da placa ESP32/LoRa e as fichas dos módulos disponíveis. Os GPIO dos ensaios anteriores não comprovam funcionamento dos três sensores em conjunto.
+**Estado em 20-11-2026: pinagem definida em [`firmware/wearable/src/headers/config.h`](../firmware/wearable/src/headers/config.h), ainda por confirmar na montagem e por ensaiar na LILYGO.** Usar o esquema da revisão impressa na placa e verificar os terminais dos módulos reais. Os GPIO dos ensaios anteriores não comprovam funcionamento dos três sensores em conjunto.
 
-Para a placa informada pelo grupo, **LILYGO T3 V1.3 SX1276**, a [pinagem publicada pela LILYGO](https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/examples/OLED/SSD1306UiDemo/utilities.h) indica rádio SPI SCK=5, MISO=19, MOSI=27, CS=18, RESET=14, DIO0=26, DIO1=33 e OLED I²C SDA=21, SCL=22. Confirmar a revisão impressa na placa antes do [ensaio de rádio](../firmware/tests/ttn_dados_3_sensores/README.md); estes pinos não descrevem sensores externos.
+Para a placa informada pelo grupo, **LILYGO LoRa32/T3 V1.3 ESP32 + SX1276**, a [pinagem publicada pela LILYGO](https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/docs/en/t3_v13_sx1276/t3_v13_sx1276.md) identifica os GPIO do rádio e do OLED abaixo. O [ficheiro de configuração do firmware](../firmware/wearable/src/headers/config.h) é a referência para os GPIO que o programa efetivamente utiliza.
 
-| Componente | Interface prevista | Pinos da placa | Alimentação | Verificação |
-| --- | --- | --- | --- | --- |
-| DFRobot SEN0213 ECG | Sinal analógico; restantes sinais a confirmar no módulo | **GPIO36 (ADC1)** proposto para o firmware final | A confirmar | Sinal ECG, taxa real de amostragem e estado dos elétrodos. O GPIO32 do ensaio conjunto está associado ao DIO2 do SX1276 no mapa LILYGO. |
-| ADXL335 | Saídas analógicas X/Y/Z | **GPIO4 (ADC2) / GPIO34 (ADC1) / GPIO39 (ADC1)** propostos para X/Y/Z | 3,3 V propostos; medir na montagem | O GPIO35 usado para X no ensaio anterior é ADC da bateria da placa. ADC2 GPIO4 exige Wi-Fi desligado. Verificar offset/sensibilidade reais e movimento controlado. |
-| GPS NEO-M8N | UART | GPS TX → GPIO17 (RX ESP32); GPS RX → GPIO16 (TX ESP32) se necessário; confirmar na montagem | A confirmar | Dados NMEA, checksum e fix GPS. |
-| Botão único momentâneo | Entrada digital | **GPIO13 ↔ GND**, pull-up interno proposto | Lógica 3,3 V | Clique + pressão de 1,5 s para ativar; SOS manual no normal; pressão de 2,5 s durante a janela de 7 s para cancelar suspeita. Validar antirressalto. |
-| Buzzer | Saída digital | **GPIO23** proposto | A definir pelo modelo | Testar tipo e corrente; usar transistor se a carga exceder o que o GPIO pode comandar. Não ligar carga desconhecida diretamente. |
-| Alimentação | USB ou bateria | Powerbank na entrada USB; Li-Po protegida no conector adequado | USB 5 V ou Li-Po 3,7 V nominal | Confirmar polaridade, conector, proteção da célula e revisão da placa. Não ligar Li-Po diretamente a 3V3/5V. |
-| Rádio LoRa | Integrado na placa | Confirmar no esquema | Integrado | Envio LoRaWAN. |
+## Ligações completas dos módulos externos
 
-Acrescentar aqui o diagrama elétrico, a distribuição da alimentação e as alterações feitas durante a montagem. Não ligar uma pessoa aos elétrodos do ECG enquanto o circuito estiver ligado diretamente a equipamento de bancada ou a um PC sem isolamento adequado.
+As setas indicam o sentido do sinal. A alimentação marcada **3V3** sai do pino 3V3 da LILYGO; todas as massas dos módulos têm de chegar a um pino GND da LILYGO, diretamente ou por uma massa comum.
 
-Referências de pinagem: [LoRa32 V1.3 SX1276 da LILYGO](https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/docs/en/t3_v13_sx1276/t3_v13_sx1276.md), [configuração de DIO2/ADC](https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/examples/Factory/utilities.h) e [ADC/GPIO ESP32](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/peripherals/gpio.html). A LILYGO indica que esta versão não inclui BMS: usar bateria com proteção. A bateria Li-Po de 4200 mAh e a powerbank são alternativas ainda não testadas em autonomia.
+| Componente / pino do módulo | Pino da LILYGO | Notas de ligação |
+| --- | --- | --- |
+| **SEN0213 — VCC** | **3V3** | O SEN0213 aceita 3,3–6 V; 3,3 V está dentro do intervalo indicado pelo fabricante. |
+| **SEN0213 — GND** | **GND** | Massa comum. |
+| **SEN0213 — OUT/SIGNAL** | **GPIO36 (ADC1)** | Saída analógica indicada como 0–3,3 V. Não ligar a saída a 5 V. |
+| **SEN0213 — cabo de elétrodos** | Conector de elétrodos do SEN0213 | Os elétrodos ligam-se ao módulo, não à LILYGO. A placa SEN0213 não tem ligação digital de deteção de elétrodos usada pelo firmware. |
+| **ADXL335 — VCC / alimentação** | **3V3** | Para o circuito ADXL335 nu, a alimentação especificada é 1,8–3,6 V. Se o breakout tiver `VIN` e `3Vo`/`3V3`, ligar 3V3 apenas à entrada de alimentação identificada pelo fabricante; `3Vo` é normalmente uma saída, não uma entrada. |
+| **ADXL335 — GND** | **GND** | Massa comum. |
+| **ADXL335 — X / XOUT** | **GPIO4 (ADC2)** | Saída analógica do eixo X. O ADC2 não deve ser usado simultaneamente com Wi-Fi; o firmware wearable não inicia Wi-Fi. |
+| **ADXL335 — Y / YOUT** | **GPIO34 (ADC1)** | Saída analógica do eixo Y; GPIO34 é apenas entrada. |
+| **ADXL335 — Z / ZOUT** | **GPIO39 (ADC1)** | Saída analógica do eixo Z; GPIO39 é apenas entrada. |
+| **GPS NEO-M8N — VCC** | **3V3** | O módulo NEO-M8N nu aceita 2,7–3,6 V. Num breakout, confirmar no próprio modelo que o pino `VCC` aceita 3,3 V; não aplicar 5 V sem especificação. |
+| **GPS NEO-M8N — GND** | **GND** | Massa comum. |
+| **GPS NEO-M8N — TX** | **GPIO17 (RX2)** | Caminho de dados usado pelo firmware; UART2, 9600 baud, 8N1. |
+| **GPS NEO-M8N — RX** | **GPIO16 (TX2)** | Opcional. O firmware atual só lê dados do GPS e não precisa deste fio; deixar desligado se não forem enviar comandos de configuração. |
+| **GPS — PPS / TIMEPULSE**, se existir | **Sem ligação** | Não é usado pelo firmware. |
+| **Botão normalmente aberto — terminal 1** | **GPIO13** | Entrada configurada como `INPUT_PULLUP`. |
+| **Botão normalmente aberto — terminal 2** | **GND** | Premido liga GPIO13 à massa; não ligar o botão a 3V3. Não tem polaridade nem alimentação própria. |
+| **Buzzer ativo em módulo com `IN`, `VCC`, `GND` — IN** | **GPIO23** | Comando digital; nível alto ativa o sinal no firmware. |
+| **Buzzer ativo em módulo — VCC e GND** | **3V3 e GND**, se o módulo aceitar 3,3 V | Confirmar tensão/corrente do módulo. Se não aceitar 3,3 V, usar alimentação apropriada e massa comum; não aplicar essa tensão a GPIO23. |
+| **Buzzer nu de corrente desconhecida** | GPIO23 **não** deve alimentar diretamente o buzzer | Usar transistor/MOSFET de acionamento: GPIO23 → resistência de comando → base/gate; emissor/source → GND; coletor/drain → terminal negativo do buzzer; terminal positivo → alimentação nominal do buzzer. Usar díodo de roda livre se for um buzzer magnético/indutivo. |
+
+O limite de corrente disponível no pino 3V3 da revisão concreta da LILYGO ainda não está registado. Confirmar que suporta a soma dos módulos; se não, usar uma fonte regulada de 3,3 V com capacidade adequada e ligar o GND dessa fonte ao GND da LILYGO. Nunca aplicar 5 V a GPIOs ou entradas ADC do ESP32. Identificar a variante exata dos breakouts antes de usar qualquer pino `VIN`, `3Vo`, `3V3`, `PPS` ou semelhante que não esteja descrito na tabela.
+
+## Componentes integrados na LILYGO
+
+| Componente | GPIO usados pelo firmware | Ligação externa |
+| --- | --- | --- |
+| SX1276, rádio LoRa | SPI: SCK **5**, MISO **19**, MOSI **27**, CS **18**; RESET **14**; DIO0 **26**; DIO1 **33** | Rádio já ligado na placa; instalar antena adequada antes de transmitir. |
+| OLED SSD1306 | I²C: SDA **21**, SCL **22** | Ecrã já ligado na placa. |
+| Medição da bateria | **GPIO35**, reservado pela placa | Não usar este GPIO para um eixo do ADXL335. |
+| Botão RST da placa | Reset do ESP32; não é o botão de aplicação em GPIO13 | Reinicia o firmware, não substitui o botão de SOS. |
+
+O GPIO32 apareceu no ensaio antigo do ECG, mas foi evitado no firmware modular por estar associado ao DIO2 do SX1276 no mapa consultado. Confirmar estas reservas no esquema da revisão real da placa.
+
+## Alimentação
+
+| Opção | Ligação proposta | Antes de ligar |
+| --- | --- | --- |
+| Powerbank | Saída USB da powerbank → entrada USB da LILYGO | Confirmar que a saída se mantém ativa com a corrente consumida pelo protótipo. |
+| Li-Po 3,7 V / 4200 mAh | Bateria **com proteção** → conector de bateria apropriado da LILYGO | Confirmar conector, polaridade, proteção, corrente e revisão da placa. A LILYGO indica que esta versão não inclui BMS. Não ligar a célula diretamente aos pinos 3V3 ou 5V. |
+
+Medir a tensão disponível para cada módulo nas duas opções de alimentação. A tabela define 3V3 como alimentação pretendida, mas a compatibilidade do pino de alimentação de cada breakout e o limite de corrente total continuam por confirmar nas placas físicas. O circuito integrado ADXL335 admite 1,8-3,6 V; a tensão admitida em `VIN` depende dos componentes da placa breakout. Não ligar `VIN` e `3Vo`/`3V3` simultaneamente à alimentação sem confirmar o esquema da placa.
+
+Durante a montagem, registar fotografias/diagrama, tensões medidas, identificação de cada breakout e qualquer alteração à tabela. Confirmar ECG, ADXL335 e GPS com o rádio ativo, antes de considerar a pinagem validada. Não ligar uma pessoa aos elétrodos do ECG enquanto o circuito estiver ligado diretamente a equipamento de bancada ou a um PC sem isolamento adequado.
+
+Referências: [pinagem e alimentação LILYGO LoRa32 V1.3](https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/docs/en/t3_v13_sx1276/t3_v13_sx1276.md), [SEN0213 da DFRobot](https://wiki.dfrobot.com/sen0213/), [ficha técnica do circuito ADXL335](https://www.analog.com/media/en/technical-documentation/data-sheets/adxl335.pdf), [exemplo de breakout com VIN e 3Vo da Adafruit](https://learn.adafruit.com/adafruit-analog-accelerometer-breakouts/arduino-wiring), [configuração DIO2 da LILYGO](https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/examples/Factory/utilities.h) e [GPIO/ADC do ESP32](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/peripherals/gpio.html).
