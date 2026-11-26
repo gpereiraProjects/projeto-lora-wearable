@@ -1,6 +1,6 @@
 # Ligações do wearable
 
-**Estado em 20-11-2026: pinagem definida em [`firmware/wearable/src/headers/config.h`](../firmware/wearable/src/headers/config.h), ainda por confirmar na montagem e por ensaiar na LILYGO.** Usar o esquema da revisão impressa na placa e verificar os terminais dos módulos reais. Os GPIO dos ensaios anteriores não comprovam funcionamento dos três sensores em conjunto.
+**Estado em 26 de novembro de 2026.** A pinagem segue [`config.h`](../firmware/wearable/src/headers/config.h). Os ensaios isolados usaram GPIO13 para o botão, GPIO23 para o aviso sonoro, GPIO17 para a receção GPS e GPIO36 para o ECG. Falta confirmar a montagem completa, incluindo alimentação conjunta e comportamento com o rádio ativo. [Resultados](../docs/validation.md)
 
 Para a placa informada pelo grupo, **LILYGO LoRa32/T3 V1.3 ESP32 + SX1276**, a [pinagem publicada pela LILYGO](https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/docs/en/t3_v13_sx1276/t3_v13_sx1276.md) identifica os GPIO do rádio e do OLED abaixo. O [ficheiro de configuração do firmware](../firmware/wearable/src/headers/config.h) é a referência para os GPIO que o programa efetivamente utiliza.
 
@@ -29,6 +29,8 @@ As setas indicam o sentido do sinal. A alimentação marcada **3V3** sai do pino
 | **Buzzer ativo em módulo com `IN`, `VCC`, `GND` — IN** | **GPIO23** | Comando digital; nível alto ativa o sinal no firmware. |
 | **Buzzer ativo em módulo — VCC e GND** | **3V3 e GND**, se o módulo aceitar 3,3 V | Confirmar tensão/corrente do módulo. Se não aceitar 3,3 V, usar alimentação apropriada e massa comum; não aplicar essa tensão a GPIO23. |
 | **Buzzer nu de corrente desconhecida** | GPIO23 **não** deve alimentar diretamente o buzzer | Usar transistor/MOSFET de acionamento: GPIO23 → resistência de comando → base/gate; emissor/source → GND; coletor/drain → terminal negativo do buzzer; terminal positivo → alimentação nominal do buzzer. Usar díodo de roda livre se for um buzzer magnético/indutivo. |
+
+O grupo escolheu um piezo como aviso complementar. O firmware atual comuta GPIO23 entre nível alto e baixo. A referência do piezo e a compatibilidade elétrica dessa montagem ficam por confirmar. [Ensaio do aviso sonoro](../firmware/tests/teste_buzzer/README.md)
 
 O limite de corrente disponível no pino 3V3 da revisão concreta da LILYGO ainda não está registado. Confirmar que suporta a soma dos módulos; se não, usar uma fonte regulada de 3,3 V com capacidade adequada e ligar o GND dessa fonte ao GND da LILYGO. Nunca aplicar 5 V a GPIOs ou entradas ADC do ESP32. Identificar a variante exata dos breakouts antes de usar qualquer pino `VIN`, `3Vo`, `3V3`, `PPS` ou semelhante que não esteja descrito na tabela.
 

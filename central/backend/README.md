@@ -22,7 +22,7 @@ npm ci
 npm run db:up
 ```
 
-Copiar `.env.example` para `.env`, ajustar a configuração e executar `npm run dev`. `npm start` executa sem watch. PostgreSQL: `localhost:55432`.
+Executar `npm run dev` para arrancar em desenvolvimento com watch ou `npm start` para arrancar sem watch. O backend usa a base `guardian` em `localhost:55432` com a configuração local de [`compose.yaml`](compose.yaml). Para usar outro PostgreSQL, definir `DATABASE_URL` no ambiente ou num ficheiro local `.env`. O modo PostgreSQL é usado quando `STORAGE` tem um valor diferente de `memory` ou está por definir.
 
 O `compose.yaml` mantém o nome de projeto `lora-guardian` e o volume persistente anterior. `npm run db:down` para os contentores sem apagar os dados. O modo demo não exige Docker.
 
@@ -45,7 +45,6 @@ backend/
 ├── scripts/              # Verificações de sintaxe e persistência
 ├── docs/                 # Documentação e apresentação original
 ├── compose.yaml
-├── .env.example
 └── .env.demo
 ```
 
@@ -75,16 +74,16 @@ O limiar de contacto em falta inicia-se em 75 minutos e pode ser alterado pelo o
 
 Endpoints autenticados do operador: `POST /api/settings/contact` (`minutes`), `POST /api/simulator/:id/configure` (posição, validade GPS/BPM/UTC e pausa), `POST /api/simulator/:id/event` (tipo e causa) e `POST /api/simulator/:id/restart`. Os controlos antigos de cenários/«Estou bem» foram desativados na API por não corresponderem ao FPort 3.
 
-Percurso previsto: **dispositivo → SenseCAP M2 EU868 → The Things Stack Sandbox → API → dashboard**. A configuração do gateway cabe à restante equipa.
+Percurso dos uplinks: **dispositivo → SenseCAP M2 EU868 → The Things Stack Sandbox → MQTT do backend → dashboard por WebSocket**. [Gateway](../../docs/gateway.md)
 
-Para ligar o MQTT, copiar `.env.example` para `.env`, definir `TTN_MQTT_ENABLED=true`, `TTN_MQTT_API_KEY` com a chave criada em **Integrations → MQTT** na aplicação TTN, e confirmar `TTN_APPLICATION_ID` e `TTN_MQTT_URL`. O cliente liga por TLS à porta 8883, usa o utilizador `grupo4-pratica2@ttn`, subscreve `v3/grupo4-pratica2@ttn/devices/+/up` com QoS 0 e volta a subscrever após reconexão. O backend valida FPort 3, identidade da aplicação/dispositivo no envelope, DevEUI registado e payload binário antes de atualizar os incidentes. A central local não precisa de endereço HTTPS público para receber uplinks. Os endpoints HTTP antigos de ingestão foram removidos.
+Para ligar o MQTT, criar ou editar `.env` na pasta do backend e definir `TTN_MQTT_ENABLED`, `TTN_MQTT_API_KEY`, `TTN_APPLICATION_ID` e `TTN_MQTT_URL` conforme o [guia de integração](docs/integracao.md). O cliente usa uma ligação TLS de saída, subscreve `v3/grupo4-pratica2@ttn/devices/+/up` com QoS 0 e volta a subscrever após reconexão. O backend valida FPort 3, a identidade da aplicação e do dispositivo, o DevEUI registado e o payload binário antes de atualizar os incidentes.
 
-O operador pode enviar `RESET_NORMAL` pelo endpoint de aplicação da TTN; esta operação usa `TTN_API_KEY` separada e só aparece confirmada quando chega o evento `reset_normal` com o ID da emergência. A ligação MQTT é de entrada de uplinks, não altera o percurso dos downlinks. O firmware continua por validar no hardware. Ver [README do dashboard](../frontend/README.md#receber-dados-reais-da-ttn-por-mqtt), [docs/integracao.md](docs/integracao.md) e [TTN_DOWNLINK.md](TTN_DOWNLINK.md).
+O operador envia `RESET_NORMAL` pela API HTTPS da TTN com `TTN_API_KEY`. A confirmação chega por MQTT num evento `reset_normal` com o ID da emergência. O ensaio isolado confirmou o rádio a partir da consola TTN. Falta confirmar o percurso iniciado no dashboard. [Guia do downlink](TTN_DOWNLINK.md) · [Resultados](../../docs/validation.md)
 
-Identificação real por DevEUI registado. O simulador não inventa leituras para dispositivos reais. GPS exclusivamente do dispositivo. O contrato FPort 3 não inclui resposta «Estou bem»; o cancelamento de suspeita fica em auditoria e só o operador encerra um incidente ativo. Limiares experimentais, a calibrar no hardware. Sem email/SMS, notificações push ou controlo de voo Tello. A execução [ArduPilot SITL](docs/sitl-execution.md) é experimental, separada do Tello e desativada por omissão.
+O cancelamento de suspeita fica em auditoria. O operador assume e encerra incidentes ativos. A execução [ArduPilot SITL](docs/sitl-execution.md) é experimental e está desativada por omissão. Há também [ingestão HTTPS do GPS do RoboMaster TT](docs/esp32-tt-gps.md) e um [diagnóstico do Tello no solo](docs/tello-ground-test.md).
 
 A API escuta em `127.0.0.1`, usa cookies HttpOnly/SameSite e limita os dados de cada técnico. Não expor com credenciais de demonstração.
 
 ## GitHub
 
-Incluir `backend` e `frontend` no mesmo repositório. Cada pasta tem `package.json`, `package-lock.json` e `.gitignore`. Não enviar `node_modules`, `.env`, logs ou builds. `.env.example` e `.env.demo` contêm apenas configuração pública de demonstração. Não há configuração necessária na raiz `PROJETO`.
+`backend` e `frontend` têm dependências npm independentes. O ficheiro versionado `.env.demo` seleciona armazenamento em memória. Configuração local e credenciais ficam em `.env`, ignorado pelo Git, junto com dependências instaladas, logs e builds.

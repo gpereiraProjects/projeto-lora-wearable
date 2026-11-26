@@ -1,8 +1,6 @@
 # Decisões acordadas para o projeto
 
-> **Atualização de implementação — 23-11-2026:** esta página conserva decisões e notas históricas. A interação mais recente do wearable substitui as descrições antigas do botão abaixo: três cliques consecutivos iniciam SOS manual; durante a janela de suspeita automática, manter premido por 2 s cancela a suspeita; depois de uma emergência ativada, o botão não tem efeito. O operador pede a reposição enviando `RESET_NORMAL` por FPort 4; o wearable usa Classe C durante a emergência e confirma a reposição num uplink FPort 3 tipo 5. Backend, subscrição MQTT TTN e pedido de downlink estão implementados no código, mas configuração TTN e validação física fim a fim continuam pendentes. Ver [protocolo](../../../protocol/README.md), [guia de integração](integracao.md) e [estado de validação](../../../docs/validation.md).
-
-Este documento conserva decisões e ideias de fases anteriores. O [estado atual](../../../README.md) distingue a integração TTN implementada no backend da validação física ainda pendente do firmware e do percurso FPort 3/FPort 4. O dashboard oferece simulação e uma integração real que depende da configuração MQTT na TTN. As integrações de drone são experimentais e separadas.
+Esta página regista as decisões da idealização do projeto. Na implementação atual, três cliques consecutivos iniciam SOS manual. Uma pressão contínua de 2 s iniciada na janela de 7 s cancela uma suspeita automática. O operador repõe o wearable em emergência por `RESET_NORMAL` e a confirmação chega à central por MQTT em FPort 3 tipo 5. Os ensaios de 24 e 25 de novembro confirmaram separadamente o botão, o buzzer, o rádio e a aquisição GPS/ECG. [Requisitos atuais](../../../docs/requirements.md) · [Validação](../../../docs/validation.md)
 
 ## Objetivo e utilizadores
 
@@ -38,15 +36,15 @@ Um dispositivo real e restantes simulados, com falhas simultâneas. LILYGO LoRa 
 
 ## Atualização histórica da interação do wearable - 12 de novembro de 2026
 
-A decisão registada nessa data previa **um botão** e pressão de 2,5 segundos para cancelar uma suspeita. Foi substituída pela atualização de 20-11-2026 acima: três cliques consecutivos para SOS manual e pressão contínua de 2 segundos durante a janela de suspeita. A decisão atual continua por validar fisicamente.
+A decisão registada nessa data previa **um botão** e pressão de 2,5 segundos para cancelar uma suspeita. Os tempos da implementação atual estão no início da página. O teste isolado de 24 de novembro confirmou o SOS por três cliques e o cancelamento após 2 s. [Resultados do botão](../../../firmware/tests/teste_botao/README.md#resultados-de-24-de-novembro-de-2026)
 
-O backend representa os tipos FPort 3 descritos em [`../../../protocol/README.md`](../../../protocol/README.md), recebe uplinks por MQTT TTN e disponibiliza o pedido de downlink `RESET_NORMAL`. Continua por configurar e testar o percurso real pela TTN e placa. O backend distingue o cancelamento de suspeita (auditoria) de um SOS/alarme e só confirma a reposição quando recebe o evento tipo 5 correspondente.
+O backend recebe os cinco tipos FPort 3 por MQTT e mantém os cancelamentos em auditoria. O ensaio de rádio já confirmou o tipo 5 na TTN. Falta observar a confirmação na central para um pedido submetido pelo operador no dashboard. [Protocolo](../../../protocol/README.md) · [Integração](integracao.md)
 
-Drone Tello: experiência separada em espaço controlado com destinos e percursos predefinidos. Modelo/SDK e método de posicionamento por verificar. Não assumir GPS nem suporte a Mission Pads: a documentação do fabricante associa estes a Tello EDU/SDK 2.0.
+Drone Tello: a proposta inicial considerava destinos e percursos predefinidos em espaço controlado. O código atual fornece um diagnóstico de comunicação e vídeo no solo. Modelo, modos de rede e método de posicionamento para a demonstração permanecem por validar. [Ensaio Tello](tello-ground-test.md)
 
 ## Pendências
 
-Confirmar montagem no corpo, pinagem e alimentação; compilar e testar amostragem, qualidade ECG, calibração do ADXL335, buzzer e botão na LILYGO; validar GPS com fix e DevNonce após reinício; configurar credenciais MQTT TTN, Classe C e API de downlink; medir airtime e falsos alarmes; testar o percurso fim a fim de `RESET_NORMAL`. A gestão completa de contas e a demonstração com Tello continuam fora da validação atual. A avaliação e execução ArduPilot SITL são experiências separadas.
+Confirmar a montagem integrada, calibrar ADXL335 e ECG, registar fix num uplink do wearable com sensores físicos e verificar DevNonce em reinícios sucessivos. O ensaio integrado deve medir o tempo no ar e verificar a ingestão MQTT e a confirmação de `RESET_NORMAL` no dashboard. A gestão completa de contas e a demonstração de voo com o Tello continuam pendentes.
 
 ## Fontes técnicas consultadas
 
@@ -61,7 +59,7 @@ O GPS do dispositivo é a única origem de coordenadas. Sem fix, preserva-se a p
 
 Incidentes guardam a posição no momento da deteção. Trabalhos terminados guardam a posição ao encerrar. O dashboard distingue origem, hora e qualidade disponível, sem afirmar localização permanente ou precisão não fornecida.
 
-Os identificadores adicionais indicados no módulo não foram usados para inferir interfaces, pinagem ou funcionalidades. A referência da placa breakout, alimentação, UART, formato e cadência de leitura ficam por confirmar com a equipa de firmware.
+A pinagem do wearable define UART2 a 9600 baud com o TX do GPS ligado ao GPIO17. O ensaio isolado de 25 de novembro confirmou NMEA e fix. [Pinagem](../../../hardware/wiring.md) · [Resultados GPS](../../../firmware/tests/teste_gps/README.md#resultados-de-25-de-novembro-de-2026)
 
 ## Identidade e atribuição LoRaWAN
 

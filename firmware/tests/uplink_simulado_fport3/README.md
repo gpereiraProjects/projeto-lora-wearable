@@ -1,6 +1,6 @@
 # Ensaio LoRaWAN com payload FPort 3 fictício
 
-Este sketch usa a LILYGO LoRa32/T3 V1.3 ESP32 + SX1276 para verificar a cadeia **placa → gateway SenseCAP M2 → aplicação TTN** sem ligar GPS, ADXL335, SEN0213, botão ou buzzer. Os valores de GPS e BPM são **inventados** e não são medições. O código do firmware final em [`../../src/`](../../src/README.md) não é alterado por este ensaio.
+Este sketch histórico usa a LILYGO LoRa32/T3 V1.3 ESP32 + SX1276 para testar uplinks até à TTN com valores fictícios de GPS e BPM. Para testar o módulo de rádio atual, incluindo a receção de `RESET_NORMAL`, usar o [teste LoRaWAN](../teste_lora/README.md). Para testar também a central, usar a [simulação de ponta a ponta](../README.md#simulação-de-ponta-a-ponta). O [firmware principal](../../wearable/README.md) fica numa pasta própria.
 
 **Estado em 18-11-2026:** o utilizador reportou upload concluído na ESP32 pela COM4 e um uplink aceite localmente pela RadioLib, mas sem evento observado na TTN. A versão carregada podia ter restaurado a sessão sem transmitir novo JoinRequest; o diagnóstico foi ajustado, mas ainda não foi carregado nem ensaiado na placa. Ver [`../../../docs/validation.md`](../../../docs/validation.md). Este sketch é separado do firmware final.
 
@@ -28,13 +28,13 @@ Em todos os pacotes o bit de **hora UTC do GPS fica desligado** e os bytes 8–1
 
 Para o **primeiro heartbeat**, o valor esperado em `payload_hex` é `010400030000000000000000024EDAFCFF748B9C48460200` (Base64 `AQQAAwAAAAAAAAAAAk7a/P90i5xIRgIA`). Este valor foi verificado localmente com o formatter; os outros eventos têm IDs diferentes em cada execução.
 
-O [contrato binário](../../../protocol/README.md) e o [formatter TTN FPort 3](../../src/js/ttn_payload_formatter.js) descrevem e descodificam cada campo. Instalar o formatter apenas no contexto de ensaio adequado, tendo em conta que os uplinks históricos FPort 1/2 usam outros formatos.
+O [contrato binário](../../../protocol/README.md) e o [formatter TTN FPort 3](../../wearable/js/ttn_payload_formatter.js) descrevem e descodificam cada campo. Instalar o formatter apenas no contexto de ensaio adequado, tendo em conta que os uplinks históricos FPort 1/2 usam outros formatos.
 
 ## O que observar
 
 1. No Monitor Série, registar `Join OTAA novo aceite` com DevNonce ou o erro, depois `Tentativa n/4`, `payload_hex=...`, `f_cnt`, frequência e DR para cada envio. Um resultado positivo da RadioLib **não prova receção na TTN**.
 2. Na consola TTN, abrir **Live data** do end device de teste e confirmar o join, cada uplink em **FPort 3 com 24 bytes**, a hora de receção, `f_cnt`, gateway, RSSI, SNR, spreading factor e airtime. Comparar o `frm_payload` descodificado de Base64 com o `payload_hex` do Monitor Série. Se houver formatter, confirmar tipo, flags, ID e valores apresentados.
-3. Confirmar que os eventos chegaram através do **SenseCAP M2**. Um uplink visível na TTN confirma placa → gateway → TTN, mas **não confirma** a entrega ao dashboard. A subscrição MQTT da TTN e a conversão do envelope FPort 3 no backend continuam por implementar.
+3. Confirmar nos metadados que os eventos chegaram através do **SenseCAP M2**. Este ensaio termina na TTN. O percurso MQTT até ao backend é exercitado na [simulação de ponta a ponta](../README.md#simulação-de-ponta-a-ponta).
 4. Reiniciar **sem apagar a NVS** e confirmar no Monitor Série que a persistência RadioLib 8 foi restaurada e que a nova tentativa OTAA não é rejeitada por reutilização de DevNonce. Registar separadamente os resultados observados em [`../../../docs/validation.md`](../../../docs/validation.md).
 
 Se houver erro de compilação, guardar a mensagem e as versões das bibliotecas sem incluir o conteúdo de `credentials.h`.

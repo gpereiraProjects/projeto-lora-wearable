@@ -1,6 +1,6 @@
 # Ensaio LoRaWAN com GPS, ADXL335 e SEN0213
 
-Este ensaio junta a leitura de ECG analógico do código fornecido pelo grupo ao [teste GPS/ADXL335](../gps_acelerometro_ttn/README.md). O sketch principal é [`teste_tres_sensores_ttn.ino`](teste_tres_sensores_ttn.ino). A pasta chama-se `tres_sensores_ttn`, pelo que é preciso fazer coincidir o nome da pasta e do ficheiro principal antes de compilar no Arduino IDE. **Ainda não foi compilado, carregado nem ensaiado na placa.** A tentativa local de compilação não chegou ao código porque falta a plataforma `esp32:esp32` no ambiente de execução e o índice Arduino não pôde ser obtido. Os quatro uplinks históricos na TTN pertencem a versões anteriores e não contêm ECG.
+Este sketch histórico combina a leitura ECG fornecida pelo grupo com o [teste GPS/ADXL335](../gps_acelerometro_ttn/README.md) e usa FPort 2. A tentativa de compilação registada em 9 de novembro parou porque nessa instalação faltava a plataforma `esp32:esp32`. O sketch usa a API antiga de nonces da RadioLib. Para o reproduzir no Arduino IDE, fazer coincidir o nome da pasta com [`teste_tres_sensores_ttn.ino`](teste_tres_sensores_ttn.ino). Para a pinagem, o protocolo FPort 3 e a RadioLib 8 atuais, usar o [firmware modular](../../wearable/README.md).
 
 ## Ligações assumidas para o ensaio
 
@@ -14,7 +14,7 @@ Este ensaio junta a leitura de ECG analógico do código fornecido pelo grupo ao
 
 Não ligar uma pessoa aos elétrodos do ECG com a placa ligada diretamente a um PC ou equipamento de bancada sem isolamento adequado. Não usar este ensaio para diagnóstico médico. O filtro e os critérios de qualidade do ECG são experimentais e não comprovam, por si, um traçado ECG real ou um BPM correto.
 
-O ficheiro `credentials.h` deve estar **localmente** na pasta de compilação com o JoinEUI, DevEUI e AppKey do dispositivo TTN pretendido. Não o publicar nem mostrar a AppKey. Se usar o end device `lilygo-teste`, preservar a NVS do ESP32: o sketch restaura e guarda os nonces OTAA após cada tentativa. Um primeiro arranque sem nonces guardados pode requerer recuperação pontual do histórico do end device; seguir as instruções do [ensaio anterior](../gps_acelerometro_ttn/README.md#recuperar-o-end-device-de-teste-existente).
+O ficheiro `credentials.h` deve ficar localmente na pasta de compilação, com o JoinEUI, DevEUI e AppKey de um dispositivo de teste reservado. Este sketch guarda os nonces no formato antigo e não deve ser alternado com RadioLib 8 na mesma identidade TTN. [Persistência OTAA do wearable atual](../../wearable/README.md#devnonce-e-prevenção-de-reutilização)
 
 ## Funcionamento esperado do código
 

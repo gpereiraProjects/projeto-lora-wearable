@@ -10,7 +10,7 @@ O sketch [`teste_buzzer.ino`](teste_buzzer.ino) permite testar o aviso de suspei
 
 ### Ligação do ensaio com o TMB12A05
 
-A montagem de bancada usou dois fios. O terminal marcado `+` do buzzer foi ligado diretamente ao **GPIO23** e o outro terminal ao **GND** da LILYGO, sem transistor nem resistências. Para reproduzir a ligação, monta o circuito com a placa desligada e só depois liga o USB.
+A montagem de bancada ligou diretamente o terminal `+` ao **GPIO23** e o outro ao **GND**. Para repetir com o TMB12A05, usar alimentação dentro da gama indicada na ficha e um circuito de acionamento comandado pelo GPIO23. [Pinagem e acionamento do buzzer](../../../hardware/wiring.md#ligações-completas-dos-módulos-externos)
 
 O TMB12A05 tem tensão nominal de **5 V** e uma gama especificada de **4 a 8 V**. A ligação direta ao GPIO23, cuja tensão nominal em nível alto é **3,3 V**, foi uma experiência fora da gama de alimentação do buzzer. O resultado aplica-se ao exemplar ensaiado. A corrente e a tensão sob carga ficaram por medir. [Ficha do TMB12A05](https://www.lcsc.com/product-detail/C781860.html) · [Ficha do ESP32](https://documentation.espressif.com/esp32_datasheet_en.html)
 

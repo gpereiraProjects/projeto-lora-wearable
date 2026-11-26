@@ -13,6 +13,7 @@
 #include <Preferences.h>
 #include <esp_system.h>
 #include <atomic>
+#include <mutex>
 
 namespace {
 
@@ -484,7 +485,10 @@ void atualizar(uint32_t agora, uint32_t periodoSinalMs) {
   }
 }
 
-bool comandoResetNormalRecebido() {
+static bool reporEmergencia(bool confirmarPelaRede) {
+  // O comando USB e o downlink podem chegar a tarefas diferentes.
+  static std::mutex mutexReposicao;
+  const std::lock_guard<std::mutex> bloqueio(mutexReposicao);
   if (modo != Modo::Alarme) return false;
 
   Preferences estadoEmergencia;
@@ -504,11 +508,22 @@ bool comandoResetNormalRecebido() {
   avisador::silenciar();
   acelerometro::definirAtivo(true);
   lorawan::definirEmergencia(false);
-  colocarNaFila(criarEvento(TipoEvento::ConfirmacaoResetNormal, Causa::Nenhuma,
-                            identificadorAtivo, millis()));
+  if (confirmarPelaRede) {
+    colocarNaFila(criarEvento(TipoEvento::ConfirmacaoResetNormal, Causa::Nenhuma,
+                              identificadorAtivo, millis()));
+  }
   modo = Modo::Normal;
+  return true;
+}
+
+bool comandoResetNormalRecebido() {
+  if (!reporEmergencia(true)) return false;
   Serial.println("RESET_NORMAL accepted; returning to Class A monitoring");
   return true;
+}
+
+bool reporEmergenciaLocalmente() {
+  return reporEmergencia(false);
 }
 
 }  // namespace eventos

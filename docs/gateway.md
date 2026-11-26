@@ -2,7 +2,7 @@
 
 ## Estado confirmado e pendente
 
-O equipamento é um **SenseCAP M2 Multi-Platform LoRaWAN Indoor Gateway**. Foi registado na **The Things Network (TTN), cluster europeu `eu1`**, e o utilizador confirmou que aparece como **Connected** na consola TTN. Capturas posteriores mostram a aceitação do pedido OTAA da LILYGO, a receção de um pedido de join pelo SenseCAP e o envio de um downlink. Quatro uplinks de dados do ensaio GPS/ADXL335 chegaram à TTN; ainda falta confirmar o uplink `TEST` do ensaio de rádio separado e testar a entrega à central. As confirmações baseiam-se no estado e nas capturas partilhadas pelo utilizador; os logs não estão guardados neste repositório.
+O **SenseCAP M2 Multi-Platform LoRaWAN Indoor Gateway** está registado na **The Things Network (TTN), cluster europeu `eu1`**, com estado **Connected** reportado pelo utilizador. Em 24 de novembro, o ensaio isolado da LILYGO confirmou join OTAA, ACK da sonda FPort 3 e entrega de `RESET_NORMAL` em FPort 4, seguida de confirmação FPort 3 tipo 5 com o mesmo ID. O comando foi enfileirado na consola TTN. [Registo do ensaio](../firmware/tests/teste_lora/README.md#resultados-de-24-de-novembro-de-2026)
 
 | Campo | Estado |
 | --- | --- |
@@ -10,8 +10,8 @@ O equipamento é um **SenseCAP M2 Multi-Platform LoRaWAN Indoor Gateway**. Foi r
 | Versão de firmware do M2 | 0.9.6-7 |
 | Banda/plano | TTN: Europe 863–870 MHz, SF9 para RX2 |
 | Ligação à TTN | LoRa Basics Station, servidor LNS do cluster `eu1`; estado reportado: Connected. |
-| Aplicação TTN e dispositivo de teste | `grupo4-pratica2`, dispositivo `lilygo-teste`: pedido OTAA aceite e quatro uplinks GPS/ADXL335 recebidos. O uplink `TEST` do ensaio de rádio separado continua por confirmar. |
-| Entrega à central | Integração MQTT da TTN prevista; ainda não implementada nem testada. |
+| Aplicação TTN e dispositivo de teste | `grupo4-pratica2`, dispositivo `lilygo-teste`. Quatro uplinks GPS/ADXL335 históricos em FPort 1 e, no ensaio de 24 de novembro, sonda, alarme fictício e confirmação em FPort 3. |
+| Entrega à central | Receção MQTT/TLS e descodificação FPort 3 implementadas no backend. Falta documentar a execução integrada com a central de teste. [Configuração MQTT](../central/backend/docs/integracao.md) |
 | Titularidade e acesso do professor | Segundo o grupo, foi criada uma organização na TTN para adicionar alunos e aplicações sem alterar o gateway; o professor foi adicionado com as permissões atribuídas pela organização. |
 
 ## Arquitetura escolhida
@@ -38,13 +38,13 @@ O Gateway EUI, o plano de frequências e as credenciais de ativação do sensor 
 - O M2 precisa de acesso à Internet para comunicar com a TTN. Os computadores dos grupos acedem à TTN pela Internet e não precisam de estar na rede local do M2.
 - A rede comunitária TTN é adequada a experiências de pequena escala e não oferece garantia de disponibilidade. A política publicada indica até **30 segundos de tempo de transmissão por sensor por dia** e **10 downlinks por sensor por dia**; a quantidade de mensagens possível depende do tempo de rádio de cada uma.
 - O firmware final usa inicialmente **um heartbeat a cada 30 minutos**, ainda sujeito à medição de `consumed_airtime` nos uplinks reais. Deve caber no orçamento com margem para joins, emergências e cancelamentos; um *spreading factor* elevado pode tornar necessário aumentar o intervalo. O dashboard deve mostrar a hora do último contacto e assinalar a ausência de novos heartbeats. Esta limitação impede assumir vigilância com atualização frequente na rede comunitária.
-- Evitar mensagens frequentes e confirmações (*confirmed uplinks*) em todos os envios. SOS e queda devem usar mensagens pequenas e um ritmo compatível com LoRaWAN e com a política TTN.
+- A sonda de arranque é um uplink confirmado. O heartbeat periódico e os eventos SOS, queda e reposição usam mensagens não confirmadas. O sketch com intervalos reduzidos deve ser utilizado apenas durante o ensaio.
 - Quando ativada para uma aplicação, a integração de armazenamento do Sandbox retém dados por **24 horas**; a central deve guardar o histórico necessário ao projeto.
 - Para MQTT, a TTN publica *uplinks* em tópicos do tipo `v3/<application-id>@ttn/devices/<device-id>/up`. Cada aplicação precisa da sua própria chave de integração. Este projeto recebe os uplinks por MQTT no backend local.
 
 ### Medir a taxa de rádio observada
 
-Na consola TTN `eu1`, abrir **Applications → grupo4-pratica2 → End devices → lilygo-teste → Live data**, selecionar um *uplink* e inspecionar o JSON. Registar o *spreading factor* (`spreading_factor`), a largura de banda (`bandwidth`), `consumed_airtime` e a hora `received_at`. Repetir em vários uplinks: a taxa pode variar. O **SF9 for RX2** configurado no gateway refere-se à janela de receção de *downlink*, não demonstra a taxa dos uplinks. As capturas guardadas até agora não documentam `spreading_factor` nem `consumed_airtime`, pelo que ainda não há taxa observada registada neste projeto. Ver [formato de dados da TTN](https://www.thethingsindustries.com/docs/reference/data-formats/) e [calculadora de tempo de rádio](https://www.thethingsnetwork.org/airtime-calculator).
+Na consola TTN `eu1`, abrir **Applications → grupo4-pratica2 → End devices → lilygo-teste → Live data** e inspecionar o JSON de vários uplinks. Registar `spreading_factor`, `bandwidth`, `consumed_airtime` e `received_at`. Em 24 de novembro, a sonda usou **SF9BW125** e o alarme e a confirmação usaram **SF7BW125**. O valor de `consumed_airtime` ainda não foi registado. A opção **SF9 for RX2** refere-se à janela de downlink RX2. [Formato de dados da TTN](https://www.thethingsindustries.com/docs/reference/data-formats/) · [Calculadora de tempo de rádio](https://www.thethingsnetwork.org/airtime-calculator)
 
 ## Documentação oficial
 

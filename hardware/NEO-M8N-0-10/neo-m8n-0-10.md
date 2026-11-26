@@ -27,4 +27,6 @@ Os valores de precisão e sensibilidade são especificações do recetor sob con
 
 ## Enquadramento neste projeto
 
+No wearable, o TX do GPS liga ao GPIO17 da LILYGO e envia NMEA pela UART2 a 9600 baud. O teste isolado de 25 de novembro obteve fix com 8 satélites e posição compatível com o local de ensaio. Falta verificar um uplink do firmware principal com fix do sensor físico. [Pinagem](../wiring.md) · [Resultados GPS](../../firmware/tests/teste_gps/README.md#resultados-de-25-de-novembro-de-2026)
+
 Para especificações elétricas completas, consultar a [ficha técnica da série NEO-M8 da u-blox](https://content.u-blox.com/sites/default/files/NEO-M8-FW3_DataSheet_UBX-15031086.pdf).

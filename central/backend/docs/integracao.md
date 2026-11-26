@@ -1,6 +1,6 @@
 # Integração LoRaWAN — TTN por MQTT
 
-> **Estado em 23-11-2026:** o backend já subscreve uplinks da TTN por MQTT e descodifica o payload FPort 3 v1 de 24 bytes. A integração ainda requer a chave MQTT e um ensaio com o firmware atual na LILYGO. Os uplinks históricos não validam este percurso.
+O backend subscreve uplinks MQTT da TTN e descodifica o payload FPort 3 v1 de 24 bytes. O ensaio isolado de 24 de novembro confirmou uplinks FPort 3 e o downlink de reposição pela consola TTN. A receção desses eventos pelo dashboard e a reposição iniciada pelo operador ainda precisam de evidência integrada. [Validação](../../../docs/validation.md)
 
 ## Percurso dos dados
 
@@ -23,7 +23,7 @@ Cada wearable real deve ter um DevEUI próprio na TTN e no registo de dispositiv
 
 O backend aceita apenas uplinks FPort 3 da aplicação configurada, com payload de 24 bytes na versão 1. Valida o tipo, as flags e os valores antes de atualizar o estado. Emergências e cancelamentos repetidos são deduplicados por dispositivo, `event_id` e tipo. Heartbeats atualizam o último contacto, sem abrir incidentes. O modo Real não inventa leituras quando ainda não há mensagens.
 
-As coordenadas e os BPM só são apresentados quando as respetivas flags são válidas. Sem fix GPS, a localização é indicada como indisponível. O `received_at` da TTN é mantido separadamente da hora GPS do evento, que pode faltar. O payload não inclui bateria, ECG bruto, eixos do acelerómetro, altitude, precisão GPS nem `iAmOk`. A deteção de queda e de alteração cardíaca é experimental, não um diagnóstico médico.
+As coordenadas e os BPM do evento são apresentados quando as respetivas flags são válidas. Sem fix no evento atual, o mapa pode mostrar uma posição anterior identificada como desatualizada. O `received_at` da TTN é mantido separadamente da hora GPS do evento, que pode faltar. O payload não inclui bateria, ECG bruto, eixos do acelerómetro, altitude, precisão GPS nem `iAmOk`. A deteção de queda e alteração cardíaca é experimental.
 
 ## Downlink de reposição
 

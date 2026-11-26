@@ -55,6 +55,9 @@ void atualizar(uint32_t agora, uint32_t periodoSinalMs = configuracao::PERIODO_S
 /** Aplica RESET_NORMAL recebido em Class C; false se não houver emergência latched. */
 bool comandoResetNormalRecebido();
 
+/** Repõe a emergência localmente no ensaio, sem emitir confirmação de downlink. */
+bool reporEmergenciaLocalmente();
+
 /** Devolve a apresentação atual após atualizar o gestor de eventos. */
 EstadoEcran obterEstadoEcran(uint32_t agora);
 

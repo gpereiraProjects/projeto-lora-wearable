@@ -5,6 +5,8 @@
 
 #include "sensores_simulados.h"
 
+#include <cstring>
+
 namespace {
 
 constexpr uint32_t PERIODO_SORTEIO_MS = 90000;
@@ -17,11 +19,36 @@ uint32_t ciclos = 0;
 bool sessaoVista = false;
 uint32_t sessaoDesde = 0;
 
+constexpr char COMANDO_RESET_NORMAL[] = "RESET_NORMAL";
+char comandoSerie[sizeof(COMANDO_RESET_NORMAL)];
+size_t tamanhoComando = 0;
+
+void lerComandoSerie() {
+  while (Serial.available() > 0) {
+    const char caracter = static_cast<char>(Serial.read());
+    if (caracter == '\r' || caracter == '\n') {
+      if (tamanhoComando == sizeof(COMANDO_RESET_NORMAL) - 1 &&
+          std::memcmp(comandoSerie, COMANDO_RESET_NORMAL, tamanhoComando) == 0) {
+        if (eventos::reporEmergenciaLocalmente()) {
+          aContarParaSorteio = false;
+          Serial.println("[SIM] RESET_NORMAL local: monitorizacao normal retomada.");
+        } else {
+          Serial.println("[SIM] RESET_NORMAL local: sem emergencia ativa ou falha na NVS.");
+        }
+      }
+      tamanhoComando = 0;
+    } else if (tamanhoComando < sizeof(comandoSerie)) {
+      comandoSerie[tamanhoComando++] = caracter;
+    }
+  }
+}
+
 }  // namespace
 
 void setup() {
   Serial.begin(115200);
   Serial.println("[SIM] GPS, ECG e acelerometro ficticios. Botao, buzzer e radio reais.");
+  Serial.println("[SIM] Envie RESET_NORMAL com fim de linha para repor a emergencia por USB.");
   Serial.printf("[SIM] Sorteio a cada %lu ms (20%% queda, 20%% cardiaca, 60%% normal). "
                 "Heartbeat de teste: %lu ms.\n",
                 (unsigned long)PERIODO_SORTEIO_MS, (unsigned long)PERIODO_HEARTBEAT_MS);
@@ -35,6 +62,7 @@ void setup() {
 }
 
 void loop() {
+  lerComandoSerie();
   const uint32_t agora = millis();
   const bool ligado = lorawan::ligadoARede();
   if (ligado && !sessaoVista) {

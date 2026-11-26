@@ -30,4 +30,6 @@ Para a sensibilidade nominal de 300 mV/g, usar `0,300 V/g`; para maior precisão
 
 ## Enquadramento neste projeto
 
+O firmware lê X, Y e Z nos GPIO4, GPIO34 e GPIO39, com alvo de 100 Hz. Assume alimentação de 3,3 V, offset nominal de 1,65 V e sensibilidade nominal de 330 mV/g. A calibração em seis orientações e o ensaio de queda continuam por registar. [Pinagem](../wiring.md) · [Teste do acelerómetro](../../firmware/tests/README.md#o-que-observar) · [Plano de calibração](../../docs/validation.md#plano-de-calibração-dos-sensores)
+
 Para especificações elétricas completas, consultar a [ficha técnica do ADXL335 da Analog Devices](https://www.analog.com/media/en/technical-documentation/data-sheets/ADXL335.pdf).

@@ -1,5 +1,7 @@
 # Ensaio LoRaWAN com GPS e acelerómetro
 
+Este é o registo do formato histórico FPort 1. O sketch usa a API antiga de persistência da RadioLib e a pinagem desse ensaio. Para a LILYGO com RadioLib 8, usar os [testes do wearable](../README.md) e a [pinagem atual](../../../hardware/wiring.md).
+
 O sketch [`lorawan_gps_acele.ino`](lorawan_gps_acele.ino) usa a LILYGO T3 V1.3 SX1276 em EU868 e credenciais OTAA de um end device registado na TTN. Quatro uplinks de versões anteriores chegaram à TTN em 2026-11-04; esta revisão ainda não foi compilada nem testada na placa e as leituras dos sensores não foram validadas. A pasta atual chama-se `gps_acelerometro_ttn`, mas o ficheiro principal continua a chamar-se `lorawan_gps_acele.ino`. Para compilar no Arduino IDE, isolar este sketch numa pasta com o mesmo nome do ficheiro principal; o outro ficheiro `GPSACC.ino` não deve ser compilado juntamente com ele.
 
 ## Antes de carregar
@@ -10,16 +12,9 @@ O sketch [`lorawan_gps_acele.ino`](lorawan_gps_acele.ino) usa a LILYGO T3 V1.3 S
 - `credentials.h` deve conter o JoinEUI, DevEUI e AppKey do mesmo end device registado na TTN. O ficheiro é ignorado pelo Git; não partilhar as chaves.
 - Os eventos anteriores da TTN mostraram `DevNonce has already been used`. Esta versão guarda os nonces na memória persistente do ESP32 após **cada tentativa OTAA** e restaura-os no arranque. No primeiro arranque cria o espaço `lorawan` na NVS, se ainda não existir. Não apagar a NVS/flash durante os ensaios; apagar a aplicação da placa ou carregar um firmware que não guarde nonces pode voltar a causar rejeições.
 
-## Recuperar o end device de teste existente
+## Registo histórico de recuperação do dispositivo
 
-O firmware anterior já reutilizou DevNonces e a TTN registou esses valores. A consola deste end device oferece uma recuperação pontual:
-
-1. Em **End device → General settings → Join settings**, deixar **Resets join nonces** desativado e carregar em **Save changes**.
-2. Premir **Reset used DevNonces** uma única vez e confirmar a operação, se a consola pedir confirmação. Isto limpa o histórico usado pela TTN para este end device; não altera o DevEUI nem a AppKey.
-3. Carregar esta versão com persistência e abrir o Monitor Série a 115200. No primeiro arranque sem valores guardados pode aparecer `Sem DevNonce guardado`; nos seguintes deve aparecer `DevNonce anterior restaurado`.
-4. Confirmar em Live data um novo *join* aceite e um uplink de dados. Evitar voltar a apagar a NVS/flash do ESP32.
-
-O reset do histórico é uma operação de recuperação para este ensaio e reduz temporariamente a proteção contra repetição de pedidos antigos. É preferível a deixar **Resets join nonces** permanentemente ativado. Para a versão final, usar credenciais próprias e manter a persistência dos nonces na flash.
+O firmware antigo reutilizou DevNonces e a TTN registou a rejeição. Para retomar ensaios com a versão atual, seguir o [procedimento de persistência do wearable](../../wearable/README.md#devnonce-e-prevenção-de-reutilização). Se a sequência do dispositivo antigo não puder ser recuperada, usar uma identidade de teste nova com persistência própria e conservar o histórico na TTN.
 
 ## Comportamento do ensaio
 

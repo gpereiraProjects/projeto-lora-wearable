@@ -1,4 +1,4 @@
-# Rede atual do ESP32 — 18/11/2026
+# Última rede registada do RoboMaster TT — 18 de novembro de 2026
 
 - Wi-Fi: **Xiaomi 13T**, em 2,4 GHz.
 - Central HTTPS: `https://10.12.151.68:3443/api/ingest/drones/drone-tt-01/gps`.
@@ -18,8 +18,8 @@ node --env-file=.env.drone-tt src/index.js
 npm run start:tt:https
 ```
 
-As instâncias já estão a correr; não iniciar cópias adicionais nas mesmas portas. O dashboard continua em `http://localhost:5173`.
+No ensaio, a API escutava em `127.0.0.1:3001`, a ingestão HTTPS na porta 3443 e o dashboard em `http://localhost:5173`. Antes de retomar, verificar se os serviços já estão ativos nessas portas.
 
 A configuração privada tem o nome e a palavra-passe da rede; as credenciais não foram incluídas neste relatório. HTTP permanece desativado. O novo certificado foi emitido para 10.12.151.68 usando a mesma CA que o firmware já reconhece.
 
-Numa nova mudança de rede, verificar o SSID e a palavra-passe, o IP do PC, a configuração de escuta HTTPS e o certificado desse IP. Trocar apenas o SSID pode ligar o Wi-Fi, mas deixar o destino HTTPS inacessível. Esta atualização substitui os endereços e as instruções de demonstração em memória do ensaio de 11/11.
+Numa mudança de rede, verificar SSID, credenciais locais, IP do PC, configuração de escuta HTTPS e certificado desse IP. Esta configuração sucedeu ao [ensaio de 11 de novembro](esp32-tt-https.md).

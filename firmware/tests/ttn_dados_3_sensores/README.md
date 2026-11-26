@@ -1,6 +1,6 @@
 # Ensaio de rádio LoRaWAN: LILYGO T3 V1.3 → TTN
 
-**Estado:** apesar do nome da pasta `ttn_dados_3_sensores`, este sketch envia apenas o texto `TEST`; não lê GPS, ADXL335 nem SEN0213. O utilizador carregou o teste e reportou `TEST` enviado no OLED. A captura da TTN mostra que o pedido OTAA foi aceite e que o *join accept* foi encaminhado. A receção do *uplink* `TEST` na TTN e a sua passagem pelo SenseCAP M2 ainda não foram confirmadas.
+**Registo histórico.** Este sketch envia apenas o texto `TEST`. O utilizador reportou o envio no OLED e a captura da TTN registou o join, sem registo desse uplink. O [teste LoRaWAN atual](../teste_lora/README.md) usa RadioLib 8 e tem resultados de uplink e downlink FPort 3/4 confirmados em 24 de novembro.
 
 ## 1. Confirmar a placa
 
@@ -24,7 +24,7 @@ O **Gateway EUI** `2CF7F11073400154` identifica o SenseCAP, não esta placa. Nã
 ## 3. Preparar o Arduino IDE e as credenciais
 
 1. Instalar [Arduino IDE](https://www.arduino.cc/en/software) e o pacote de placas [Arduino ESP32](https://docs.espressif.com/projects/arduino-esp32/en/latest/installing.html). Em **Tools → Board**, escolher **ESP32 Dev Module** e selecionar a porta USB da placa.
-2. Em **Library Manager**, instalar **RadioLib**, **Adafruit SSD1306** e **Adafruit GFX Library**. A biblioteca Wire e SPI vêm com o pacote ESP32.
+2. Este sketch usa a API antiga de inicialização da **RadioLib**. Para reprodução histórica, usar uma versão compatível com essa API, **Adafruit SSD1306** e **Adafruit GFX Library**. Para trabalhar com RadioLib 8, seguir o teste LoRaWAN indicado acima.
 3. Confirmar que o ficheiro local `credentials.h` define `TTN_JOIN_EUI`, `TTN_DEV_EUI` e `TTN_APP_KEY` para o mesmo end device. Não existe `credentials.example.h` nesta pasta; não enviar a AppKey neste chat nem adicioná-la ao Git.
 4. O ficheiro principal é [`lorawan_ttn_test.ino`](lorawan_ttn_test.ino), mas a pasta chama-se `ttn_dados_3_sensores`. Antes de compilar no Arduino IDE, colocar o sketch e o `credentials.h` local numa pasta chamada `lorawan_ttn_test` ou fazer coincidir os dois nomes. Compilar, carregar e abrir **Serial Monitor** a **115200 baud**. O OLED apresenta o estado básico; se não for detetado em `0x3C`, o teste continua pelo monitor série.
 

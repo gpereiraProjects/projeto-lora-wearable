@@ -1,4 +1,6 @@
-# ESP32 RoboMaster TT — ligação HTTPS configurada
+# ESP32 RoboMaster TT — primeiro ensaio HTTPS de 11 de novembro
+
+Este registo descreve a configuração usada em 11 de novembro. A última [configuração de rede registada](esp32-tt-rede-atual.md), de 18 de novembro, usa o hotspot Xiaomi 13T e PostgreSQL. Usar os dados dessa revisão ao retomar o ensaio.
 
 Rede Wi-Fi: **Peres**. Dispositivo: `drone-tt-01`. Porta USB confirmada: **COM3**.
 
@@ -16,7 +18,7 @@ Este TT foi identificado como **ESP32-D2WD com flash de 2 MB**. Usar ESP32 core 
 
 Foi instalada uma cópia isolada do core 2.0.17 em `C:/Users/USER\Documents\Codex\tt-core-2`, preservando o core 3.3.12 do Arduino IDE. O ficheiro de configuração da ferramenta está em `C:/Users/USER\Documents\Codex\2026-11-11\referenced-chatgpt-conversation-this-is-an-3\work\arduino-tt-cli.yaml`.
 
-## Voltar a iniciar a central
+## Arranque usado no ensaio de 11 de novembro
 
 Na pasta `central/backend` do repositório, em duas janelas separadas:
 
@@ -28,7 +30,7 @@ node --env-file=.env.demo --env-file=.env.drone-tt src/index.js
 node --env-file=.env.drone-tt scripts/tt-gps-https.js
 ```
 
-Não iniciar outra cópia se as portas 3001/3443 já estiverem ocupadas pelas instâncias configuradas. O backend atual usa demonstração **em memória**. Foi guardado um checkpoint para preservar os dispositivos e incidentes no reinício realizado nesta configuração. Esse checkpoint não se atualiza automaticamente. O histórico novo não é persistente entre reinícios enquanto não se mudar para PostgreSQL.
+O backend deste primeiro ensaio usava demonstração **em memória**. Foi guardado um checkpoint para preservar os dispositivos e incidentes num reinício. Na revisão de 18 de novembro, a central passou a usar PostgreSQL.
 
 O TT sincroniza a hora por NTP antes de fazer HTTPS. Se não existir acesso aos servidores de hora, não desativa a validação do certificado: aguarda sincronização e mostra uma mensagem no Monitor Série.
 

@@ -8,7 +8,7 @@ O SDK Tello usa comandos UDP na porta 8889, estado na porta 8890 e vídeo na por
 
 Antes do ensaio, confirmar o nome exato da rede criada pelo drone e o modo de funcionamento suportado pelo modelo/firmware. Em ligação direta, o endereço SDK habitual do Tello é `192.168.10.1`. O IP de origem tem de pertencer à interface do PC nessa rede, não ao hotspot do ESP32.
 
-O ESP32 está atualmente configurado para o hotspot Xiaomi 13T e envia GPS para a central através desse hotspot. Se o PC tiver apenas uma interface Wi-Fi, mudar para a rede do Tello pode interromper a receção GPS. Não mudar as ligações automaticamente nem alterar a configuração HTTPS do GPS para fazer este teste.
+Na última configuração registada, o ESP32 enviava GPS para a central pelo hotspot Xiaomi 13T. Se o PC utilizar a mesma interface Wi-Fi para o Tello, a mudança de rede pode interromper a receção GPS por HTTPS. [Configuração do RoboMaster TT](esp32-tt-rede-atual.md)
 
 Para o sistema final, escolher e validar uma arquitetura que mantenha os dois canais: Tello em modo estação numa rede comum, se o modelo/firmware o suportar, ou duas interfaces de rede no PC. A escolha exige verificar o drone real; o diagnóstico não reconfigura a rede do drone nem guarda palavras-passe.
 

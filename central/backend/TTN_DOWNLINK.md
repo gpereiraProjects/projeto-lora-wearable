@@ -2,7 +2,7 @@
 
 ## Configuração do backend
 
-Copiar `.env.example` para `.env` e definir:
+Criar ou editar o ficheiro local `.env` na pasta do backend e definir estas variáveis.
 
 ```dotenv
 TTN_MQTT_ENABLED=true
@@ -23,8 +23,12 @@ O backend estabelece uma ligação de saída MQTT com TLS e subscreve `v3/grupo4
 
 ## Classe C e formato do comando
 
-Nas definições do dispositivo na The Things Stack, ativar suporte a Classe C. O firmware usa normalmente Classe A; depois de entrar numa emergência persistente muda para Classe C e pausa a amostragem do ADXL335. O dashboard coloca na fila o payload ASCII não confirmado `RESET_NORMAL` em FPort 4. O comando só é enviado depois de o operador confirmar explicitamente a ação. O wearable aceita o comando exato apenas enquanto a emergência está ativa, regressa a Classe A, retoma o acelerómetro e transmite um evento de confirmação `reset_normal` em FPort 3 com o ID da emergência ativa. O dashboard só marca o pedido confirmado quando recebe esse evento correspondente por MQTT.
+Na TTN, abrir **General settings → Network layer → LoRaWAN class capabilities**, ativar **Supports class C**, guardar e fazer um novo join. O firmware usa Classe A em estado normal. Durante a emergência persistente, muda para Classe C e pausa a amostragem do ADXL335. [Configuração de Classe C na TTN](https://www.thethingsindustries.com/docs/hardware/devices/troubleshooting/)
+
+Em **Real → Incidentes**, assumir o acompanhamento e selecionar **Enviar RESET_NORMAL**. Depois de o operador confirmar, o backend pede à TTN que enfileire o payload ASCII não confirmado `RESET_NORMAL` em FPort 4. Ao receber o comando durante uma emergência ativa, o wearable regressa à Classe A, retoma o acelerómetro e transmite `reset_normal` em FPort 3 com o ID da emergência. A confirmação no dashboard depende da receção desse evento por MQTT.
 
 A resposta HTTP da API TTS significa que o downlink foi aceite na fila, não que o rádio o entregou. A entrega depende de Classe C estar ativa para o dispositivo e de cobertura/disponibilidade de downlink no gateway. A TTS envia downlinks Classe C quando existe uma oportunidade de transmissão. Se o comando ficar na fila mas não chegar confirmação correspondente, manter a emergência aberta e verificar os eventos de downlink TTN, cobertura do gateway, configuração Classe C do dispositivo e ligação MQTT.
 
-O wearable persiste o estado de emergência na NVS. Um reset ou ciclo de alimentação não limpa uma emergência ativa; apenas um downlink `RESET_NORMAL` válido o faz. O backend não fecha o incidente quando coloca o comando na fila ou quando confirma a sua execução. O operador encerra o incidente separadamente, depois de registar o resultado.
+O firmware principal recupera da NVS a emergência ativa após reinício. A reposição no firmware principal é feita pelo downlink válido. O sketch de simulação também permite reposição por USB, sem emissão de tipo 5. O encerramento na central é uma ação separada do operador, com registo do resultado. [Ensaio integrado](../../firmware/tests/README.md#simulação-de-ponta-a-ponta)
+
+Em 24 de novembro, a LILYGO recebeu o comando agendado na consola TTN e a TTN recebeu a confirmação com o mesmo ID. Falta registar o percurso iniciado no dashboard. [Resultados](../../firmware/tests/teste_lora/README.md#resultados-de-24-de-novembro-de-2026)

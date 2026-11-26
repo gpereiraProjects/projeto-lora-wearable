@@ -96,4 +96,4 @@ Ensaio físico: (1) TT ligado só por USB e GPS sem fix: online, sem mapa até a
 
 ## HTTPS configurado no ensaio físico
 
-Ver [configuração HTTPS atual](esp32-tt-https.md). A opção HTTP acima é apenas uma alternativa de laboratório; este dispositivo foi configurado com HTTP **desativado** e validação de certificado.
+Ver a [configuração HTTPS do primeiro ensaio](esp32-tt-https.md) e a [última rede registada](esp32-tt-rede-atual.md). Desde a primeira validação física que a configuração do TT usa HTTPS com validação de certificado e HTTP desativado.
