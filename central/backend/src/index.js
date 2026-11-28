@@ -4,34 +4,52 @@ import { readFile } from "node:fs/promises";
 import "dotenv/config";
 import { Engine } from "./engine.js";
 import { Store } from "./store.js";
-import { Auth } from "./auth.js";
+import { Auth, PostgresAuth } from "./auth.js";
 import { createApplication } from "./app.js";
 import { startTtnMqtt } from "./ttnMqtt.js";
+import { tickEnterpriseSimulation } from "./enterpriseSimulation.js";
 const store = new Store(process.env.STORAGE === "memory");
-const engine = new Engine(store.pool ? "postgres" : "memory");
+const radius = Number(process.env.WEARABLE_ASSOCIATION_RADIUS_M ?? 50);
+if (!Number.isFinite(radius) || radius <= 0 || radius > 1000)
+  throw new Error("WEARABLE_ASSOCIATION_RADIUS_M deve ser superior a 0 e até 1000 metros");
+const engine = new Engine(store.pool ? "postgres" : "memory", radius);
 const restored = await store.init();
 if (restored) engine.restore(restored);
+else if (store.pool) engine.tasks = await store.tasks();
 // Optional local demo checkpoint, used to preserve memory state across a development restart.
 if (process.env.GUARDIAN_DEMO_RESTORE_FILE) {
   if (process.env.STORAGE !== "memory") throw new Error("Checkpoint de desenvolvimento permitido apenas em memória");
   engine.restore(JSON.parse(await readFile(process.env.GUARDIAN_DEMO_RESTORE_FILE, "utf8")));
 }
-engine.seed();
-const password = process.env.DEMO_PASSWORD ?? "CHANGE_ME_DEV_ONLY";
-if (!process.env.DEMO_PASSWORD)
-  console.log(
-    "Contas locais de demonstração ativas; consultar README. Não publicar com estas credenciais.",
-  );
-const auth = new Auth(engine.technicians, password);
+const unusedDefaults = engine.seed();
+if (store.pool) {
+  const legacyIds = new Set(engine.sessions.map(s => s.technicianId));
+  const technicians = new Map(engine.technicians.filter(t => legacyIds.has(t.id)).map(t => [t.id, t]));
+  for (const account of await store.technicians())
+    technicians.set(account.id, { ...technicians.get(account.id), ...account });
+  engine.technicians = [...technicians.values()];
+}
+const auth = store.pool
+  ? new PostgresAuth(store.pool)
+  : new Auth(engine.technicians.filter((technician) => !technician.simulationRunId), process.env.DEMO_PASSWORD ?? "CHANGE_ME_DEV_ONLY");
 const drone = new DroneAdapter({ enabled: process.env.DRONE_ENABLED === "true", endpoint: process.env.DRONE_ENDPOINT ?? "tcp://127.0.0.1:5760", systemId: Number(process.env.DRONE_SYSTEM_ID ?? 1), componentId: Number(process.env.DRONE_COMPONENT_ID ?? 1) });
 const gps = new DroneGps(store.pool ? new PostgresGpsRepository(store.pool) : new MemoryGpsRepository());
 await gps.init();
 const runtime = createApplication(engine, store, auth, drone, undefined, gps);
+function tick() {
+  const now = Date.now();
+  const simulation = tickEnterpriseSimulation(engine, now);
+  const wearables = engine.tickWearables(now);
+  const associations = engine.associateWearables(now);
+  const deadlines = engine.checkWorkDeadlines(now);
+  return simulation || wearables || associations || deadlines;
+}
+tick();
+await store.save(engine.snapshot(), unusedDefaults);
 const ttnMqtt = startTtnMqtt({ ingest: runtime.ingestTtnUplink });
 drone.start();
-await runtime.change(() => engine.tickWearables());
 const timer = setInterval(() => {
-  void runtime.change(() => engine.tickWearables()).catch(() => {});
+  void runtime.change(tick).catch(() => {});
 }, 3000);
 runtime.server.listen(
   Number(process.env.PORT ?? 3001),

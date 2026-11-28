@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { devEuiSchema } from "./domain/contracts.js";
 
+export const HEARTBEAT_MS = 5 * 60_000;
+
 export const wearableEventSchema = z.object({
   source: z.enum(["real", "simulated"]),
   deviceId: z.string().min(1).max(64),

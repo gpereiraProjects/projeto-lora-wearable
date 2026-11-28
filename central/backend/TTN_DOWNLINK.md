@@ -15,7 +15,7 @@ TTN_API_KEY=<chave-com-permissao-para-escrever-na-fila-de-downlinks>
 
 Manter ambas as chaves API apenas no ambiente do backend; nunca as enviar para o browser. `TTN_MQTT_API_KEY` autentica a receção de uplinks por MQTT. `TTN_API_KEY` precisa de permissão para escrever na fila de downlinks da aplicação. Para outro cluster TTS, configurar `TTN_BASE_URL` e `TTN_MQTT_URL` com os endereços desse cluster.
 
-No dashboard, em **Real > Dispositivos**, associar cada wearable real ao DevEUI e ao `device_id` exato (em minúsculas) mostrado na The Things Stack. O ID da aplicação é configurado uma vez no backend.
+No dashboard, escolher **Real** ou **Ambos** e abrir **Dispositivos**. No wearable real, abrir **Configurar identidade na TTN**, indicar o DevEUI e o `device_id` exato mostrado na The Things Stack e escolher **Guardar identidade**. O ID da aplicação é configurado uma vez no backend.
 
 ## Receção de uplinks
 
@@ -25,7 +25,7 @@ O backend estabelece uma ligação de saída MQTT com TLS e subscreve `v3/grupo4
 
 Na TTN, abrir **General settings → Network layer → LoRaWAN class capabilities**, ativar **Supports class C**, guardar e fazer um novo join. O firmware usa Classe A em estado normal. Durante a emergência persistente, muda para Classe C e pausa a amostragem do ADXL335. [Configuração de Classe C na TTN](https://www.thethingsindustries.com/docs/hardware/devices/troubleshooting/)
 
-Em **Real → Incidentes**, assumir o acompanhamento e selecionar **Enviar RESET_NORMAL**. Depois de o operador confirmar, o backend pede à TTN que enfileire o payload ASCII não confirmado `RESET_NORMAL` em FPort 4. Ao receber o comando durante uma emergência ativa, o wearable regressa à Classe A, retoma o acelerómetro e transmite `reset_normal` em FPort 3 com o ID da emergência. A confirmação no dashboard depende da receção desse evento por MQTT.
+Com o filtro **Real** ou **Ambos**, abrir **Incidentes**, escolher a emergência real e selecionar **Assumir acompanhamento**. Em seguida, selecionar **Enviar RESET_NORMAL** e confirmar. O backend pede à TTN que enfileire o payload ASCII não confirmado `RESET_NORMAL` em FPort 4. Ao receber o comando durante uma emergência ativa, o wearable regressa à Classe A, retoma o acelerómetro e transmite `reset_normal` em FPort 3 com o ID da emergência. A confirmação no dashboard depende da receção desse evento por MQTT.
 
 A resposta HTTP da API TTS significa que o downlink foi aceite na fila, não que o rádio o entregou. A entrega depende de Classe C estar ativa para o dispositivo e de cobertura/disponibilidade de downlink no gateway. A TTS envia downlinks Classe C quando existe uma oportunidade de transmissão. Se o comando ficar na fila mas não chegar confirmação correspondente, manter a emergência aberta e verificar os eventos de downlink TTN, cobertura do gateway, configuração Classe C do dispositivo e ligação MQTT.
 

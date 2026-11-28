@@ -6,7 +6,11 @@ const now = Date.parse("2026-11-16T12:00:00.000Z");
 function fixture() {
   const engine = new Engine();
   engine.seed();
-  return { engine, simulated: engine.devices.filter((d) => d.source === "simulated"), real: engine.devices.find((d) => d.source === "real") };
+  const real = engine.registerDevice(
+    { id: "REAL-1", name: "Wearable de ensaio", source: "real", devEui: "0102030405060708" }, "Teste",
+  );
+  const simulated = [1, 2].map((i) => engine.registerDevice({ id: `SIM-${i}`, name: `Simulado ${i}`, source: "simulated" }, "Teste"));
+  return { engine, simulated, real };
 }
 function realEvent(deviceId, overrides = {}) {
   return {
@@ -21,7 +25,6 @@ function realEvent(deviceId, overrides = {}) {
 }
 test("emergência FPort 3 abre imediatamente e repetição não duplica após restauro", () => {
   const { engine, real } = fixture();
-  engine.bindDevice(real.id, "0102030405060708", "Teste");
   const first = realEvent(real.id);
   assert.equal(engine.ingestWearable(first), true);
   assert.equal(engine.ingestWearable(first), false);
@@ -36,7 +39,6 @@ test("emergência FPort 3 abre imediatamente e repetição não duplica após re
 });
 test("cancelamento isolado é auditoria; heartbeat atualiza contacto sem incidente", () => {
   const { engine, real } = fixture();
-  engine.bindDevice(real.id, "0102030405060708", "Teste");
   const cancelled = realEvent(real.id, {
     event_type: "cancelled", manual_sos: false, fall_detected: true,
     cancel_elapsed_s: 3, event_id: 13,
@@ -55,7 +57,6 @@ test("cancelamento isolado é auditoria; heartbeat atualiza contacto sem inciden
 });
 test("deduplicação distingue tipo de evento e DevEUI", () => {
   const { engine, real } = fixture();
-  engine.bindDevice(real.id, "0102030405060708", "Teste");
   const second = engine.registerDevice({ id: "REAL-2", name: "Segundo", source: "real", devEui: "1020304050607080" }, "Teste");
   const cancelled = realEvent(real.id, { event_type: "cancelled", manual_sos: false, event_id: 50, cancel_elapsed_s: 3 });
   engine.ingestWearable(cancelled);
@@ -87,11 +88,33 @@ test("simulação usa apenas campos FPort 3, locais independentes e emergência 
 });
 test("identidade e flags inválidas são rejeitadas", () => {
   const { engine, real } = fixture();
-  engine.bindDevice(real.id, "0102030405060708", "Teste");
   assert.throws(() => engine.ingestWearable(realEvent(real.id, { devEui: "AABBCCDDEEFF0011" })), /DevEUI/);
   assert.throws(() => engine.ingestWearable(realEvent(real.id, { gps_valid: false, latitude: 0, longitude: 0 })), /GPS/);
   assert.throws(() => engine.ingestWearable(realEvent(real.id, { bpm_valid: false, bpm_mean: 80 })), /BPM/);
-  assert.throws(() => engine.setContactMissingMinutes(30), /limiar/);
-  engine.setContactMissingMinutes(90);
+});
+
+test("prazo base de contacto é de 11 minutos e mantém os valores personalizados", () => {
+  const engine = new Engine();
+  assert.equal(engine.contactMissingMinutes, 11);
+  engine.restore({ contactMissingMinutes: 75 });
+  assert.equal(engine.contactMissingMinutes, 11);
+  engine.restore({ contactMissingMinutes: 90 });
   assert.equal(engine.contactMissingMinutes, 90);
+
+  assert.throws(() => engine.setContactMissingMinutes(5), /entre 6 e 1440/);
+  assert.throws(() => engine.setContactMissingMinutes(1441), /entre 6 e 1440/);
+  engine.setContactMissingMinutes(11);
+  assert.equal(engine.contactMissingMinutes, 11);
+  engine.setContactMissingMinutes(75);
+  engine.restore(engine.snapshot());
+  assert.equal(engine.contactMissingMinutes, 75);
+});
+
+test("simulador envia heartbeats de 5 em 5 minutos", () => {
+  const { engine, simulated } = fixture();
+  assert.equal(engine.tickWearables(now), true);
+  assert.equal(engine.tickWearables(now + 299_999), false);
+  assert.equal(engine.tickWearables(now + 300_000), true);
+  assert.equal(engine.telemetry.length, simulated.length * 2);
+  assert.ok(simulated.every((device) => device.lastSeen === new Date(now + 300_000).toISOString()));
 });

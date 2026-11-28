@@ -10,6 +10,14 @@ import { startTtnMqtt } from "./ttnMqtt.js";
 async function fixture() {
   const engine = new Engine();
   engine.seed();
+  const real = engine.registerDevice(
+    { id: "REAL-1", name: "Wearable de ensaio", source: "real", devEui: "0011223344556677" },
+    "Teste",
+  );
+  engine.assignDevice("T-1", real.id);
+  const simulated = engine.registerDevice({ id: "SIM-1", name: "Simulado A", source: "simulated" }, "Teste");
+  engine.registerDevice({ id: "SIM-2", name: "Simulado B", source: "simulated" }, "Teste");
+  engine.assignDevice("T-2", simulated.id);
   const auth = new Auth(engine.technicians, "test-password");
   const runtime = createApplication(engine, { save: async () => {} }, auth);
   await new Promise((resolve) =>
@@ -124,6 +132,28 @@ test("uplink MQTT TTN cria uma emergência real uma única vez", async () => {
   }
 });
 
+test("terminar a simulação devolve o Excel e publica o estado sem os dados do ensaio", async (t) => {
+  const f = await fixture();
+  t.after(() => f.close());
+  const cookie = await f.login("operador@guardian.local");
+  const start = await f.call("simulation/start", {}, cookie);
+  assert.equal(start.status, 201);
+  const { id } = await start.json();
+
+  const finished = await f.call(`simulation/${id}/stop`, {}, cookie);
+  assert.equal(finished.status, 200);
+  assert.match(finished.headers.get("content-type"), /spreadsheetml\.sheet/);
+  assert.equal(Buffer.from(await finished.arrayBuffer()).subarray(0, 2).toString(), "PK");
+
+  const state = await (await f.call("state", undefined, cookie)).json();
+  assert.equal(state.enterpriseSimulation, null);
+  assert.deepEqual(state.devices.map((device) => device.id).sort(), ["REAL-1", "SIM-1", "SIM-2"]);
+  assert.equal(state.sessions.length, 0);
+  assert.equal(state.alerts.length, 0);
+  assert.equal(state.telemetry.length, 0);
+  assert.equal((await f.call(`simulation/${id}/stop`, {}, cookie)).status, 404);
+});
+
 test('drone API requires operator; approval never enables execution', async () => {
   const f = await fixture();
   try {
@@ -149,6 +179,11 @@ test("API exige login e separa permissões de técnico e operador", async () => 
     assert.equal((await f.call("state")).status, 401);
     const tech = await f.login("tecnico2@guardian.local"),
       operator = await f.login("operador@guardian.local");
+    assert.equal((await f.call("tasks", { name: "Inspeção" }, tech)).status, 403);
+    const created = await f.call("tasks", { name: "Inspeção" }, operator);
+    assert.equal(created.status, 201);
+    const task = await created.json();
+    assert.equal((await f.call("tasks", { name: "INSPEÇÃO" }, operator)).status, 409);
     assert.equal(
       (await f.call("simulator/running", { running: false }, tech)).status,
       403,
@@ -157,16 +192,16 @@ test("API exige login e separa permissões de técnico e operador", async () => 
     assert.equal(state.technicians.length, 1);
     assert.equal(state.devices.length, 1);
     assert.equal(state.devices[0].id, f.engine.technicians[1].deviceId);
+    assert.deepEqual(state.tasks.find((item) => item.id === task.id), task);
     assert.equal(
       (
         await f.call(
           "work/start",
           {
             operationId: randomUUID(),
-            task: "height",
+            task: task.id,
             site: "Poste 1",
             durationMinutes: 60,
-            responsibleId: "R-1",
           },
           tech,
         )
@@ -285,7 +320,7 @@ test("endpoints HTTP de uplink não estão expostos", async () => {
     await f.close();
   }
 });
-test("API permite associação apenas ao operador e recusa DevEUI duplicado", async () => {
+test("API permite associação apenas ao operador e exige DevEUI válido e único", async () => {
   const f = await fixture();
   try {
     const operator = await f.login("operador@guardian.local"),
@@ -312,6 +347,9 @@ test("API permite associação apenas ao operador e recusa DevEUI duplicado", as
       200,
     );
     assert.equal(real.devEui, "0102030405060708");
+    const registration = { id: "PROTO-B", name: "Protótipo B", source: "real" };
+    assert.equal((await f.call("devices", registration, operator)).status, 400);
+    assert.equal((await f.call("devices", { ...registration, devEui: "inválido" }, operator)).status, 400);
     assert.equal(
       (
         await f.call(

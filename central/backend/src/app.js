@@ -11,6 +11,7 @@ import {
   bindTtnDeviceSchema,
   assignDeviceSchema,
   scenarioSchema,
+  createTaskSchema,
   startSessionSchema,
   sessionActionSchema,
   loginSchema,
@@ -18,22 +19,36 @@ import {
 } from "./domain/contracts.js";
 import { enqueueResetNormal } from "./ttnDownlink.js";
 import { decodeTtnWearableUplink } from "./ttnUplink.js";
+import {
+  deleteEnterpriseSimulation, forceSimulationEvent, recordSimulationObservations, simulationJobForDevice,
+  simulationStatus, startEnterpriseSimulation, stopEnterpriseSimulation,
+} from "./enterpriseSimulation.js";
+import { simulationReport } from "./simulationReport.js";
 export function userSnapshot(s, u) {
-  const { seenEventKeys: _internalEventKeys, ...visible } = s;
-  if (u.role === "operator") return visible;
-  const technicians = s.technicians.filter((t) => t.id === u.technicianId),
-    ids = new Set(technicians.map((t) => t.deviceId));
+  const { seenEventKeys: _internalEventKeys, enterpriseSimulation, ...visible } = s;
+  if (u.role === "operator") return {
+    ...visible,
+    enterpriseSimulation: simulationStatus(enterpriseSimulation),
+    devices: s.devices.filter((d) => !d.archived)
+      .map(({ associationHeartbeat: _heartbeat, associationAvailableAt: _availableAt, ...d }) => d),
+  };
+  const sessions = s.sessions.filter((x) => x.technicianId === u.technicianId),
+    active = sessions.find((x) => !x.endedAt),
+    technicians = s.technicians.filter((t) => t.id === u.technicianId).map(t =>
+      s.storage === "postgres" || active?.plannedLocation
+        ? { ...t, deviceId: active?.deviceId ?? null, assignedAt: active?.deviceAssociatedAt ?? active?.startedAt ?? null }
+        : t),
+    ids = new Set(technicians.map((t) => t.deviceId).filter(Boolean));
   const since = Date.parse(
     technicians[0]?.assignedAt ?? "1970-01-01T00:00:00.000Z",
   );
-  const sessions = s.sessions.filter((x) => x.technicianId === u.technicianId),
-    sessionIds = new Set(sessions.map((x) => x.id));
+  const sessionIds = new Set(sessions.map((x) => x.id));
   const after = (at) => !!at && Date.parse(at) >= since;
   const safeTelemetry = (t) =>
     t.gps && !after(t.gps.capturedAt) ? { ...t, gps: undefined } : t;
   const devices = s.devices
     .filter((d) => ids.has(d.id))
-    .map((d) => ({
+    .map(({ associationHeartbeat: _heartbeat, associationAvailableAt: _availableAt, ...d }) => ({
       ...d,
       latest:
         d.latest && after(d.latest.timestamp) ? safeTelemetry(d.latest) : null,
@@ -93,12 +108,12 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
         );
     }
   }
-  function change(fn) {
+  function change(fn, { deletedSimulationId } = {}) {
     const result = queue.then(async () => {
       const before = structuredClone(engine.snapshot());
       try {
-        fn();
-        await store.save(engine.snapshot());
+        if (fn() === false) return;
+        await store.save(engine.snapshot(), [], deletedSimulationId);
         publish();
       } catch (e) {
         engine.restore(before);
@@ -141,7 +156,7 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
     });
   });
   const failures = new Map();
-  app.post("/api/auth/login", (q, r) => {
+  app.post("/api/auth/login", async (q, r) => {
     const ip = q.ip ?? "local",
       now = Date.now(),
       f = failures.get(ip);
@@ -152,12 +167,17 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
       return;
     }
     const data = loginSchema.safeParse(q.body);
-    const login = data.success
-      ? auth.login(data.data.email, data.data.password)
-      : null;
+    let login;
+    try {
+      if (data.success) login = await auth.login(data.data.email, data.data.password);
+    } catch {
+      r.status(503).json({ error: "Autenticação temporariamente indisponível" });
+      return;
+    }
     if (!login) {
+      const latest = failures.get(ip);
       failures.set(ip, {
-        count: f && f.until > now ? f.count + 1 : 1,
+        count: latest && latest.until > now ? latest.count + 1 : 1,
         until: now + 15 * 60000,
       });
       r.status(401).json({ error: "Credenciais inválidas" });
@@ -221,12 +241,16 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
         return;
       }
       const data = startSessionSchema.parse(q.body);
-      let id = "";
+      if (engine.storage === "postgres" && !data.plannedLocation) {
+        r.status(400).json({ error: "Indica a latitude e a longitude do local de trabalho" });
+        return;
+      }
+      let work;
       await change(() => {
-        id = engine.startSession(u.technicianId, data).id;
+        work = engine.startSession(u.technicianId, data);
         engine.tickWearables();
       });
-      r.json({ id });
+      r.json({ id: work.id, work });
     } catch (e) {
       next(e);
     }
@@ -239,11 +263,14 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
         return;
       }
       const data = sessionActionSchema.parse(q.body);
+      let work;
       await change(() => {
-        engine.updateSession(u.technicianId, String(q.params.id), data);
+        const now = Date.now();
+        engine.checkWorkDeadlines(now);
+        work = engine.updateSession(u.technicianId, String(q.params.id), data, now);
         engine.tickWearables();
       });
-      r.json({ ok: true });
+      r.json({ ok: true, work });
     } catch (e) {
       next(e);
     }
@@ -254,6 +281,49 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
       return;
     }
     next();
+  });
+  app.post("/api/simulation/start", async (q, r, next) => {
+    try {
+      let run;
+      await change(() => { run = startEnterpriseSimulation(engine, users.get(q).name); });
+      r.status(201).json(run);
+    } catch (error) { next(error); }
+  });
+  app.post("/api/simulation/:id/stop", async (q, r, next) => {
+    try {
+      const { id } = q.params;
+      let report;
+      await change(() => {
+        stopEnterpriseSimulation(engine, id);
+        report = simulationReport(engine, id);
+        deleteEnterpriseSimulation(engine, id);
+      }, { deletedSimulationId: id });
+      r.set("Cache-Control", "no-store");
+      r.attachment(`lora-guardian-simulacao-${id}.xlsx`).send(report);
+    } catch (error) { next(error); }
+  });
+  app.post("/api/simulation/:id/observations", async (q, r, next) => {
+    try {
+      const ids = q.body?.alertIds;
+      if (!Array.isArray(ids) || ids.length > 200 || ids.some((id) => typeof id !== "string" || id.length !== 36))
+        throw new Error("Lista de incidentes inválida");
+      await change(() => recordSimulationObservations(engine, q.params.id, ids));
+      r.json({ ok: true });
+    } catch (error) { next(error); }
+  });
+  app.post("/api/tasks", async (q, r, next) => {
+    try {
+      const { name } = createTaskSchema.parse(q.body);
+      let task;
+      await change(() => { task = engine.addTask(name); });
+      r.status(201).json(task);
+    } catch (error) {
+      if (error.code === "23505" && error.constraint === "task_name_unique") {
+        r.status(409).json({ error: "Já existe um tipo de trabalho com esse nome" });
+        return;
+      }
+      next(error);
+    }
   });
   app.get("/api/gps-drones", (_q, r) => r.json(gps.snapshot()));
   const droneMissions = new MissionManager(drone);
@@ -304,6 +374,10 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
   });
   app.post("/api/technicians/:id/device", async (q, r, next) => {
     try {
+      if (engine.storage === "postgres") {
+        r.status(409).json({ error: "A associação de wearables a trabalhos é feita por proximidade GPS" });
+        return;
+      }
       const { deviceId } = assignDeviceSchema.parse(q.body);
       await change(() => engine.assignDevice(String(q.params.id), deviceId));
       r.json({ ok: true });
@@ -347,20 +421,26 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
   });
   app.post("/api/simulator/:id/configure", async (q, r, next) => {
     try {
-      await change(() => engine.configureSimulation(String(q.params.id), q.body));
+      await change(() => {
+        const id = String(q.params.id);
+        engine.configureSimulation(id, q.body, simulationJobForDevice(engine, id)?.runId);
+      });
       r.json({ ok: true });
     } catch (e) { next(e); }
   });
   app.post("/api/simulator/:id/event", async (q, r, next) => {
     try {
       let event;
-      await change(() => { event = engine.simulateEvent(String(q.params.id), q.body); });
+      await change(() => { event = forceSimulationEvent(engine, String(q.params.id), q.body); });
       r.status(201).json(event);
     } catch (e) { next(e); }
   });
   app.post("/api/simulator/:id/restart", async (q, r, next) => {
     try {
-      await change(() => engine.restartSimulation(String(q.params.id)));
+      await change(() => {
+        const id = String(q.params.id);
+        engine.restartSimulation(id, simulationJobForDevice(engine, id)?.runId);
+      });
       r.json({ ok: true });
     } catch (e) { next(e); }
   });
@@ -440,9 +520,10 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
       next(e);
     }
   });
+  app.use("/api", (_q, r) => r.status(404).json({ error: "Rota da API indisponível" }));
   app.use((e, _q, r, _n) =>
     r
-      .status(e.message.includes("Conflito") ? 409 : 400)
+      .status(e.status ?? (e.message.includes("Conflito") ? 409 : 400))
       .json({ error: e.message }),
   );
   let previousGpsState = gps.snapshot()[0].state;

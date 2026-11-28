@@ -1,6 +1,6 @@
 # LoRa Guardian — frontend
 
-Dashboard em **React + Vite + JavaScript**, com componentes `.jsx`, Tailwind CSS, Recharts e mapas Leaflet/OpenStreetMap. Sem TypeScript, npm workspaces ou dependência de uma pasta partilhada.
+Dashboard em **React + Vite + JavaScript**, com Tailwind CSS, Recharts e mapas Leaflet/OpenStreetMap.
 
 ## Executar
 
@@ -15,45 +15,64 @@ Abrir http://localhost:5173. O Vite encaminha `/api` e `/ws` para `http://127.0.
 
 Para mudar o destino, copiar `.env.example` para `.env.local`, definir `API_PROXY_TARGET` e reiniciar o Vite. Não colocar segredos ou palavras-passe no frontend.
 
-## Organização
+## Área do operador
 
-O operador entra no dashboard do wearable com seletor **Simulação / Real**. O modo Real apresenta os eventos FPort 3 recebidos pela ligação MQTT do backend à TTN; não cria leituras quando não há uplinks. Mensagens antigas não aparecem como medições deste firmware. O modo Simulação utiliza os mesmos tipos e campos, sempre identificados como fictícios. Há vista de contacto, mapa, BPM válido, emergências abertas, histórico e cancelamentos auditáveis. A interface de trabalhos e drone anterior continua no código, mas não é a vista ativa do operador nesta etapa.
+| Secção | O que podes fazer |
+| --- | --- |
+| **Visão geral** | Ver contacto, posições e incidentes. Selecionar um wearable no mapa para abrir a monitorização. |
+| **Dispositivos** | Registar wearables reais ou simulados. Configurar o DevEUI e o ID TTN dos dispositivos reais e ajustar o limiar de contacto. |
+| **Monitorização** | Consultar os últimos BPM e GPS válidos, a hora de receção e os eventos de um wearable. |
+| **Trabalhos** | Acompanhar prazos, pontos marcados e associações. Adicionar opções em **Tipos de trabalho**. |
+| **Incidentes** | Assumir e encerrar emergências e alertas de atraso. Numa emergência real, pedir `RESET_NORMAL` depois de assumir o incidente. |
+| **Drone** | Consultar os painéis do ArduPilot SITL e do GPS do módulo ESP32 RoboMaster TT. |
+| **Histórico** | Consultar cancelamentos auditáveis, incidentes encerrados e trabalhos terminados. |
+| **Simulador** | Pesquisar wearables simulados por nome ou ID e forçar medições, emergências ou falhas. Disponível apenas com o filtro **Simulação**. |
+
+Os filtros **Real**, **Simulação** e **Ambos** controlam os dados apresentados. A secção **Drone** mantém-se disponível com qualquer filtro. O estado da ligação em tempo real aparece no cabeçalho. Se a ligação cair, a interface conserva os últimos dados recebidos e avisa que podem estar desatualizados.
+
+### Simulação empresarial
+
+No cabeçalho, **Iniciar Simulação** cria entre 50 e 200 trabalhos fictícios, cada um com um técnico, um wearable e um cenário. Em **Simulação** ou **Ambos**, acompanha os resultados e os incidentes identificados como simulados. **Terminar Simulação** gera e descarrega o Excel com as folhas **Resumo**, **Comunicação**, **Incidentes** e **Trabalhos**. Na mesma operação, a central apaga os wearables, técnicos, trabalhos, incidentes e histórico desse ensaio. O Excel fica disponível na descarga feita ao terminar. [Regras do simulador](../backend/README.md#dashboard-e-simulador-fport-3)
+
+Com o filtro **Simulação**, abre **Simulador** e expande o wearable pretendido, registado manualmente ou criado pelo ensaio em curso. Podes forçar SOS manual, queda, alteração cardíaca ou ambas as causas e registar cancelamentos. Para simular uma falha, desmarca **GPS válido** ou **ECG / BPM válido**, guarda e envia um heartbeat para observar o efeito imediato. Podes também suspender o contacto periódico de um wearable ou reiniciá-lo para sair de uma emergência simulada. Os controlos do ensaio ficam disponíveis até o terminares.
+
+## Área do técnico
+
+Escolhe o tipo de trabalho no catálogo, indica o local e a duração e marca o ponto no mapa ou introduz latitude e longitude. A origem do wearable é **Real** por defeito. Escolhe **Simulação** para um ensaio com wearables simulados. É possível começar o trabalho com a associação ainda pendente.
+
+Durante o trabalho, consulta a contagem decrescente, o histórico e o estado da associação. O mapa mostra o ponto marcado até existir uma posição GPS do wearable. Podes prolongar, mudar o tipo de trabalho ou terminar a sessão pelos controlos da área do técnico. O operador recebe um alerta de atraso quando o prazo é ultrapassado, mesmo que a associação esteja pendente.
 
 ## Receber dados reais da TTN por MQTT
 
 O MQTT é um protocolo de publicação e subscrição. Depois de receber um uplink do wearable, a TTN publica um envelope JSON no tópico da aplicação. O **backend** mantém uma ligação de saída cifrada à TTN, subscreve `v3/grupo4-pratica2@ttn/devices/+/up` e recebe as mensagens à medida que chegam. O `+` inclui todos os dispositivos da aplicação; o backend associa cada mensagem ao wearable registado através do **DevEUI nos metadados da TTN**. O dashboard recebe as atualizações do backend pelo WebSocket local; o navegador não se liga à TTN e nunca recebe a chave MQTT.
 
-1. Na consola TTN, abrir a aplicação `grupo4-pratica2` → **Integrations → MQTT**, confirmar o endereço do servidor e criar/copiar uma chave de API para receber tráfego da aplicação. Registar o DevEUI de `lilygo-teste` num dispositivo **Real** do dashboard. Se a aplicação tiver outros dispositivos, associar também os respetivos DevEUIs.
+1. Na consola TTN, abrir a aplicação `grupo4-pratica2` → **Integrations → MQTT**, confirmar o endereço e obter uma chave para receber tráfego da aplicação. No dashboard, selecionar **Real** ou **Ambos** e abrir **Dispositivos**. Em **Registar dispositivo**, indicar o ID interno, o nome e o DevEUI de cada wearable real.
 2. Criar ou editar `../backend/.env`. Definir `TTN_MQTT_ENABLED=true`, `TTN_MQTT_API_KEY=<chave criada>`, `TTN_APPLICATION_ID=grupo4-pratica2` e `TTN_MQTT_URL=mqtts://eu1.cloud.thethings.network:8883`. O backend constrói o utilizador MQTT `grupo4-pratica2@ttn` a partir do ID da aplicação. Se a aplicação estiver noutra região, usar o endereço indicado na consola TTN. Guardar `.env` apenas no backend, fora do Git.
-3. Iniciar a API e o frontend conforme as secções **Executar** dos respetivos READMEs. Para uma sessão local sem PostgreSQL, o script `../iniciar-dashboard.ps1` também funciona: usa armazenamento em memória e carrega as credenciais MQTT de `../backend/.env`. Selecionar **Real** no dashboard e produzir um uplink FPort 3 no dispositivo.
+3. Iniciar o dashboard com o [script de arranque](../README.md#arranque-com-o-docker). A opção `-Demo` usa armazenamento em memória e carrega as credenciais MQTT de `../backend/.env`. Selecionar **Real** no dashboard e produzir um uplink FPort 3 no dispositivo.
 
 O backend aceita apenas FPort 3, versão 1, 24 bytes, e valida os campos antes de atualizar o estado. Emergências e cancelamentos repetidos são deduplicados por dispositivo, tipo e `event_id`; `heartbeat` atualiza o contacto. A hora de receção `received_at` e a hora GPS do evento são mantidas separadas. BPM e coordenadas aparecem apenas quando as flags de validade o permitem. A ação `RESET_NORMAL`, quando usada, continua a enviar o downlink pela API HTTPS da TTN e exige `TTN_API_KEY` própria; uma ligação MQTT só para uplinks não a substitui.
 
 **Porquê MQTT em vez de webhook?** A central corre localmente e não tem endpoint público. Com MQTT, é a central que abre uma ligação de saída para a TTN através de TLS; não é necessário publicar a API local na Internet nem configurar um túnel HTTPS. Um webhook faria a TTN enviar pedidos HTTP para um endereço público alcançável. A chave de API continua a ser necessária: autentica a ligação MQTT, não é um método de transporte alternativo. A TTN disponibiliza MQTT 3.1.1 com QoS 0; se a central estiver desligada, uplinks desse período podem não chegar ao dashboard. Por isso, o último contacto e o limiar configurável de contacto em falta continuam importantes. O backend recebe os uplinks apenas por MQTT.
 
-Os testes locais exercitam a integração com envelopes sintéticos. O ensaio isolado da LILYGO de 24 de novembro mostrou FPort 3 em **Live data** da TTN. Falta registar a receção dos uplinks no modo Real e validar o fluxo completo da reposição iniciada em **Incidentes**. [Validação](../../docs/validation.md) · [RESET_NORMAL](../backend/TTN_DOWNLINK.md)
+O ensaio de 24 de novembro mostrou FPort 3 em **Live data** da TTN. O grupo reportou receção de dados no dashboard depois de associar o DevEUI. Falta registar a confirmação do pedido de reposição iniciado em **Incidentes**. [Validação](../../docs/validation.md) · [RESET_NORMAL](../backend/TTN_DOWNLINK.md)
 
 ```text
 frontend/
 ├── src/
-│   ├── main.jsx                  # Aplicação React e navegação
-│   ├── WearableDashboard.jsx     # Vista ativa do operador
-│   ├── WearableMap.jsx           # Mapa do wearable
-│   ├── client.js                 # Pedidos à API e WebSocket
-│   ├── domain.js                 # Rótulos e modelo de apresentação GPS
-│   ├── DeviceMap.jsx             # Mapas geral e individual
-│   ├── DeviceManagement.jsx      # Registo, DevEUI e atribuições
-│   ├── PositionDetails.jsx       # GPS e ligação Google Maps
-│   ├── AlertModal.jsx            # Aviso visual
-│   ├── alertNotifications.js     # Fila e prioridade dos avisos
-│   ├── alertNotifications.test.js
-│   └── style.css                 # Responsivo, dark e light
+│   ├── main.jsx                  # Entrada, sessão e seleção da área pelo perfil
+│   ├── Login.jsx                 # Autenticação
+│   ├── WearableDashboard.jsx     # Área do operador
+│   ├── OperatorDevices.jsx       # Registo, identidade TTN e limiar de contacto
+│   ├── WearableWorkPanel.jsx     # Trabalhos e catálogo do operador
+│   ├── TechnicianWork.jsx        # Início e acompanhamento do trabalho
+│   ├── WearableMap.jsx           # Mapa de wearables do operador
+│   ├── WorkMap.jsx               # Mapa de trabalho do técnico
+│   └── client.js                 # Pedidos à API e WebSocket
+├── public/                       # Marca e fontes
 ├── index.html
 ├── vite.config.js
 └── package.json
 ```
-
-A vista ativa do operador inclui resumo, dispositivos, monitorização, incidentes, histórico e simulador do wearable. As páginas anteriores de técnicos, trabalhos e drone permanecem no código, mas não estão montadas nesta vista. A área do técnico continua acessível pelo telemóvel e permite registar o trabalho; a localização provém apenas do GPS do dispositivo.
 
 ## Build e testes
 
@@ -63,12 +82,10 @@ npm test
 npm run preview
 ```
 
-`dist/` é gerada pelo build e fica fora do GitHub. O preview serve para verificar o build na porta 4173 e usa o mesmo proxy da API. No alojamento definitivo, encaminhar `/api` e `/ws` para o backend. Os ficheiros estáticos sozinhos não executam a API.
+`dist/` é gerada pelo build e fica fora do Git. Para usar `npm run preview` depois de limpar a pasta, gerar primeiro o build. O preview escuta na porta 4173 e usa o proxy da API. No alojamento definitivo, encaminhar `/api` e `/ws` para o backend.
 
 ## Mapas e incidentes
 
-O mapa geral mostra os dispositivos com posição conhecida; a lista inclui os que não têm GPS. A monitorização acompanha o escolhido. Posições antigas ou sem comunicação ficam identificadas. Alertas, emergências e dados simulados são distinguidos visualmente.
+O mapa geral mostra os dispositivos com posição conhecida e identifica posições desatualizadas. Na lista também aparecem os dispositivos sem GPS. Ao passar o cursor sobre os mapas do operador e do técnico, a roda do rato controla o zoom.
 
-O fundo OpenStreetMap requer Internet e mantém a atribuição. A ligação «Abrir no Google Maps» pertence à interface anterior e não aparece na vista ativa do wearable. Sem localização pelo telemóvel ou despacho automático de drones.
-
-A vista ativa apresenta incidentes abertos e permite ao operador assumir e encerrar cada um com resultado registado. O antigo modal de alertas permanece na interface anterior, fora desta vista. As contas de demonstração estão no [README do backend](../backend/README.md). A API controla permissões e valida os dados em `../backend/src/domain/contracts.js`.
+O fundo OpenStreetMap requer Internet e mantém a atribuição. O painel ArduPilot mostra **Ver no Google Maps** quando recebe posição válida e recente. As contas de demonstração estão no [README do backend](../backend/README.md#contas-de-demonstração).

@@ -4,6 +4,10 @@ import pg from "pg";
 import { Store } from "../src/store.js";
 import { Engine } from "../src/engine.js";
 import { telemetrySchema } from "../src/domain/contracts.js";
+import { PostgresAuth, passwordRecord } from "../src/auth.js";
+import { createApplication } from "../src/app.js";
+import { deleteEnterpriseSimulation, startEnterpriseSimulation, stopEnterpriseSimulation } from "../src/enterpriseSimulation.js";
+import { simulationReport } from "../src/simulationReport.js";
 const adminUrl =
   process.env.POSTGRES_TEST_URL ??
   "postgres://guardian:CHANGE_ME_DEV_ONLY@localhost:55432/guardian";
@@ -15,7 +19,7 @@ const dbName = "guardian_test_" + randomUUID().replaceAll("-", "");
 if (!/^guardian_test_[a-f0-9]{32}$/.test(dbName))
   throw new Error("Nome de teste inválido");
 await admin.connect();
-let first, second;
+let first, second, runtime;
 try {
   await admin.query('CREATE DATABASE "' + dbName + '"');
   const testUrl = new URL(adminUrl);
@@ -26,12 +30,15 @@ try {
   const e = new Engine("postgres");
   e.seed();
   const technician = e.technicians[0];
-  e.bindDevice(technician.deviceId, "0102030405060708", "Teste PostgreSQL");
+  const wearable = e.registerDevice(
+    { id: "REAL-1", name: "Wearable de ensaio", source: "real", devEui: "0102030405060708" },
+    "Teste PostgreSQL",
+  );
+  e.assignDevice(technician.id, wearable.id);
   e.startSession(technician.id, {
     operationId: randomUUID(),
     task: "height",
     site: "Ensaio de persistência",
-    responsibleId: "R-1",
     durationMinutes: 60,
   });
   e.ingest(
@@ -60,13 +67,32 @@ try {
     }),
   );
   e.tick();
+  await first.pool.query("INSERT INTO guardian_state (id, data) VALUES (1, $1)", [JSON.stringify(e.snapshot())]);
+  assert.deepEqual(await first.init(), e.snapshot());
+  const oldDefault = {
+    id: "GUARDIAN-001", name: "LILYGO real · montagem por definir", source: "real",
+    lastSeen: null, latest: null, faults: [],
+  };
+  e.devices.push(oldDefault);
+  const oldSimulated = e.registerDevice({
+    id: "GUARDIAN-002", name: "Dispositivo simulado 1", source: "simulated",
+  }, "Teste PostgreSQL");
+  delete oldSimulated.identityHistory;
+  e.simulateEvent(oldSimulated.id, { event_type: "heartbeat" });
   await first.save(e.snapshot());
+  e.restore(await first.init());
+  assert.ok(e.devices.some((device) => device.id === oldDefault.id));
+  const unusedDefaults = e.seed();
+  assert.deepEqual(unusedDefaults.map((device) => device.id), [oldDefault.id, oldSimulated.id]);
+  await first.save(e.snapshot(), unusedDefaults);
+  assert.equal((await first.pool.query("SELECT 1 FROM devices WHERE id = ANY($1::text[])", [[oldDefault.id, oldSimulated.id]])).rowCount, 0);
+  assert.equal((await first.pool.query("SELECT 1 FROM telemetry WHERE device_id = $1", [oldSimulated.id])).rowCount, 1);
   second = new Store(false);
   const saved = await second.init();
   assert.deepEqual(saved, e.snapshot());
   assert.equal(
     Number(
-      (await second.pool.query("SELECT count(*) AS count FROM telemetry"))
+      (await second.pool.query("SELECT count(*) AS count FROM telemetry WHERE device_id <> $1", [oldSimulated.id]))
         .rows[0].count,
     ),
     e.telemetry.length,
@@ -85,10 +111,92 @@ try {
     false,
   );
   assert.equal(restored.alerts[0].location?.source, "device");
+  restored.updateSession(technician.id, restored.sessions[0].id, {
+    operationId: randomUUID(), expectedVersion: restored.sessions[0].version, action: "finish",
+  });
+  const customTask = restored.addTask("Inspeção de equipamento");
+  await second.save(restored.snapshot());
+  assert.deepEqual((await first.init()).tasks.find((task) => task.id === customTask.id), customTask);
+
+  const password = randomUUID();
+  const { salt, hash } = passwordRecord(password);
+  const email = "campo@example.test";
+  const technicianId = randomUUID();
+  await second.pool.query(
+    "INSERT INTO users (id, email, name, role, password_salt, password_hash) VALUES ($1, $2, $3, 'technician', $4, $5)",
+    [technicianId, email, "Técnico de ensaio", salt, hash],
+  );
+  restored.technicians = await second.technicians();
+  const auth = new PostgresAuth(second.pool);
+  runtime = createApplication(restored, second, auth);
+  await new Promise(resolve => runtime.server.listen(0, "127.0.0.1", resolve));
+  const api = "http://127.0.0.1:" + runtime.server.address().port + "/api/";
+  const post = (path, body, cookie = "") => fetch(api + path, {
+    method: "POST", headers: { "Content-Type": "application/json", cookie }, body: JSON.stringify(body),
+  });
+  assert.equal(await auth.login(email, "incorrect"), null);
+  assert.equal(await auth.login(technician.email, password), null);
+  const login = await post("auth/login", { email, password });
+  assert.equal(login.status, 200);
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const work = {
+    operationId: randomUUID(), task: customTask.id, site: "Local marcado no mapa",
+    durationMinutes: 1,
+  };
+  assert.equal((await post("work/start", work, cookie)).status, 400);
+  const started = await post("work/start", { ...work, plannedLocation: { latitude: 38.7223, longitude: -9.1393 } }, cookie);
+  assert.equal(started.status, 200);
+  const { id } = await started.json();
+  const { rows: [pending] } = await second.pool.query(
+    "SELECT device_id, task_id, planned_latitude, planned_longitude FROM work_sessions WHERE id = $1", [id],
+  );
+  assert.deepEqual(pending, { device_id: null, task_id: customTask.id, planned_latitude: 38.7223, planned_longitude: -9.1393 });
+  const updated = await first.init();
+  assert.equal(updated.sessions.find(item => item.id === id).associationStatus, "pending");
+  const deadline = Date.parse(updated.sessions.find(item => item.id === id).expectedEndAt);
+  await runtime.change(() => restored.checkWorkDeadlines(deadline));
+  assert.equal((await first.init()).alerts.find(item => item.sessionId === id).kind, "overdue");
+  assert.equal(restored.checkWorkDeadlines(deadline + 3000), false);
+  const heartbeat = "010400030000000000000000024edafcff748b9c48480200";
+  await runtime.ingestTtnUplink({
+    end_device_ids: { dev_eui: "0102030405060708" },
+    uplink_message: { f_port: 3, frm_payload: Buffer.from(heartbeat, "hex").toString("base64") },
+  });
+  await runtime.change(() => restored.associateWearables(Date.now() + 15000));
+  assert.equal((await first.init()).sessions.find(item => item.id === id).deviceId, technician.deviceId);
+  const run = startEnterpriseSimulation(restored, "Teste PostgreSQL", Date.now(), () => 0);
+  const simulatedWork = restored.sessions.find((item) => item.simulationRunId === run.id);
+  await second.save(restored.snapshot());
+  assert.equal((await second.pool.query("SELECT 1 FROM telemetry WHERE device_id = $1", [simulatedWork.deviceId])).rowCount, 1);
+  assert.equal((await second.pool.query("SELECT 1 FROM users WHERE id = $1", [simulatedWork.technicianId])).rowCount, 1);
+  stopEnterpriseSimulation(restored, run.id);
+  assert.ok(simulationReport(restored, run.id).length > 0);
+  deleteEnterpriseSimulation(restored, run.id);
+  await second.save(restored.snapshot(), [], run.id);
+  assert.equal((await second.pool.query("SELECT 1 FROM telemetry WHERE device_id = $1", [simulatedWork.deviceId])).rowCount, 0);
+  assert.equal((await second.pool.query("SELECT 1 FROM users WHERE id = $1", [simulatedWork.technicianId])).rowCount, 0);
+  const afterCleanup = await first.init();
+  assert.equal(afterCleanup.enterpriseSimulation, null);
+  assert.equal(afterCleanup.sessions.some((item) => item.simulationRunId === run.id), false);
+  assert.equal(afterCleanup.devices.some((item) => item.simulationRunId === run.id), false);
+  assert.equal(afterCleanup.sessions.find((item) => item.id === id).deviceId, technician.deviceId);
+  await assert.rejects(second.pool.query(
+    `INSERT INTO work_sessions (id, technician_id, started_at, expected_end_at, display_order, details)
+     VALUES ($1, $2, now(), now(), 0, '{}')`, [randomUUID(), technicianId],
+  ), { code: "23505", constraint: "work_sessions_active_technician" });
+  await assert.rejects(second.pool.query(
+    `INSERT INTO work_sessions (id, technician_id, device_id, started_at, expected_end_at, display_order, details)
+     VALUES ($1, $2, $3, now(), now(), 0, '{}')`, [randomUUID(), technician.id, technician.deviceId],
+  ), { code: "23505", constraint: "work_sessions_active_device" });
+  console.log("PASS PostgreSQL: migração, login persistente, associação GPS e alerta de atraso.");
   console.log(
     "PASS PostgreSQL: sessões, incidentes, respostas e arquivo de telemetria recuperados numa nova ligação.",
   );
 } finally {
+  if (runtime) {
+    runtime.closeSockets();
+    await new Promise(resolve => runtime.server.close(resolve));
+  }
   await first?.pool?.end();
   await second?.pool?.end();
   await admin.query('DROP DATABASE IF EXISTS "' + dbName + '"');

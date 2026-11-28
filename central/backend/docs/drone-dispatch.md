@@ -1,6 +1,6 @@
 # Drone a partir de um alerta
 
-O backend conserva uma avaliação experimental de apoio por drone para incidentes com GPS. A vista atual do operador está centrada no wearable e não apresenta os controlos de drone; este fluxo pode ser exercitado pela API ou pela interface anterior, se voltar a ser montada.
+O backend fornece uma avaliação experimental de apoio por drone para incidentes com GPS. A secção **Drone** do operador apresenta telemetria, planeamento SITL e GPS do RoboMaster TT. A avaliação a partir de um incidente está disponível pelas rotas desta página.
 O destino é sempre a posição GPS registada no alerta, sem introdução manual de um destino diferente.
 A localização do técnico deve ser recente (até 5 minutos). Sem posição, com posição histórica ou com incidente encerrado, a preparação fica bloqueada.
 
@@ -43,6 +43,4 @@ Não é feita inferência sobre a meteorologia ao longo do percurso a partir dos
 - `POST /api/drone/missions/:id/approve`: missões de alerta voltam a validar a decisão, GPS, bateria e meteorologia antes de aprovar.
 - `POST /api/drone/missions/:id/execute` responde 501 por omissão. Com execução SITL ativada, exige confirmação de voo separada; ver `sitl-execution.md`. Preparar e aprovar continuam sem armar ou descolar.
 
-Na interface anterior, abrir um alerta → **Avaliar envio do drone**. Essa interface permanece no código, mas não está montada na vista atual do operador; usar as rotas acima para ensaios da API.
-Após alterações ao backend, reiniciar o serviço. O frontend em desenvolvimento atualiza automaticamente.
-Testes: `npm test` e `npm run check` no backend; `npm test` e `npm run build` no frontend.
+Para ensaios com a interface atual, usar estas rotas para preparar e aprovar um despacho a partir do alerta. Acompanhar a telemetria e o estado de execução em **Drone**. [Execução SITL](sitl-execution.md)

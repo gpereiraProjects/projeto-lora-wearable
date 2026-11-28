@@ -1,11 +1,4 @@
 // Modelo de apresentação. A API valida as mensagens em backend/src/domain/contracts.js.
-export const taskLabels = {
-  height: "Trabalho em altura",
-  ground: "Instalação / manutenção ao nível do solo",
-  confined: "Espaço confinado",
-  travel: "Deslocação",
-};
-
 export const profiles = {
   height: {
     inactivitySeconds: 120,

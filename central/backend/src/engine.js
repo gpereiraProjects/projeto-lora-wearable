@@ -6,7 +6,30 @@ import {
   deviceInputSchema,
   devEuiSchema,
 } from "./domain/contracts.js";
-import { eventKey, eventUuid, simulationConfigSchema, simulationEventSchema, wearableEventSchema } from "./wearable.js";
+import { HEARTBEAT_MS, eventKey, eventUuid, simulationConfigSchema, simulationEventSchema, wearableEventSchema } from "./wearable.js";
+
+const ASSOCIATION_SETTLE_MS = 15000;
+const ASSOCIATION_MAX_GPS_AGE_MS = 60000;
+const EARTH_RADIUS_M = 6371000;
+const HEARTBEAT_MINUTES = HEARTBEAT_MS / 60_000;
+const DEFAULT_CONTACT_MISSING_MINUTES = 11;
+const MAX_CONTACT_MISSING_MINUTES = 1440;
+const demoTechnicianNames = ["Ana Silva", "João Costa", "Maria Santos", "Pedro Ferreira", "Inês Almeida", "Miguel Sousa"];
+
+function isDefaultSimulatedDevice(device) {
+  const suffix = /^GUARDIAN-00([2-6])$/.exec(device.id);
+  return device.source === "simulated" && suffix &&
+    device.name === "Dispositivo simulado " + (Number(suffix[1]) - 1) &&
+    !Object.hasOwn(device, "identityHistory") && !device.simulationRunId;
+}
+
+function distanceMetres(a, b) {
+  const rad = Math.PI / 180;
+  const lat = Math.sin((b.latitude - a.latitude) * rad / 2);
+  const lon = Math.sin((b.longitude - a.longitude) * rad / 2);
+  const h = lat * lat + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * lon * lon;
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(Math.min(1, h)));
+}
 
 const simulationPlaces = [
   [38.7223, -9.1393], [41.1579, -8.6291], [40.2033, -8.4103],
@@ -17,7 +40,7 @@ const defaultSimulation = (index) => ({
   longitude: simulationPlaces[index % simulationPlaces.length][1],
   gps_valid: true,
   bpm_valid: true,
-  bpm_mean: 72 + index * 3,
+  bpm_mean: 72 + (index % simulationPlaces.length) * 3,
   bpm_reference: 75,
   utc_valid: true,
   paused: false,
@@ -29,13 +52,16 @@ export class Engine {
   alerts = [];
   running = true;
   technicians = [];
-  responsibles = [];
+  tasks = Object.entries(taskLabels).sort(([a], [b]) => a.localeCompare(b)).map(([id, name]) => ({ id, name }));
   sessions = [];
   deviceRequests = [];
+  enterpriseSimulation = null;
   seenEventKeys = [];
-  contactMissingMinutes = 75;
-  constructor(storage = "memory") {
+  contactMissingMinutes = DEFAULT_CONTACT_MISSING_MINUTES;
+  contactMissingMinutesConfigured = false;
+  constructor(storage = "memory", associationRadiusMetres = 50) {
     this.storage = storage;
+    this.associationRadiusMetres = associationRadiusMetres;
   }
   snapshot() {
     return {
@@ -45,11 +71,13 @@ export class Engine {
       running: this.running,
       storage: this.storage,
       technicians: this.technicians,
-      responsibles: this.responsibles,
+      tasks: this.tasks,
       sessions: this.sessions,
       deviceRequests: this.deviceRequests,
+      enterpriseSimulation: this.enterpriseSimulation,
       seenEventKeys: this.seenEventKeys,
       contactMissingMinutes: this.contactMissingMinutes,
+      contactMissingMinutesConfigured: this.contactMissingMinutesConfigured,
     };
   }
   restore(s) {
@@ -57,9 +85,9 @@ export class Engine {
     this.telemetry = s.telemetry ?? [];
     this.running = s.running ?? true;
     this.technicians = s.technicians ?? [];
-    this.responsibles = s.responsibles ?? [];
+    this.tasks = s.tasks ?? this.tasks;
     this.sessions = (s.sessions ?? []).map((old) => {
-      const { location: _removed, ...session } = old;
+      const { location: _removed, responsibleId: _legacyResponsible, ...session } = old;
       return {
         ...session,
         endPosition:
@@ -67,8 +95,14 @@ export class Engine {
       };
     });
     this.deviceRequests = s.deviceRequests ?? [];
+    this.enterpriseSimulation = s.enterpriseSimulation ?? null;
     this.seenEventKeys = s.seenEventKeys ?? [];
-    this.contactMissingMinutes = s.contactMissingMinutes ?? 75;
+    // Older snapshots stored the default of 75 without marking operator changes.
+    this.contactMissingMinutesConfigured = s.contactMissingMinutesConfigured ??
+      (s.contactMissingMinutes != null && s.contactMissingMinutes !== 75);
+    this.contactMissingMinutes = this.contactMissingMinutesConfigured
+      ? s.contactMissingMinutes ?? DEFAULT_CONTACT_MISSING_MINUTES
+      : DEFAULT_CONTACT_MISSING_MINUTES;
     this.alerts = (s.alerts ?? []).map((a) => ({
       ...a,
       status: a.resolvedAt ? "closed" : (a.status ?? "warning"),
@@ -86,61 +120,47 @@ export class Engine {
     }));
   }
   seed() {
-    if (!this.devices.length)
-      this.devices = Array.from({ length: 6 }, (_, i) => ({
-        id: "GUARDIAN-" + String(i + 1).padStart(3, "0"),
-        name:
-          i === 0
-            ? "LILYGO real · montagem por definir"
-            : "Dispositivo simulado " + i,
-        source: i === 0 ? "real" : "simulated",
-        lastSeen: null,
-        latest: null,
-        faults: [],
-        ...(i ? { simulation: defaultSimulation(i - 1), nextEventId: 1 } : {}),
-      }));
-    if (!this.devices.some((d) => d.source === "real"))
-      this.devices.push({
-        id: "LILYGO-REAL-001",
-        name: "LILYGO real · montagem por definir",
-        source: "real",
-        lastSeen: null,
-        latest: null,
-        faults: [],
-      });
-    if (!this.responsibles.length)
-      this.responsibles = [
-        {
-          id: "R-1",
-          name: "Responsável de operações",
-          contact: "Contacto interno a configurar",
-        },
-        {
-          id: "R-2",
-          name: "Responsável da equipa de campo",
-          contact: "Contacto interno a configurar",
-        },
-      ];
+    const linkedDevices = new Set([...this.sessions, ...this.alerts, ...this.deviceRequests].map((item) => item.deviceId));
+    const recordedDevices = new Set(this.telemetry.map((item) => item.deviceId));
+    const nonHeartbeatDevices = new Set(this.telemetry.filter((item) => item.event_type !== "heartbeat").map((item) => item.deviceId));
+    const retiredIds = new Set();
+    for (const device of this.devices.filter(isDefaultSimulatedDevice)) {
+      if (!device.archived && !linkedDevices.has(device.id) && !nonHeartbeatDevices.has(device.id)) continue;
+      device.archived = true;
+      retiredIds.add(device.id);
+    }
+    for (const work of this.sessions)
+      if (retiredIds.has(work.deviceId)) work.deviceSource ??= "simulated";
+    const unusedDefaults = this.devices.filter((device) => {
+      if (isDefaultSimulatedDevice(device)) return !device.archived;
+      return device.source === "real" &&
+        ["GUARDIAN-001", "LILYGO-REAL-001"].includes(device.id) &&
+        device.name === "LILYGO real · montagem por definir" &&
+        !device.devEui && !device.ttnDeviceId && !device.identityHistory &&
+        !device.lastSeen && !device.latest && !device.faults?.length &&
+        !linkedDevices.has(device.id) && !recordedDevices.has(device.id);
+    });
+    if (unusedDefaults.length) {
+      const removedIds = new Set(unusedDefaults.map((device) => device.id));
+      this.devices = this.devices.filter((device) => !removedIds.has(device.id));
+      this.telemetry = this.telemetry.filter((event) => !removedIds.has(event.deviceId));
+      for (const id of removedIds) retiredIds.add(id);
+    }
+    for (const technician of this.technicians)
+      if (retiredIds.has(technician.deviceId) && !this.activeSession(technician.deviceId)) technician.deviceId = null;
     if (!this.technicians.length)
-      this.technicians = this.devices.map((d, i) => ({
+      this.technicians = demoTechnicianNames.map((name, i) => ({
         id: "T-" + (i + 1),
-        name:
-          [
-            "Ana Silva",
-            "João Costa",
-            "Maria Santos",
-            "Pedro Ferreira",
-            "Inês Almeida",
-            "Miguel Sousa",
-          ][i] ?? "Técnico " + (i + 1),
+        name,
         email: "tecnico" + (i + 1) + "@guardian.local",
-        deviceId: d.id,
+        deviceId: null,
       }));
     this.devices.filter((d) => d.source === "simulated").forEach((d, i) => {
       d.simulation ??= defaultSimulation(i);
       d.simulation.utc_valid ??= true;
       d.nextEventId ??= 1;
     });
+    return unusedDefaults;
   }
   activeSession(deviceId) {
     return this.sessions.find((s) => s.deviceId === deviceId && !s.endedAt);
@@ -155,6 +175,8 @@ export class Engine {
       ...data,
       lastSeen: null,
       latest: null,
+      gpsReport: null,
+      lastGpsFix: null,
       faults: [],
       ...(data.source === "simulated" ? { simulation: defaultSimulation(this.devices.filter((d) => d.source === "simulated").length), nextEventId: 1 } : {}),
       identityHistory: data.devEui
@@ -189,6 +211,7 @@ export class Engine {
     d.latest = null;
     d.gpsReport = null;
     d.lastGpsFix = null;
+    d.associationHeartbeat = null;
     d.latched = [];
   }
   bindTtnDevice(id, ttnDeviceId) {
@@ -212,7 +235,7 @@ export class Engine {
       throw new Error(
         "Termina os trabalhos envolvidos antes de alterar a atribuição",
       );
-    if (deviceId && !this.devices.some((d) => d.id === deviceId))
+    if (deviceId && !this.devices.some((d) => d.id === deviceId && !d.archived))
       throw new Error("Dispositivo inexistente");
     if (
       deviceId &&
@@ -238,13 +261,14 @@ export class Engine {
     this.ingest({ ...uplink.telemetry, deviceId: d.id }, now);
   }
   setContactMissingMinutes(value) {
-    if (!Number.isInteger(value) || value < 31 || value > 1440)
-      throw new Error("O limiar de contacto deve estar entre 31 e 1440 minutos");
+    if (!Number.isInteger(value) || value <= HEARTBEAT_MINUTES || value > MAX_CONTACT_MISSING_MINUTES)
+      throw new Error(`O limiar de contacto deve estar entre ${HEARTBEAT_MINUTES + 1} e ${MAX_CONTACT_MISSING_MINUTES} minutos`);
     this.contactMissingMinutes = value;
+    this.contactMissingMinutesConfigured = true;
   }
-  ingestWearable(input) {
+  ingestWearable(input, now = Date.now()) {
     const e = wearableEventSchema.parse(input);
-    const d = this.devices.find((item) => item.id === e.deviceId && item.source === e.source);
+    const d = this.devices.find((item) => item.id === e.deviceId && item.source === e.source && !item.archived);
     if (!d) throw new Error("Dispositivo inexistente ou origem incoerente");
     if (e.source === "real" && d.devEui !== e.devEui)
       throw new Error("DevEUI não associado a este dispositivo");
@@ -265,16 +289,27 @@ export class Engine {
         gps_age_s: e.gps_age_s,
       };
     }
+    const receivedAt = Date.parse(e.received_at);
+    if (e.event_type === "heartbeat" && !d.simulationRunId && receivedAt <= now && !this.activeSession(d.id) &&
+        (!d.associationAvailableAt || receivedAt >= Date.parse(d.associationAvailableAt)) &&
+        (!d.associationHeartbeat || receivedAt > Date.parse(d.associationHeartbeat.received_at))) {
+      d.associationHeartbeat = { ...e, observedAt: now };
+      this.associateWearables(now);
+    }
     if (e.event_type === "manual_sos" || e.event_type === "automatic_alarm") {
-      const session = this.activeSession(d.id);
+      const current = this.activeSession(d.id);
+      const session = current && receivedAt >= Date.parse(current.deviceAssociatedAt ?? current.startedAt) ? current : null;
       const alert = {
         id: randomUUID(), deviceId: d.id, devEui: e.devEui,
         source: e.source, eventId: e.event_id, kind: e.event_type,
+        ...(d.simulationRunId ? { simulationRunId: d.simulationRunId } : {}),
         fall_detected: e.fall_detected,
         cardiac_change_detected: e.cardiac_change_detected,
         createdAt: e.received_at, eventTimeUtc: e.event_time_utc,
         resolvedAt: null, acknowledged: false, status: "emergency",
         sessionId: session?.id ?? null, task: session?.task ?? null,
+        technicianId: session?.technicianId ?? null, site: session?.site ?? null,
+        plannedLocation: session?.plannedLocation ?? null,
         deadlineAt: null, responseAt: null, acknowledgedBy: null, outcome: null,
         events: [this.event("received", "Emergência recebida; estado local do wearable independente do incidente", Date.parse(e.received_at))],
         location: e.gps_valid ? {
@@ -296,7 +331,8 @@ export class Engine {
   }
   prepareResetNormal(alertId, operator, now = Date.now()) {
     const alert = this.alerts.find((item) => item.id === alertId);
-    if (!alert || alert.resolvedAt || alert.source !== "real")
+    if (!alert || alert.resolvedAt || alert.source !== "real" ||
+        !["manual_sos", "automatic_alarm"].includes(alert.kind))
       throw new Error("RESET_NORMAL exige uma emergência real ainda ativa");
     if (!alert.acknowledged)
       throw new Error("Assume primeiro o acompanhamento desta emergência antes de enviar RESET_NORMAL");
@@ -323,14 +359,18 @@ export class Engine {
       alert.events.push(this.event("reset-normal-failed", alert.resetRequest.error, now));
     }
   }
-  configureSimulation(id, config) {
-    const d = this.devices.find((item) => item.id === id && item.source === "simulated");
-    if (!d) throw new Error("Escolhe um dispositivo simulado");
+  simulationDevice(id, runId) {
+    const device = this.devices.find((item) => item.id === id && item.source === "simulated");
+    if (!device || device.archived || device.simulationRunId !== runId)
+      throw new Error("Escolhe um dispositivo simulado disponível para este ensaio");
+    return device;
+  }
+  configureSimulation(id, config, runId) {
+    const d = this.simulationDevice(id, runId);
     d.simulation = simulationConfigSchema.parse(config);
   }
-  simulateEvent(id, input, now = Date.now()) {
-    const d = this.devices.find((item) => item.id === id && item.source === "simulated");
-    if (!d) throw new Error("Escolhe um dispositivo simulado");
+  simulateEvent(id, input, now = Date.now(), runId) {
+    const d = this.simulationDevice(id, runId);
     const request = simulationEventSchema.parse(input);
     const config = d.simulation ?? defaultSimulation(this.devices.filter((item) => item.source === "simulated").indexOf(d));
     const type = request.event_type;
@@ -359,25 +399,105 @@ export class Engine {
       received_at: receivedAt,
       cancel_elapsed_s: type === "cancelled" ? (request.cancel_elapsed_s ?? 3) : null,
     };
-    this.ingestWearable(event);
+    this.ingestWearable(event, now);
     if (type === "manual_sos" || type === "automatic_alarm") d.simulatedEmergencyActive = true;
     return event;
   }
-  restartSimulation(id) {
-    const d = this.devices.find((item) => item.id === id && item.source === "simulated");
-    if (!d) throw new Error("Escolhe um dispositivo simulado");
+  restartSimulation(id, runId) {
+    const d = this.simulationDevice(id, runId);
     d.simulatedEmergencyActive = false;
   }
   tickWearables(now = Date.now()) {
-    if (!this.running) return;
-    for (const d of this.devices.filter((item) => item.source === "simulated")) {
+    if (!this.running) return false;
+    let changed = false;
+    for (const d of this.devices.filter((item) => item.source === "simulated" && !item.simulationRunId && !item.archived)) {
       if (d.simulation?.paused) continue;
-      if (!d.lastSeen || now - Date.parse(d.lastSeen) >= 30 * 60000)
+      if (!d.lastSeen || now - Date.parse(d.lastSeen) >= HEARTBEAT_MS) {
         this.simulateEvent(d.id, { event_type: "heartbeat" }, now);
+        changed = true;
+      }
     }
+    return changed;
+  }
+  associateWearables(now) {
+    const pending = this.sessions.filter(s => !s.endedAt && !s.deviceId && s.plannedLocation);
+    if (!pending.length) return false;
+    const occupied = new Set(this.sessions.filter(s => !s.endedAt && s.deviceId).map(s => s.deviceId));
+    const available = this.devices.filter(d => {
+      const e = d.associationHeartbeat;
+      if (d.archived || d.simulationRunId || occupied.has(d.id) || !e?.gps_valid || d.simulation?.paused) return false;
+      const age = now - Date.parse(e.received_at);
+      return age >= 0 && age + e.gps_age_s * 1000 <= ASSOCIATION_MAX_GPS_AGE_MS;
+    });
+    const matches = pending.map(s => available.filter(d =>
+      d.source === s.deviceSource &&
+      Date.parse(d.associationHeartbeat.received_at) >= Date.parse(s.startedAt) &&
+      distanceMetres(s.plannedLocation, d.associationHeartbeat) <= this.associationRadiusMetres
+    ));
+    const uses = new Map();
+    for (const candidates of matches)
+      for (const { id } of candidates) uses.set(id, (uses.get(id) ?? 0) + 1);
+
+    let changed = false;
+    for (const [index, s] of pending.entries()) {
+      const candidates = matches[index];
+      const d = candidates[0];
+      const competing = candidates.length > 1 || (d && uses.get(d.id) > 1);
+      if (competing) {
+        const latest = Math.max(...candidates.map(item => item.associationHeartbeat.observedAt));
+        if (latest !== s.associationConflictAt) {
+          s.associationConflictAt = latest;
+          changed = true;
+        }
+      }
+      const needsNewHeartbeat = s.associationConflictAt != null &&
+        (!d || d.associationHeartbeat.observedAt <= s.associationConflictAt);
+      const status = competing || needsNewHeartbeat ? "ambiguous" : "pending";
+      if (status !== s.associationStatus) {
+        s.associationStatus = status;
+        changed = true;
+      }
+      if (status === "ambiguous" || !d || now - d.associationHeartbeat.observedAt < ASSOCIATION_SETTLE_MS) continue;
+      this.associateDeviceWithWork(s, d, d.associationHeartbeat, now, "Wearable associado por proximidade: " + d.id);
+      changed = true;
+    }
+    return changed;
+  }
+  associateDeviceWithWork(work, device, { latitude, longitude, received_at, gps_age_s }, now, detail) {
+    work.deviceId = device.id;
+    work.deviceAssociatedAt = new Date(now).toISOString();
+    work.associationStatus = "associated";
+    work.associationPosition = { latitude, longitude, received_at, gps_age_s };
+    device.associationHeartbeat = null;
+    work.events.push(this.event("device-associated", detail, now));
+  }
+  checkWorkDeadlines(now) {
+    let changed = false;
+    const alerted = new Set(this.alerts.filter(a => a.kind === "overdue").map(a => a.sessionId));
+    for (const s of this.sessions) {
+      if (s.simulationRunId || s.endedAt || now < Date.parse(s.expectedEndAt) || alerted.has(s.id)) continue;
+      const d = this.devices.find(item => item.id === s.deviceId);
+      this.alerts.unshift({
+        id: randomUUID(), kind: "overdue", source: d?.source ?? s.deviceSource ?? null,
+        deviceId: s.deviceId, devEui: d?.devEui ?? null, sessionId: s.id,
+        technicianId: s.technicianId, task: s.task, site: s.site, plannedLocation: s.plannedLocation ?? null,
+        expectedEndAt: s.expectedEndAt, deadlineAt: null, createdAt: new Date(now).toISOString(),
+        status: "warning", acknowledged: false, acknowledgedBy: null, resolvedAt: null, responseAt: null, outcome: null,
+        events: [this.event("detected", "Prazo do trabalho ultrapassado", now)], location: null,
+      });
+      changed = true;
+    }
+    return changed;
   }
   event(kind, detail, now, id = randomUUID()) {
     return { id, kind, detail, at: new Date(now).toISOString() };
+  }
+  addTask(name) {
+    if (this.tasks.some((task) => task.name.toLowerCase() === name.toLowerCase()))
+      throw new Error("Conflito: já existe um tipo de trabalho com esse nome");
+    const task = { id: randomUUID(), name };
+    this.tasks.push(task);
+    return task;
   }
   startSession(technicianId, input, now = Date.now()) {
     const repeated = this.sessions.find(
@@ -388,19 +508,19 @@ export class Engine {
     if (repeated) return repeated;
     const tech = this.technicians.find((t) => t.id === technicianId);
     if (!tech) throw new Error("Técnico inexistente");
-    const deviceId = tech.deviceId,
+    const deviceId = input.plannedLocation ? null : tech.deviceId,
       d = this.devices.find((d) => d.id === deviceId);
-    if (!deviceId || !d)
+    if (!input.plannedLocation && (!d || d.archived))
       throw new Error("Associa primeiro um dispositivo ao técnico");
-    if (d.source === "real" && !d.devEui)
+    if (d?.source === "real" && !d.devEui)
       throw new Error("Associa primeiro o DevEUI do protótipo real");
-    if (!this.responsibles.some((r) => r.id === input.responsibleId))
-      throw new Error("Responsável inexistente");
+    const task = this.tasks.find((item) => item.id === input.task);
+    if (!task) throw new Error("Tipo de trabalho inexistente");
     if (
       this.sessions.some(
         (s) =>
           !s.endedAt &&
-          (s.technicianId === technicianId || s.deviceId === tech.deviceId),
+          (s.technicianId === technicianId || (deviceId && s.deviceId === deviceId)),
       )
     )
       throw new Error("Já existe uma sessão em curso");
@@ -413,8 +533,13 @@ export class Engine {
       id: randomUUID(),
       technicianId,
       deviceId,
-      responsibleId: input.responsibleId,
-      task: input.task,
+      ...(input.plannedLocation ? {
+        plannedLocation: input.plannedLocation,
+        deviceSource: input.deviceSource ?? "real",
+        associationStatus: "pending",
+        deviceAssociatedAt: null,
+      } : {}),
+      task: task.id,
       site: input.site,
       startedAt: new Date(began).toISOString(),
       expectedEndAt: new Date(
@@ -427,7 +552,7 @@ export class Engine {
       events: [
         this.event(
           "start",
-          "Sessão iniciada: " + taskLabels[input.task],
+          "Sessão iniciada: " + task.name,
           now,
           input.operationId,
         ),
@@ -451,9 +576,10 @@ export class Engine {
       );
     let detail = "";
     if (input.action === "task") {
-      if (!input.task) throw new Error("Indica a tarefa");
-      s.task = input.task;
-      detail = "Perfil alterado para " + taskLabels[s.task];
+      const task = this.tasks.find((item) => item.id === input.task);
+      if (!task) throw new Error("Tipo de trabalho inexistente");
+      s.task = task.id;
+      detail = "Tipo de trabalho alterado para " + task.name;
     }
     if (input.action === "extend") {
       if (!input.minutes) throw new Error("Indica os minutos");
@@ -463,13 +589,13 @@ export class Engine {
       detail = "Sessão prolongada por " + input.minutes + " minutos";
     }
     if (input.action === "finish") {
-      s.endPosition = structuredClone(
-        selectPosition(
-          this.devices.find((d) => d.id === s.deviceId),
-          now,
-        ),
-      );
+      const device = this.devices.find(d => d.id === s.deviceId);
+      s.endPosition = structuredClone(selectPosition(device, now));
       s.endedAt = new Date(now).toISOString();
+      if (device) {
+        device.associationHeartbeat = null;
+        device.associationAvailableAt = s.endedAt;
+      }
       detail = "Sessão terminada pelo técnico";
     }
     s.version++;
@@ -503,7 +629,7 @@ export class Engine {
       deadlineAt: challenge
         ? new Date(
             now +
-              profiles[session?.task ?? "ground"].confirmationSeconds * 1000,
+              (profiles[session?.task] ?? profiles.ground).confirmationSeconds * 1000,
           ).toISOString()
         : null,
       responseAt: null,
@@ -597,7 +723,7 @@ export class Engine {
     a.events.push(this.event("closed", operator + ": " + a.outcome, now));
   }
   ingest(t, now = Date.now()) {
-    const d = this.devices.find((d) => d.id === t.deviceId);
+    const d = this.devices.find((d) => d.id === t.deviceId && !d.archived);
     if (!d) throw new Error("Dispositivo desconhecido");
     if (this.telemetry.some((x) => x.id === t.id)) return;
     this.telemetry.push({ ...t, protocol: "legacy-normalized" });
@@ -619,7 +745,7 @@ export class Engine {
     d.latest = t;
     d.lastSeen = t.timestamp;
     const s = this.activeSession(d.id),
-      profile = profiles[s?.task ?? "ground"];
+      profile = profiles[s?.task] ?? profiles.ground;
     const kinds = [];
     if (t.sos) kinds.push("sos");
     if (s) {
@@ -646,11 +772,11 @@ export class Engine {
   }
   tick(now = Date.now()) {
     if (this.running)
-      for (const d of this.devices.filter((d) => d.source === "simulated")) {
+      for (const d of this.devices.filter((d) => d.source === "simulated" && !d.simulationRunId && !d.archived)) {
         if (d.faults.includes("offline")) {
           continue;
         }
-        const p = profiles[this.activeSession(d.id)?.task ?? "ground"];
+        const p = profiles[this.activeSession(d.id)?.task] ?? profiles.ground;
         const index = this.devices.indexOf(d);
         const gps = d.faults.includes("gps-no-fix")
           ? {
@@ -691,6 +817,7 @@ export class Engine {
         );
       }
     for (const d of this.devices) {
+      if (d.archived) continue;
       const s = this.activeSession(d.id);
       const kinds = [...(d.latched ?? [])].filter(
         (k) => k !== "offline" && k !== "overdue",

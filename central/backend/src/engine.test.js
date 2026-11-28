@@ -21,6 +21,7 @@ function setup() {
   }));
   e.seed();
   e.bindDevice("D-2", "0102030405060708", "Teste");
+  e.devices.forEach((device, index) => e.assignDevice(`T-${index + 1}`, device.id));
   return e;
 }
 function start(e, id = "T-1", task = "height", now = base) {
@@ -30,7 +31,6 @@ function start(e, id = "T-1", task = "height", now = base) {
       operationId: randomUUID(),
       task,
       site: "Poste de ensaio",
-      responsibleId: "R-1",
       durationMinutes: 60,
     },
     now,
@@ -152,7 +152,6 @@ test("fim previsto pede ação e escala sem resposta; prolongar não apaga incid
       operationId: randomUUID(),
       task: "height",
       site: "Ensaio",
-      responsibleId: "R-1",
       durationMinutes: 1,
     },
     base,
@@ -182,7 +181,6 @@ test("ações são idempotentes; conflitos e mudanças por outro técnico são r
     operationId,
     task: "height",
     site: "Ensaio",
-    responsibleId: "R-1",
     durationMinutes: 60,
   };
   const s = e.startSession("T-1", input, base);
@@ -224,7 +222,6 @@ test("início offline mantém hora original e não permite localização móvel"
     occurredAt: new Date(base - 600000).toISOString(),
     task: "ground",
     site: "Sem rede",
-    responsibleId: "R-1",
     durationMinutes: 60,
   };
   const s = e.startSession("T-1", input, base);

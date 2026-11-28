@@ -28,13 +28,13 @@ São mantidos os fluxos de posição e estado na porta de leitura.
 
 ## Interface experimental e API
 
-Os passos abaixo descrevem a interface anterior de drone, que permanece no código mas não está montada na vista atual do operador. Para ensaios sem essa interface, usar as [rotas de despacho](drone-dispatch.md) e as rotas de execução indicadas abaixo, com sessão de operador.
+Na secção **Drone** do operador estão a telemetria, o planeador e o estado de execução. Para preparar uma missão associada a um incidente e pedir a respetiva execução, usar as rotas de despacho e de execução com uma sessão de operador. [Rotas de despacho](drone-dispatch.md)
 
 1. Criar ou abrir um alerta com GPS recente, avaliar as condições e preparar um rascunho.
 2. Rever e aprovar a missão simulada.
-3. Na secção **Execução no simulador**, marcar a confirmação de armamento e descolagem e escolher **Executar no simulador**.
-4. Acompanhar as fases no alerta ou na página Drone.
-5. Para interromper a ida, marcar a confirmação de regresso e escolher **Regressar no simulador**.
+3. Confirmar a execução separadamente pela rota `execute`.
+4. Acompanhar as fases na página **Drone** ou em `GET /api/drone/execution`.
+5. Para interromper a ida, pedir regresso pela rota `return` ou pelo controlo de regresso da execução ativa.
 
 O cenário de técnico a 100 m continua disponível; a meteorologia favorável é fictícia e está identificada.
 A aprovação não inicia voo. Há apenas uma execução ativa de cada vez. Uma aprovação consumida não pode ser executada novamente, mesmo após falha.

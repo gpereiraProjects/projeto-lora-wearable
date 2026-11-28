@@ -59,7 +59,7 @@ Ativar `GUARDIAN_ALLOW_HTTP true` apenas nessa LAN de confiança (HTTP transport
 
 O `HOST=127.0.0.1` padrão do backend **não aceita o ESP32 pela rede**. Configurar `HOST=<IP-LAN-do-PC>` ou `HOST=0.0.0.0` no `.env` para o ensaio e permitir a porta 3001 apenas na rede privada pretendida. Não abrir portas no router. A porta 5173 é do dashboard, não da ingestão. Não é necessário mudar `WEB_ORIGINS` para o ESP32; este não envia cabeçalho Origin. O dashboard continua a usar o proxy `/api` e `/ws` já existente.
 
-Com PostgreSQL disponível, executar `npm start` no backend. A migração e a limpeza de retenção arrancam antes do servidor aceitar pedidos. Não foram alteradas as configurações privadas nem reiniciadas instâncias existentes durante a implementação. Para consultar os dados, usar `GET /api/gps-drones` com sessão de operador. A antiga página **Drone** permanece no código, mas não está montada na vista atual do operador. O técnico não recebe estes dados por API nem por WebSocket. As posições chegam no campo `gpsDrones` do evento `snapshot` existente em `/ws`, sem acrescentar outro socket.
+Com PostgreSQL disponível, iniciar o backend. A migração e a limpeza de retenção ocorrem antes de o servidor aceitar pedidos. O operador consulta os dados em **Drone**, no painel GPS do ESP32 RoboMaster TT, ou através de `GET /api/gps-drones`. As posições chegam no campo `gpsDrones` do evento `snapshot` em `/ws`. A API e o WebSocket reservam estes dados ao operador.
 
 Esta fase segue a arquitetura existente de **um processo backend**. A escrita PostgreSQL tem bloqueio por dispositivo e é transacional, mas o cache de snapshots, as sessões de login e o broadcast existentes são locais ao processo. Não distribuir ingestão e browsers por várias instâncias sem acrescentar um mecanismo partilhado de eventos/cache.
 
@@ -96,4 +96,4 @@ Ensaio físico: (1) TT ligado só por USB e GPS sem fix: online, sem mapa até a
 
 ## HTTPS configurado no ensaio físico
 
-Ver a [configuração HTTPS do primeiro ensaio](esp32-tt-https.md) e a [última rede registada](esp32-tt-rede-atual.md). Desde a primeira validação física que a configuração do TT usa HTTPS com validação de certificado e HTTP desativado.
+Ver a [configuração HTTPS e os resultados dos ensaios](esp32-tt-https.md). A configuração do TT usa HTTPS com validação de certificado e HTTP desativado desde a primeira validação física.

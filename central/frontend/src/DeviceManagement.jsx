@@ -13,7 +13,7 @@ export function DeviceRegistration({ send, busy }) {
           id: String(data.get("id")),
           name: String(data.get("name")),
           source,
-          ...(source === "real" && devEui ? { devEui } : {}),
+          ...(source === "real" ? { devEui } : {}),
         };
         if (await send("devices", body)) form.reset();
       }}
@@ -45,6 +45,7 @@ export function DeviceRegistration({ send, busy }) {
           name="devEui"
           aria-label="DevEUI do novo protótipo"
           placeholder="DevEUI · 16 caracteres hexadecimais"
+          required
           maxLength={23}
         />
       )}

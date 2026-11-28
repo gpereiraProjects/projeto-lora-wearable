@@ -15,7 +15,7 @@ O wearable usa EU868 e OTAA. A aplicação e o dispositivo de teste são `grupo4
 | SOS manual | 1 | Ativado por três cliques consecutivos no arranque, no estado normal ou durante uma suspeita. |
 | Emergência automática | 2 | Suspeita de queda e/ou alteração cardíaca não cancelada na janela local. |
 | Suspeita cancelada | 3 | Pressão contínua de 2 s iniciada dentro da janela local de 7 s. Fica em auditoria sem abrir uma emergência. |
-| Heartbeat | 4 | Estado periódico, inicialmente de 30 em 30 minutos; não é enviado durante emergência. |
+| Heartbeat | 4 | Estado periódico de 5 em 5 minutos, suspenso durante a emergência. |
 | Confirmação RESET_NORMAL | 5 | Confirmação explícita do comando recebido; usa o ID da emergência que foi reposta. |
 
 O identificador é um contador de 32 bits guardado na NVS antes de cada nova emergência/suspeita. O cancelamento usa o identificador da suspeita correspondente. O heartbeat usa identificador zero; a confirmação RESET_NORMAL reutiliza o ID da emergência ativa. Se a NVS da aplicação falhar, o firmware usa um identificador aleatório e regista a falha no Monitor Série; a persistência e a deduplicação precisam de ensaio em reinícios. Os nonces OTAA são guardados separadamente na NVS.
@@ -49,6 +49,4 @@ O comando tem 12 bytes ASCII correspondentes a `RESET_NORMAL`: `52 45 53 45 54 5
 
 O formatter passa nos testes sintéticos com `node firmware/wearable/js/test_formatter.js`. O backend descodifica o payload binário do envelope MQTT da TTN. Os [ensaios GPS/ADXL335](../firmware/tests/gps_acelerometro_ttn/README.md) e [GPS/ADXL335/SEN0213](../firmware/tests/tres_sensores_ttn/README.md) usam formatos históricos em FPort 1 e 2.
 
-[`examples.json`](examples.json) aguarda exemplos completos com dados do firmware principal. As tramas de teste com valores fictícios estão referenciadas no [registo do ensaio de rádio](../firmware/tests/teste_lora/README.md#resultados-de-24-de-novembro-de-2026).
-
-O [ensaio FPort 3 com valores fictícios](../firmware/tests/uplink_simulado_fport3/README.md) permite comparar bytes enviados pela LILYGO com os recebidos na TTN. Os seus eventos são artificiais, não validam sensores e não devem ser colocados em `examples.json` como medições reais. A confirmação `reset_normal` (tipo 5) deve corresponder ao mesmo ID da emergência para a qual o operador enfileirou o downlink. A aceitação do downlink pela API da TTN, por si só, não comprova entrega por rádio.
+O [ensaio FPort 3 com valores fictícios](../firmware/tests/uplink_simulado_fport3/README.md#sequência-transmitida) contém um heartbeat completo em hexadecimal e Base64. O [registo do ensaio de rádio](../firmware/tests/teste_lora/README.md#resultados-de-24-de-novembro-de-2026) documenta a correspondência do ID entre o alarme fictício e a confirmação `reset_normal` observados na TTN. Num ensaio com o dashboard, comparar o ID dos dois uplinks e o estado final do pedido na central.

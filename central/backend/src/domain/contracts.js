@@ -5,7 +5,8 @@ export const taskLabels = {
   confined: "Espaço confinado",
   travel: "Deslocação",
 };
-export const taskSchema = z.enum(["height", "ground", "confined", "travel"]);
+export const taskSchema = z.string().min(1).max(64);
+export const createTaskSchema = z.object({ name: z.string().trim().min(1).max(100) }).strict();
 // Parâmetros de demonstração, ainda sem calibração com o dispositivo real.
 export const profiles = {
   height: {
@@ -126,6 +127,12 @@ export const deviceInputSchema = z
   })
   .strict()
   .superRefine((d, ctx) => {
+    if (d.source === "real" && !d.devEui)
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["devEui"],
+        message: "O DevEUI é obrigatório para wearables reais",
+      });
     if (d.source === "simulated" && d.devEui)
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -178,8 +185,12 @@ export const startSessionSchema = z
     occurredAt: z.string().datetime().optional(),
     task: taskSchema,
     site: z.string().trim().min(1).max(160),
-    responsibleId: z.string().min(1),
     durationMinutes: z.number().int().min(1).max(1440),
+    plannedLocation: z.object({
+      latitude: z.number().min(-90).max(90),
+      longitude: z.number().min(-180).max(180),
+    }).strict().optional(),
+    deviceSource: z.enum(["real", "simulated"]).optional(),
   })
   .strict();
 export const sessionActionSchema = z

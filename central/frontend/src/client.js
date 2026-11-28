@@ -6,14 +6,15 @@ export const blank = {
   alerts: [],
   sessions: [],
   technicians: [],
-  responsibles: [],
+  tasks: [],
   deviceRequests: [],
   running: false,
   storage: "memory",
 };
 export function useRealtime() {
   const [state, setState] = useState(blank),
-    [connected, setConnected] = useState(false);
+    [connected, setConnected] = useState(false),
+    [ready, setReady] = useState(false);
   useEffect(() => {
     let stopped = false,
       socket,
@@ -27,7 +28,10 @@ export function useRealtime() {
       socket.onopen = () => setConnected(true);
       socket.onmessage = (e) => {
         const message = JSON.parse(e.data);
-        if (message.type === "snapshot") setState(message.data);
+        if (message.type === "snapshot") {
+          setState(message.data);
+          setReady(true);
+        }
       };
       socket.onclose = () => {
         setConnected(false);
@@ -41,15 +45,26 @@ export function useRealtime() {
       socket?.close();
     };
   }, []);
-  return { state, connected };
+  return { state, connected, ready };
 }
-export async function api(path, body) {
+export async function api(path, body, { signal, raw = false } = {}) {
   const r = await fetch("/api/" + path, {
     method: body === undefined ? "GET" : "POST",
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
   });
-  const data = await r.json();
+  if (raw && r.ok) return r;
+  let data;
+  try {
+    data = await r.json();
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    const message = r.status === 404
+      ? "A rota não está disponível. Confirma que o backend está a correr a versão atual."
+      : "A central devolveu uma resposta inesperada. Confirma a ligação ao backend.";
+    throw Object.assign(new Error(message), { status: r.status });
+  }
   if (!r.ok)
     throw Object.assign(new Error(data.error ?? "Pedido falhou"), {
       status: r.status,

@@ -12,9 +12,11 @@ const now = Date.now();
 function setup() {
   const engine = new Engine();
   engine.seed();
-  const device = engine.devices.find((d) => d.source === "real");
-  engine.bindDevice(device.id, "0102030405060708", "Teste");
-  const technician = engine.technicians.find((t) => t.deviceId === device.id);
+  const device = engine.registerDevice(
+    { id: "REAL-1", name: "Wearable de ensaio", source: "real", devEui: "0102030405060708" }, "Teste",
+  );
+  const technician = engine.technicians[0];
+  engine.assignDevice(technician.id, device.id);
   return { engine, device, technician };
 }
 function fix(at = now, latitude = 38.72) {
@@ -133,7 +135,6 @@ test("incidente preserva a posição no momento da deteção mesmo com novas lei
       operationId: randomUUID(),
       task: "height",
       site: "Poste de ensaio",
-      responsibleId: "R-1",
       durationMinutes: 60,
     },
     now,
@@ -162,7 +163,6 @@ test("sem GPS o incidente fica sem coordenadas; restauro elimina localizações 
       operationId: randomUUID(),
       task: "ground",
       site: "Sem fix",
-      responsibleId: "R-1",
       durationMinutes: 60,
     },
     now,
@@ -204,9 +204,9 @@ test("sem GPS o incidente fica sem coordenadas; restauro elimina localizações 
 });
 test("simulador separa perda de fix de falha de rádio e mantém o dispositivo real sem posições inventadas", () => {
   const { engine, device } = setup();
+  const sim = engine.registerDevice({ id: "SIM-1", name: "Simulado", source: "simulated" }, "Teste");
   engine.tick(now);
   assert.equal(device.lastGpsFix, null);
-  const sim = engine.devices.find((d) => d.source === "simulated");
   assert.ok(sim.lastGpsFix);
   sim.faults = ["gps-no-fix"];
   engine.tick(now + 3000);

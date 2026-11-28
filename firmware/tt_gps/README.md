@@ -8,4 +8,4 @@ Não inicializar I²C, matriz, ToF ou `Drone`: GPIO26 fica reservado ao GPS. O `
 
 ## Configuração HTTPS deste TT
 
-Este módulo foi identificado com flash de **2 MB**. Usar o perfil de `sketch.yaml` (`FlashSize=2M,PartitionScheme=minimal`) com o core **2.0.17**. A [última configuração de rede registada](../../central/backend/docs/esp32-tt-rede-atual.md) usa HTTPS e PostgreSQL. Nesse ensaio, a central recebeu amostras e o GPS do TT continuava sem fix.
+Este módulo foi identificado com flash de **2 MB**. Usar o perfil de `sketch.yaml` (`FlashSize=2M,PartitionScheme=minimal`) com o core **2.0.17**. A [última configuração de rede registada](../../central/backend/docs/esp32-tt-https.md#última-configuração-registada) usa HTTPS e PostgreSQL. Nesse ensaio, a central recebeu amostras e o GPS do TT continuava sem fix.

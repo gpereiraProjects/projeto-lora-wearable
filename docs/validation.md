@@ -1,8 +1,8 @@
 # Testes e validação
 
-## Estado em 26 de novembro de 2026
+## Estado em 28 de novembro de 2026
 
-Os ensaios de 24 e 25 de novembro confirmam componentes e o percurso de rádio isoladamente. Falta documentar um ensaio completo com a central por MQTT, o pedido de reposição pelo dashboard e o firmware principal com todos os sensores.
+Os ensaios de 24 e 25 de novembro confirmam componentes e o percurso de rádio isoladamente. O grupo reportou que a central recebeu dados depois de associar o DevEUI e que a emergência se manteve após reiniciar a placa. Falta registar a revisão carregada, a sequência de uplinks e o ID da confirmação de um `RESET_NORMAL` pedido no dashboard.
 
 | Cenário | Resultado esperado | Estado |
 | --- | --- | --- |
@@ -11,8 +11,8 @@ Os ensaios de 24 e 25 de novembro confirmam componentes e o percurso de rádio i
 | Uplink histórico `TEST` | Texto `TEST` visível na TTN. | Registo apenas no OLED daquele ensaio. O ensaio de 24 de novembro usou FPort 3 e tem evidência própria. |
 | Uplink de ensaio GPS + acelerómetro | Evento de dados na aplicação TTN com payload identificável, GPS marcado válido apenas com fix e leituras do acelerómetro descodificáveis. | Quatro uplinks confirmados na TTN, todos sem fix GPS. O quarto contém um valor Y inválido se interpretado em mV; versão exata do firmware por confirmar. |
 | DevNonce OTAA | Reinícios e novas tentativas de join usam DevNonces inéditos. | Há pedidos de join aceites. Falta registar a progressão em dois arranques sucessivos sem apagar a NVS. |
-| Ingestão de uplink TTN no dashboard | O cliente MQTT recebe o envelope, valida DevEUI/FPort 3, descodifica 24 bytes e atualiza o estado do dispositivo. | Cliente MQTT e descodificador implementados; configurar a chave MQTT e validar fim a fim. |
-| Comando RESET_NORMAL | Operador enfileira payload ASCII em FPort 4. O wearable em Classe C repõe o estado, retoma a Classe A e envia FPort 3 tipo 5 com o ID da emergência. | A consola TTN enfileirou o comando e recebeu a confirmação para o ID `4293900711` no teste isolado de 24 de novembro. Falta repetir a partir do dashboard e verificar a persistência da emergência após reinício. [Resultados](../firmware/tests/teste_lora/README.md#resultados-de-24-de-novembro-de-2026) |
+| Ingestão de uplink TTN no dashboard | O cliente MQTT recebe o envelope, valida DevEUI/FPort 3, descodifica 24 bytes e atualiza o estado do dispositivo. | Receção reportada após associar o DevEUI. Falta registar as horas de receção e comparar os campos do mesmo evento no Monitor Série, TTN e dashboard. |
+| Comando RESET_NORMAL | Operador enfileira payload ASCII em FPort 4. O wearable em Classe C repõe o estado, retoma a Classe A e envia FPort 3 tipo 5 com o ID da emergência. | A consola TTN enfileirou o comando e recebeu a confirmação para o ID `4293900711` no teste isolado de 24 de novembro. A persistência da emergência após reinício foi reportada. Falta documentar a confirmação do comando a partir do dashboard. [Resultados](../firmware/tests/teste_lora/README.md#resultados-de-24-de-novembro-de-2026) |
 | SOS | Alerta apresentado na central. | Modelo e simulador FPort 3 exercitados em software; firmware/TTN real por testar. |
 | Movimento normal | Sem alerta de queda. | Por testar |
 | Impacto sem imobilidade | Sem queda confirmada. | Por testar |
@@ -26,8 +26,17 @@ Os ensaios de 24 e 25 de novembro confirmam componentes e o percurso de rádio i
 | Simulação com rádio real | A central vê heartbeat, cancelamento e alarme de teste e confirma uma reposição iniciada pelo operador. | O sketch inclui botão, buzzer e rádio reais e sensores fictícios. O estado de emergência do ensaio pode ser reposto por USB. Falta registar a confirmação remota na central. [Procedimento](../firmware/tests/README.md#simulação-de-ponta-a-ponta) |
 | Ensaio conjunto GPS + ADXL335 + SEN0213 | Uplink FPort 2 com 24 bytes, flags de validade para GPS e ECG, e valores comparáveis com o Monitor Série; leituras do ADXL335 avaliadas em ensaio físico. | Código e descodificador preparados; compilação, montagem, upload e receção na TTN por testar. |
 | Ensaio FPort 3 com dados fictícios | Até quatro uplinks de 24 bytes, com `payload_hex` do Monitor Série igual aos bytes recebidos na TTN através do SenseCAP. | Compilação local confirmada; utilizador reportou upload concluído na ESP32 pela COM4 em 2026-11-18. Join e receção TTN por confirmar. Não valida sensores nem entrega ao dashboard. |
-| Perda de comunicação | Dashboard indica último contacto e ausência de dados novos. | Limiar configurável e pausa de dispositivo simulado implementados; percurso físico por testar. |
+| Perda de comunicação | Dashboard indica o último contacto e sinaliza a sua falta após o limiar configurado. | Heartbeat de 5 minutos e limiar inicial de 11 minutos. Falta medir a cadência e o airtime no rádio com esta configuração. [Orçamento TTN](gateway.md#limites-e-acesso-aos-dados) |
 | Mensagem repetida | Sem duplicação do alerta. | Deduplicação da API exercitada em testes de software; repetição pela TTN real por testar. |
+| Trabalho e associação | O técnico marca um ponto. A central associa um único wearable da origem selecionada com heartbeat e GPS elegíveis. | Regras exercitadas em testes automatizados. Falta ensaio integrado com heartbeat real e registo da associação no dashboard. |
+| Prazo ultrapassado | O operador recebe um alerta de atraso mesmo sem wearable associado ao trabalho. | Coberto pelos testes do motor. Falta registar a execução com as áreas de técnico e operador e PostgreSQL. |
+| Simulação empresarial | Ao terminar, o operador recebe o Excel com as quatro folhas e a central apaga os dados desse ensaio. | Os testes exercitam a geração do relatório, a limpeza e a preservação dos dispositivos externos ao ensaio. Falta registar um ensaio completo com o dashboard e persistência. |
+
+### Verificação local de 28 de novembro
+
+- Passaram os 17 testes e o build do frontend, os formatters FPort 2 e 3, a verificação de sintaxe do backend e a análise do script PowerShell. O build do Vite assinalou um ficheiro JavaScript acima do tamanho recomendado.
+- Passaram 70 dos 85 testes do backend. Os 15 restantes encontraram recusas de ligações em `127.0.0.1` ou timeouts de telemetria TCP/UDP neste ambiente.
+- O Docker Compose aceitou a configuração. O motor do Docker Desktop recusou acesso nesta sessão, pelo que o arranque com PostgreSQL e os testes de persistência não foram executados nesta revisão.
 
 ### Verificação local de 26 de novembro
 
@@ -73,7 +82,7 @@ Em cada novo ensaio, registar a data, a revisão do firmware e da central, o cen
 - Foi criado o firmware em `firmware/src/`, agora em [`firmware/wearable/`](../firmware/wearable/README.md), com módulos dos três sensores, tarefas FreeRTOS, botão, buzzer, OLED, fila LoRaWAN e payload versionado de 24 bytes na porta 3. O `credentials.h` local está ignorado pelo Git. Os quatro uplinks históricos precedem esta versão.
 - O GPIO35 usado para ADXL335 X nos testes antigos é ADC da bateria no mapa LILYGO; o GPIO32 usado para ECG está associado ao DIO2 do rádio. O firmware novo propõe X/Y/Z em GPIO4/34/39, ECG em GPIO36, botão em GPIO13 e buzzer em GPIO23. **Pinagem, alimentação, tipo de buzzer e leituras pendentes de confirmação física.**
 - O formatter FPort 3 passou com payloads sintéticos e inválidos. O comando equivalente na estrutura atual é `node firmware/wearable/js/test_formatter.js`. Naquela sessão, a falta da plataforma ESP32 e das bibliotecas impediu a compilação. A integração do backend com FPort 3 ainda estava pendente nessa data.
-- Ensaio necessário: verificar início automático da monitorização ao ligar a placa e SOS manual por três cliques consecutivos; buzzer 0,5 s/1 s durante 7 s e SOS Morse + 1 s/5 s até 30 s; cancelamento auditável com pressão contínua de 2 s dentro da janela; confirmar que o botão não altera uma emergência ativa; testar `RESET_NORMAL` em Classe C e a confirmação tipo 5; prioridade em concorrência; heartbeat de 30 min; reinício, sessão e DevNonce quando houver novo join; cadências e lacunas ECG/ADXL durante OTAA/uplinks; fix GPS e idade; calibração dos sensores e falsos alarmes. Registar tempos observados na TTN e no dashboard separadamente.
+- Ensaio necessário: verificar início automático da monitorização ao ligar a placa e SOS manual por três cliques consecutivos; buzzer 0,5 s/1 s durante 7 s e SOS Morse + 1 s/5 s até 30 s; cancelamento auditável com pressão contínua de 2 s dentro da janela; confirmar que o botão não altera uma emergência ativa; testar `RESET_NORMAL` em Classe C e a confirmação tipo 5; prioridade em concorrência; heartbeat de 5 min; reinício, sessão e DevNonce quando houver novo join; cadências e lacunas ECG/ADXL durante OTAA/uplinks; fix GPS e idade; calibração dos sensores e falsos alarmes. Registar tempos observados na TTN e no dashboard separadamente.
 - Simular falha prolongada de rede e vários eventos para medir a perda possível nas filas limitadas em RAM; repetir após reinício. O êxito local de `sendReceive` não confirma receção na TTN, pois os uplinks são não confirmados.
 
 ### Registo histórico da central em 2026-11-17 (estado nessa data; sem novo ensaio físico)

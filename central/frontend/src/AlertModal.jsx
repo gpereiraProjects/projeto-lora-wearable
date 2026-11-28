@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { AlertTriangle, BellRing, ExternalLink, X } from "lucide-react";
-import { faultLabels, taskLabels } from "./domain.js";
+import { faultLabels } from "./domain.js";
+import { taskName } from "./work.js";
 import { date } from "./client.js";
 import { PositionDetails } from "./PositionDetails.jsx";
 import { IncidentDroneDispatch } from "./IncidentDroneDispatch.jsx";
@@ -103,7 +104,7 @@ export function AlertModal({ state, onOpen }) {
               <div>
                 <span>Tarefa</span>
                 <strong>
-                  {alert.task ? taskLabels[alert.task] : "Não indicada"}
+                  {alert.task ? taskName(state.tasks, alert.task) : "Não indicada"}
                 </strong>
               </div>
             </div>

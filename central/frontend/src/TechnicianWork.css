@@ -1,0 +1,252 @@
+.technician-shell {
+  min-height: 100dvh;
+  background: var(--bg);
+}
+
+.technician-header {
+  padding-inline: max(16px, calc((100% - 850px) / 2));
+  gap: 12px;
+}
+
+.technician-header button {
+  min-height: 44px;
+}
+
+.technician-main {
+  display: grid;
+  gap: 16px;
+  max-width: 882px;
+  margin: 0 auto;
+  padding: 20px 16px 40px;
+}
+
+.technician-status,
+.technician-active-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.technician-status strong {
+  font-size: 14px;
+}
+
+.technician-card {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  padding: clamp(16px, 4vw, 28px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+}
+
+.technician-card h1,
+.technician-card h2 {
+  margin: 0;
+}
+
+.technician-card h1 {
+  font-size: clamp(24px, 5vw, 30px);
+}
+
+.technician-card h2 {
+  font-size: 16px;
+}
+
+.technician-card p,
+.technician-card small {
+  overflow-wrap: anywhere;
+}
+
+.technician-form,
+.technician-field,
+.technician-form label,
+.technician-active-actions label {
+  display: grid;
+  gap: 7px;
+}
+
+.technician-form {
+  gap: 18px;
+}
+
+.technician-fields,
+.technician-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.technician-fields {
+  align-items: start;
+}
+
+.technician-form input,
+.work-select select,
+.technician-card button {
+  min-height: 44px;
+  font-size: 14px;
+}
+
+.technician-form input,
+.work-select select {
+  width: 100%;
+  border-color: color-mix(in srgb, var(--line), var(--sub) 55%);
+}
+
+.technician-form :is(input, select)[aria-invalid="true"] {
+  border-color: #c96a51;
+}
+
+.work-select {
+  display: grid;
+  position: relative;
+  min-width: 0;
+}
+
+.work-select select {
+  appearance: none;
+  padding-inline-end: 36px;
+  cursor: pointer;
+}
+
+.work-select select:disabled {
+  cursor: default;
+}
+
+.work-select-chevron {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--sub);
+  pointer-events: none;
+}
+
+@supports (appearance: base-select) {
+  .work-select select,
+  .work-select select::picker(select) {
+    appearance: base-select;
+  }
+  .work-select select::picker-icon { display: none; }
+  .work-select select::picker(select) {
+    margin-top: 4px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 4px;
+    background: var(--panel);
+    color: var(--text);
+  }
+  .work-select option {
+    padding: 10px 12px;
+    border-radius: 6px;
+    white-space: normal;
+  }
+  .work-select option:is(:hover, :focus-visible, :checked) { background: var(--soft); }
+}
+
+.technician-card :is(button, input, select, summary, div[tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.technician-submit {
+  justify-self: start;
+}
+
+.technician-card .technician-error {
+  color: var(--text);
+  border-left: 3px solid #c96a51;
+  padding-inline-start: 8px;
+  margin-top: 8px;
+}
+
+.technician-card .technician-field .technician-error {
+  margin-top: 0;
+}
+
+.technician-metric {
+  display: flex;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+}
+
+.technician-metric svg,
+.technician-position h2 svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.technician-countdown {
+  display: block;
+  font-size: 25px;
+  font-variant-numeric: tabular-nums;
+}
+
+.technician-position {
+  display: grid;
+  gap: 7px;
+}
+
+.technician-position h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.technician-active-actions,
+.technician-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+
+.technician-active-actions label {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.technician-confirm {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--soft);
+}
+
+.technician-confirm p {
+  flex-basis: 100%;
+}
+
+.technician-history summary {
+  cursor: pointer;
+}
+
+.technician-alert {
+  border-left: 3px solid #e9775b;
+  padding-inline-start: 12px;
+}
+
+.task-catalog-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+
+.task-catalog-form label {
+  display: grid;
+  flex: 1 1 180px;
+  gap: 7px;
+}
+
+@media (max-width: 560px) {
+  .technician-fields, .technician-summary { grid-template-columns: 1fr; }
+  .technician-submit { width: 100%; }
+}

@@ -13,7 +13,6 @@ import {
   CartesianGrid,
 } from "recharts";
 import {
-  Shield,
   LayoutDashboard,
   Radio,
   Activity,
@@ -29,7 +28,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { faults, faultLabels, taskLabels, profiles } from "./domain.js";
+import { faults, faultLabels, profiles } from "./domain.js";
 import { api, useRealtime, date } from "./client.js";
 import { DeviceLocation, PositionDetails } from "./PositionDetails.jsx";
 import {
@@ -40,6 +39,11 @@ import {
 import { AlertModal } from "./AlertModal.jsx";
 import { DeviceMap } from "./DeviceMap.jsx";
 import { WearableDashboard } from "./WearableDashboard.jsx";
+import { BrandMark } from "./BrandMark.jsx";
+import { Login } from "./Login.jsx";
+import { ActiveWork, WorkSetup } from "./TechnicianWork.jsx";
+import { TaskSelect } from "./WorkSelect.jsx";
+import { taskName } from "./work.js";
 import "./style.css";
 const statuses = {
   warning: "Aviso",
@@ -51,22 +55,6 @@ const statuses = {
 function Badge({ children, danger = false }) {
   return (
     <span className={"badge " + (danger ? "danger" : "good")}>{children}</span>
-  );
-}
-function TaskSelect({ value, onChange, name = "task" }) {
-  return (
-    <select
-      aria-label="Tipo de tarefa"
-      name={name}
-      value={value}
-      onChange={(e) => onChange?.(e.target.value)}
-    >
-      {Object.entries(taskLabels).map(([id, label]) => (
-        <option key={id} value={id}>
-          {label}
-        </option>
-      ))}
-    </select>
   );
 }
 function Theme() {
@@ -87,74 +75,8 @@ function Theme() {
     </button>
   );
 }
-function Login({ onLogin }) {
-  const [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  return (
-    <div className="login">
-      <section className="panel">
-        <div className="panel-head">
-          <Shield className="accent" />
-          <Theme />
-        </div>
-        <div className="form-stack">
-          <h1>LoRa Guardian</h1>
-          <p>Acompanhamento de técnicos em trabalho isolado.</p>
-          <form
-            className="form-stack"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setBusy(true);
-              setError("");
-              const d = new FormData(e.currentTarget);
-              try {
-                onLogin(await api("auth/login", Object.fromEntries(d)));
-              } catch (e) {
-                setError(e.message);
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            <label>
-              Email
-              <input
-                autoComplete="username"
-                name="email"
-                type="email"
-                required
-                placeholder="tecnico1@guardian.local"
-              />
-            </label>
-            <label>
-              Palavra-passe
-              <input
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-              />
-            </label>
-            {error && (
-              <p role="alert" className="orange">
-                {error}
-              </p>
-            )}
-            <button className="primary" disabled={busy}>
-              {busy ? "A entrar…" : "Entrar"}
-            </button>
-          </form>
-          <p>
-            Contas individuais de demonstração. Consulta o README para os
-            acessos locais.
-          </p>
-        </div>
-      </section>
-    </div>
-  );
-}
 function Mobile({ user, onLogout }) {
-  const { state, connected } = useRealtime(),
+  const { state, connected, ready } = useRealtime(),
     key = "guardian-pending-" + user.id;
   const [pending, setPending] = useState(() => {
     try {
@@ -165,6 +87,7 @@ function Mobile({ user, onLogout }) {
       }
       if (item?.body) {
         delete item.body.location;
+        delete item.body.responsibleId;
         localStorage.setItem(key, JSON.stringify(item));
       }
       return item;
@@ -173,21 +96,27 @@ function Mobile({ user, onLogout }) {
     }
   });
   const [error, setError] = useState(""),
-    [syncing, setSyncing] = useState(false);
+    [syncing, setSyncing] = useState(false),
+    [confirmedWork, setConfirmedWork] = useState(null);
   const lock = useRef(false),
     queueRef = useRef(pending);
   queueRef.current = pending;
-  const work = state.sessions.find((s) => !s.endedAt),
-    tech = state.technicians[0],
-    device = state.devices.find((d) => d.id === tech?.deviceId);
+  const serverWork = state.sessions.find((session) => !session.endedAt);
+  const confirmedVersion = state.sessions.find((session) => session.id === confirmedWork?.id)?.version ?? 0;
+  const work = confirmedWork && confirmedVersion < confirmedWork.version
+    ? (confirmedWork.endedAt ? null : confirmedWork)
+    : serverWork;
+  const device = state.devices.find((d) => d.id === work?.deviceId);
   async function sync(item = queueRef.current) {
     if (!item || lock.current) return;
     lock.current = true;
     setSyncing(true);
     setError("");
     try {
-      await api(item.path, item.body);
+      const result = await api(item.path, item.body);
+      if (result.work) setConfirmedWork(result.work);
       localStorage.removeItem(key);
+      queueRef.current = null;
       setPending(null);
     } catch (e) {
       setError(
@@ -229,25 +158,25 @@ function Mobile({ user, onLogout }) {
       });
   }
   return (
-    <div className="mobile">
-      <header>
-        <strong>LoRa Guardian</strong>
+    <div className="technician-shell">
+      <header className="technician-header">
+        <div className="guardian-wordmark">
+          <BrandMark />
+          <strong>LoRa Guardian</strong>
+        </div>
         <div className="header-actions">
           <Theme />
           <button onClick={onLogout}>Sair</button>
         </div>
       </header>
-      <div className="content">
-        <div className="eyebrow">ÁREA DO TÉCNICO</div>
-        <h1>Olá, {user.name.split(" ")[0]}</h1>
-        <p>
-          {connected
-            ? "Ligação ao escritório disponível"
-            : "Sem ligação ao escritório · alterações podem ficar pendentes"}
-        </p>
+      <main className="technician-main">
+        <div className="technician-status">
+          <strong>Bem-vindo, {user.name}!</strong>
+          <p role="status">{connected ? "Ligação em tempo real ativa" : "Ligação em tempo real indisponível"}</p>
+        </div>
         {pending && (
           <div className="notice">
-            <strong>{syncing ? "A sincronizar…" : "Alteração pendente"}</strong>
+            <strong role="status">{syncing ? "A sincronizar…" : "Alteração pendente"}</strong>
             <p>
               Guardada neste navegador às {date(pending.queuedAt)}. Aguarda
               sincronização antes de registar outra alteração.
@@ -273,179 +202,15 @@ function Mobile({ user, onLogout }) {
             {error}
           </p>
         )}
-        <section className="panel">
-          <div className="panel-head">
-            <div>
-              <h2>Dispositivo atribuído</h2>
-              <p>
-                {device?.name ??
-                  (tech ? "Sem dispositivo atribuído" : "A carregar…")}{" "}
-                · {device?.id}
-              </p>
-            </div>
-            <Badge>
-              {device
-                ? device.source === "real"
-                  ? "Real · LoRaWAN"
-                  : "Simulado"
-                : "Não atribuído"}
-            </Badge>
-          </div>
-          <div className="form-stack">
-            <p>
-              Identidade LoRaWAN:{" "}
-              {device
-                ? device.source === "real"
-                  ? (device.devEui ?? "DevEUI por associar")
-                  : "Simulado"
-                : "Não atribuído"}
-              . Último contacto: {date(device?.latest?.event_type ? device.lastSeen : null)}. O botão faz
-              SOS imediato no estado normal; uma suspeita automática só pode
-              ser cancelada localmente durante a janela de 7 segundos.
-            </p>
-            <DeviceLocation device={device?.latest?.event_type ? device : { ...device, latest: null, lastSeen: null, gpsReport: null, lastGpsFix: null }} />
-          </div>
-        </section>
-        {!work ? (
-          <section className="panel">
-            <div className="panel-head">
-              <h2>Iniciar trabalho</h2>
-            </div>
-            <form
-              className="form-stack"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const d = new FormData(e.currentTarget);
-                submit("work/start", {
-                  task: d.get("task"),
-                  site: d.get("site"),
-                  responsibleId: d.get("responsibleId"),
-                  durationMinutes: Number(d.get("durationMinutes")),
-                  occurredAt: new Date().toISOString(),
-                });
-              }}
-            >
-              <label>
-                Tipo de trabalho
-                <TaskSelect />
-              </label>
-              <label>
-                Local de trabalho
-                <input
-                  name="site"
-                  required
-                  maxLength={160}
-                  placeholder="Ex.: Poste 12, zona industrial"
-                />
-              </label>
-              <label>
-                Duração prevista em minutos
-                <input
-                  name="durationMinutes"
-                  type="number"
-                  min="1"
-                  max="1440"
-                  defaultValue="60"
-                  required
-                />
-              </label>
-              <label>
-                Responsável
-                <select name="responsibleId" required>
-                  {state.responsibles.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                className="primary"
-                disabled={
-                  !!pending ||
-                  syncing ||
-                  !tech?.deviceId ||
-                  (device?.source === "real" && !device.devEui)
-                }
-              >
-                Iniciar sessão de trabalho
-              </button>
-            </form>
-          </section>
+        {!ready && !confirmedWork ? (
+          <p role="status">A aguardar os trabalhos e o catálogo da central.</p>
+        ) : work ? (
+          <ActiveWork key={work.id} work={work} device={device} tasks={state.tasks}
+            alerts={state.alerts} pending={!!pending} onAction={action} />
         ) : (
-          <section className="panel">
-            <div className="panel-head">
-              <div>
-                <h2>Trabalho em curso</h2>
-                <p>{work.site}</p>
-              </div>
-              <Badge>{taskLabels[work.task]}</Badge>
-            </div>
-            <div className="form-stack">
-              <p>
-                Início: {date(work.startedAt)}
-                <br />
-                Fim previsto: {date(work.expectedEndAt)}
-                <br />
-                Responsável:{" "}
-                {
-                  state.responsibles.find((r) => r.id === work.responsibleId)
-                    ?.name
-                }
-                <br />
-                Última sincronização: {date(work.lastMobileSyncAt)}
-              </p>
-              <label>
-                Mudar de tarefa
-                <TaskSelect
-                  value={work.task}
-                  onChange={(task) => action("task", { task })}
-                />
-              </label>
-              <button
-                disabled={!!pending || syncing}
-                onClick={() => action("extend", { minutes: 30 })}
-              >
-                Prolongar 30 minutos
-              </button>
-              <button
-                disabled={!!pending || syncing}
-                onClick={() => action("finish")}
-              >
-                Terminar trabalho
-              </button>
-              <details>
-                <summary>Histórico da sessão</summary>
-                {work.events.map((e) => (
-                  <p key={e.id}>
-                    {date(e.at)} · {e.detail}
-                  </p>
-                ))}
-              </details>
-            </div>
-          </section>
+          <WorkSetup tasks={state.tasks} pending={!!pending} onStart={(body) => submit("work/start", body)} />
         )}
-        <section className="panel">
-          <div className="panel-head">
-            <h2>Emergências do wearable</h2>
-          </div>
-          {state.alerts
-            .filter((a) => !a.resolvedAt && ["manual_sos", "automatic_alarm"].includes(a.kind))
-            .map((a) => (
-              <div className="form-stack incident" key={a.id}>
-                <strong>{a.kind === "manual_sos" ? "SOS manual" : "Emergência automática"}</strong>
-                <Badge danger>{statuses[a.status]}</Badge>
-                <p>
-                  O operador acompanha e encerra o incidente. O buzzer
-                  silenciar após 30 segundos não encerra a emergência no wearable.
-                </p>
-              </div>
-            ))}
-          {!state.alerts.some((a) => !a.resolvedAt) && (
-            <p className="empty">Sem incidentes abertos.</p>
-          )}
-        </section>
-      </div>
+      </main>
     </div>
   );
 }
@@ -480,10 +245,7 @@ function IncidentList({ alerts, state, send, busy }) {
                 {s
                   ? s.site +
                     " · " +
-                    taskLabels[a.task ?? s.task] +
-                    " · Responsável: " +
-                    state.responsibles.find((r) => r.id === s.responsibleId)
-                      ?.name
+                    taskName(state.tasks, a.task ?? s.task)
                   : "Sem sessão de trabalho associada"}
               </p>
               {a.devEui && <p>DevEUI no incidente: {a.devEui}</p>}
@@ -634,7 +396,6 @@ function Office({ user, onLogout }) {
             <tr>
               <th>Técnico / local</th>
               <th>Tarefa</th>
-              <th>Responsável</th>
               <th>Horário</th>
               <th>Localização disponível</th>
             </tr>
@@ -652,13 +413,7 @@ function Office({ user, onLogout }) {
                   <small>{s.site}</small>
                   <Badge>{s.endedAt ? "Terminada" : "Em curso"}</Badge>
                 </td>
-                <td>{taskLabels[s.task]}</td>
-                <td>
-                  {
-                    state.responsibles.find((r) => r.id === s.responsibleId)
-                      ?.name
-                  }
-                </td>
+                <td>{taskName(state.tasks, s.task)}</td>
                 <td>
                   {date(s.startedAt)}
                   <small>Fim previsto: {date(s.expectedEndAt)}</small>
@@ -840,7 +595,7 @@ function Office({ user, onLogout }) {
       <AlertModal state={state} onOpen={() => setPage("Alertas")} />
       <aside>
         <div className="brand">
-          <Shield className="accent" />
+          <BrandMark />
           <span>
             LoRa <b>Guardian</b>
             <small>TRABALHO ISOLADO</small>
@@ -1099,7 +854,7 @@ function Office({ user, onLogout }) {
                 <div className="sim-grid">
                   <div>
                     <h3>1 · Dispositivos e sessões fictícias</h3>
-                    <TaskSelect value={task} onChange={setTask} />
+                    <TaskSelect tasks={state.tasks} value={task} onChange={setTask} aria-label="Tipo de trabalho" />
                     {state.devices
                       .filter((d) => d.source === "simulated")
                       .map((d) => (
@@ -1142,7 +897,6 @@ function Office({ user, onLogout }) {
                                     operationId: crypto.randomUUID(),
                                     task,
                                     site: "Zona de ensaio controlada",
-                                    responsibleId: state.responsibles[0]?.id,
                                     durationMinutes: 1,
                                   })
                                 }
@@ -1225,7 +979,7 @@ function Office({ user, onLogout }) {
                     <tbody>
                       {Object.entries(profiles).map(([id, p]) => (
                         <tr key={id}>
-                          <td>{taskLabels[id]}</td>
+                          <td>{taskName(state.tasks, id)}</td>
                           <td>{p.inactivitySeconds} s</td>
                           <td>{p.confirmationSeconds} s</td>
                           <td>{p.heartRateLimit} bpm · apenas sinal válido</td>
@@ -1296,16 +1050,20 @@ function Office({ user, onLogout }) {
 }
 function Application() {
   const [user, setUser] = useState(null),
-    [loading, setLoading] = useState(true);
+    [sessionStatus, setSessionStatus] = useState("checking");
   useEffect(() => {
-    api("auth/me")
-      .then(setUser)
-      .catch(() => {})
-      .finally(() => setLoading(false));
+    api("auth/me", undefined, { signal: AbortSignal.timeout(10000) }).then(
+      (currentUser) => {
+        setUser(currentUser);
+        setSessionStatus("ready");
+      },
+      (error) => setSessionStatus(error.status === 401 ? "ready" : "unavailable"),
+    );
   }, []);
   async function logout() {
     try {
       await api("auth/logout", {});
+      setSessionStatus("ready");
       setUser(null);
     } catch {
       window.alert(
@@ -1313,8 +1071,7 @@ function Application() {
       );
     }
   }
-  if (loading) return <p className="empty">A carregar…</p>;
-  if (!user) return <Login onLogin={setUser} />;
+  if (!user) return <Login onLogin={setUser} sessionStatus={sessionStatus} themeControl={<Theme />} />;
   return user.role === "operator" ? (
     <WearableDashboard key={user.id} user={user} onLogout={logout} />
   ) : (

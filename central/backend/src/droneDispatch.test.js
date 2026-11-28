@@ -42,6 +42,7 @@ test('weather sends rounded coordinates, caches requests and rejects bad or miss
 });
 async function fixture(){
   const v=values(),engine=new Engine();engine.seed();engine.alerts=[v.alert];
+  engine.registerDevice({id:v.alert.deviceId,name:'Wearable de ensaio',source:'simulated'},'Teste');
   const auth=new Auth(engine.technicians,'test-password');let saveFails=false;
   const weather={get:async()=>structuredClone(v.weather)};
   const drone={snapshot:()=>structuredClone(v.drone)};

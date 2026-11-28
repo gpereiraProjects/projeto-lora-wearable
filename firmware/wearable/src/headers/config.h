@@ -58,7 +58,7 @@ constexpr float MAGNITUDE_MAXIMA_TESTE_ACELEROMETRO_G = 1.5f;
 constexpr float VARIACAO_MAXIMA_TESTE_ACELEROMETRO_G = 0.3f;
 
 // Tempos dos eventos e da interface.
-constexpr uint32_t PERIODO_SINAL_MS = 30UL * 60UL * 1000UL;
+constexpr uint32_t PERIODO_SINAL_MS = 5UL * 60UL * 1000UL;
 constexpr uint32_t JANELA_CANCELAMENTO_MS = 7000;
 constexpr uint32_t PRESSAO_CANCELAMENTO_MS = 2000;
 constexpr uint32_t DURACAO_ECRA_CANCELAMENTO_MS = 2000;

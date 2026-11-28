@@ -1,6 +1,6 @@
 # Integração LoRaWAN — TTN por MQTT
 
-O backend subscreve uplinks MQTT da TTN e descodifica o payload FPort 3 v1 de 24 bytes. O ensaio isolado de 24 de novembro confirmou uplinks FPort 3 e o downlink de reposição pela consola TTN. A receção desses eventos pelo dashboard e a reposição iniciada pelo operador ainda precisam de evidência integrada. [Validação](../../../docs/validation.md)
+O backend subscreve uplinks MQTT da TTN e descodifica o payload FPort 3 v1 de 24 bytes. O ensaio isolado de 24 de novembro confirmou uplinks FPort 3 e o downlink de reposição pela consola TTN. O grupo reportou receção de dados no dashboard após associar o DevEUI. Falta registar a confirmação de uma reposição iniciada pelo operador. [Validação](../../../docs/validation.md)
 
 ## Percurso dos dados
 

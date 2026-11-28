@@ -1,16 +1,17 @@
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+
+export function passwordRecord(password) {
+  const salt = randomBytes(16);
+  return { salt, hash: scryptSync(password, salt, 64) };
+}
+
 export class Auth {
   accounts = [];
   sessions = new Map();
   constructor(technicians, password) {
+    if (password === undefined) return;
     const add = (email, user) => {
-      const salt = randomBytes(16);
-      this.accounts.push({
-        email,
-        salt,
-        hash: scryptSync(password, salt, 64),
-        user,
-      });
+      this.accounts.push({ email, ...passwordRecord(password), user });
     };
     add("operador@guardian.local", {
       id: "operator",
@@ -27,6 +28,9 @@ export class Auth {
   }
   login(email, password) {
     const a = this.accounts.find((a) => a.email === email.toLowerCase());
+    return this.loginAccount(a, password);
+  }
+  loginAccount(a, password) {
     const salt = a?.salt ?? Buffer.alloc(16);
     const hash = scryptSync(password, salt, 64);
     if (!a || !timingSafeEqual(a.hash, hash)) return null;
@@ -58,5 +62,22 @@ export class Auth {
       .find((s) => s.startsWith("guardian_session="))
       ?.slice("guardian_session=".length);
     if (token) this.sessions.delete(token);
+  }
+}
+
+export class PostgresAuth extends Auth {
+  constructor(pool) {
+    super();
+    this.pool = pool;
+  }
+  async login(email, password) {
+    const { rows: [row] } = await this.pool.query(
+      "SELECT id, name, role, password_salt, password_hash FROM users WHERE email = $1 AND password_hash IS NOT NULL",
+      [email.toLowerCase()],
+    );
+    if (!row) return this.loginAccount(null, password);
+    const { id, name, role, password_salt: salt, password_hash: hash } = row;
+    const user = { id, name, role, ...(role === "technician" ? { technicianId: id } : {}) };
+    return this.loginAccount({ user, salt, hash }, password);
   }
 }

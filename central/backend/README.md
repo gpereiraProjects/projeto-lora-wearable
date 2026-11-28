@@ -26,6 +26,28 @@ Executar `npm run dev` para arrancar em desenvolvimento com watch ou `npm start`
 
 O `compose.yaml` mantém o nome de projeto `lora-guardian` e o volume persistente anterior. `npm run db:down` para os contentores sem apagar os dados. O modo demo não exige Docker.
 
+Também podes usar uma instalação local do PostgreSQL. No pgAdmin, liga ao servidor em `127.0.0.1:5432` (ou à porta que configuraste), cria um utilizador PostgreSQL com login e uma base `guardian` da qual esse utilizador é proprietário. O backend cria as tabelas automaticamente. Exemplo de configuração em `central/backend/.env`:
+
+```dotenv
+STORAGE=postgres
+DATABASE_URL=postgresql://guardian_app:<PASSWORD_URL_ENCODED>@127.0.0.1:5432/guardian
+HOST=127.0.0.1
+PORT=3001
+WEARABLE_ASSOCIATION_RADIUS_M=50
+```
+
+Adapta a porta para `55432` se usares o Docker Compose do projeto. Mantém no mesmo ficheiro a configuração TTN existente. Codifica os caracteres reservados da palavra-passe do PostgreSQL na URL (por exemplo, `@` torna-se `%40`).
+
+Cria as contas da aplicação uma vez antes de arrancar ou reinicia o backend após as criar:
+
+```sh
+npm run user:create -- operator operador@guardian.local "Operador"
+npm run user:create -- technician tecnico@guardian.local "Técnico"
+npm start
+```
+
+Cada comando pede uma palavra-passe de pelo menos 12 caracteres, sem a mostrar no terminal. Em PostgreSQL, as contas ficam em `users`, com hash e salt, os wearables ficam em `devices`, os trabalhos em `work_sessions` e o catálogo em `task`. Na migração, o backend passa os dispositivos e trabalhos existentes do documento de estado para as tabelas. A conta de um técnico anterior pode ser ativada com o mesmo email para preservar a ligação a esses trabalhos.
+
 ## Organização
 
 ```text
@@ -35,6 +57,8 @@ backend/
 │   ├── app.js            # API HTTP, permissões e WebSocket
 │   ├── auth.js           # Contas e sessões
 │   ├── engine.js         # Dispositivos, trabalhos, simulador e alertas
+│   ├── enterpriseSimulation.js  # Cenários, ciclos e observações da simulação empresarial
+│   ├── simulationReport.js     # Métricas e folhas do relatório Excel
 │   ├── ttnMqtt.js        # Subscrição MQTT de uplinks TTN
 │   ├── ttnUplink.js      # Descodificação FPort 3 do envelope TTN
 │   ├── wearable.js       # Contrato e validação dos eventos FPort 3
@@ -42,8 +66,9 @@ backend/
 │   ├── store.js          # PostgreSQL
 │   ├── domain/contracts.js  # Validação dos dados com Zod
 │   └── *.test.js         # Testes do sistema
-├── scripts/              # Verificações de sintaxe e persistência
-├── docs/                 # Documentação e apresentação original
+├── scripts/              # Contas, verificações e ferramentas de integração
+├── migrations/           # GPS do drone, contas, wearables, trabalhos e catálogo
+├── docs/                 # Guias da TTN e dos percursos de drone
 ├── compose.yaml
 └── .env.demo
 ```
@@ -52,7 +77,7 @@ Sem workspaces npm ou pasta partilhada. A API é responsável pelos contratos, v
 
 ## Contas de demonstração
 
-Operador: `operador@guardian.local`. Técnico real inicial: `tecnico1@guardian.local`. Técnicos simulados: `tecnico2@guardian.local` a `tecnico6@guardian.local`. Palavra-passe local: `CHANGE_ME_DEV_ONLY`, configurável por `DEMO_PASSWORD`. As contas são fictícias; não existe ainda gestão de contas para produção. As sessões expiram após oito horas e são invalidadas ao reiniciar a API.
+Em modo memória, o operador de demonstração é `operador@guardian.local`; os técnicos de demonstração são `tecnico1@guardian.local` a `tecnico6@guardian.local`. A palavra-passe local é `CHANGE_ME_DEV_ONLY`, configurável por `DEMO_PASSWORD`. Em ambos os modos, as sessões de login expiram após oito horas e são invalidadas ao reiniciar a API.
 
 ## Verificar
 
@@ -66,19 +91,39 @@ O último comando exige PostgreSQL e permissão para criar bases. Cria uma base 
 
 ## Integração e limites
 
+### Trabalhos dos técnicos
+
+Em PostgreSQL, o técnico envia `POST /api/work/start` com `operationId`, `task`, `site`, `durationMinutes` e `plannedLocation: { latitude, longitude }`. O operador adiciona tipos de trabalho através de `POST /api/tasks` com `{ name }`. A migração `003-task-catalog.sql` cria o catálogo `task (id, name)`, conserva os quatro tipos iniciais e liga os registos existentes através de `work_sessions.task_id`. A origem pode ser indicada em `deviceSource` (`real` por defeito ou `simulated` para ensaios).
+
+Uma sessão com ponto marcado começa com `deviceId: null` e `associationStatus: "pending"`. Um heartbeat recebido após o início, com GPS válido e idade total até 60 segundos, torna candidato um wearable livre da origem escolhida dentro do raio configurado. A API observa os candidatos pelo menos 15 segundos antes de fixar uma associação única. Uma ambiguidade mantém a sessão sem wearable. A associação mantém-se até ao fim do trabalho. O ponto marcado pelo técnico continua disponível como referência.
+
+O estado da API inclui os trabalhos e, para cada prazo excedido, um alerta `overdue` ligado à sessão, mesmo quando o wearable ainda está por associar. O prazo e a associação são verificados no backend a cada três segundos.
+
 ### Dashboard e simulador FPort 3
 
 O backend valida os cinco eventos FPort 3 v1 (`manual_sos`, `automatic_alarm`, `cancelled`, `heartbeat`, `reset_normal`), recebe uplinks TTN por MQTT e descodifica o payload binário de 24 bytes. O simulador emite os eventos normais sem inventar dados para dispositivos reais.
 
-O limiar de contacto em falta inicia-se em 75 minutos e pode ser alterado pelo operador entre 31 e 1440 minutos. Heartbeats simulados são gerados inicialmente e depois a cada 30 minutos. Pausar um protótipo simulado interrompe o contacto periódico; o simulador também permite enviar eventos manuais para testar estados. Em modo de demonstração em memória, o estado perde-se ao reiniciar.
+O operador regista os wearables reais com ID interno, nome e DevEUI único. O registo manual e o ensaio empresarial disponibilizam os wearables simulados. No arranque, o backend retira os cinco dispositivos simulados de exemplo das versões anteriores. Os que estão ligados a trabalhos ou ocorrências são arquivados para preservar o histórico.
 
-Endpoints autenticados do operador: `POST /api/settings/contact` (`minutes`), `POST /api/simulator/:id/configure` (posição, validade GPS/BPM/UTC e pausa), `POST /api/simulator/:id/event` (tipo e causa) e `POST /api/simulator/:id/restart`. Os controlos antigos de cenários/«Estou bem» foram desativados na API por não corresponderem ao FPort 3.
+O prazo do aviso de contacto em falta é de 11 minutos por defeito e pode ser alterado pelo operador entre 6 e 1440 minutos. No primeiro arranque com esta versão, um valor antigo de 75 minutos passa para 11 minutos. Heartbeats simulados são gerados inicialmente e depois a cada 5 minutos. Pausar um protótipo simulado interrompe o contacto periódico. O simulador também permite enviar eventos manuais para testar estados. Em modo de demonstração em memória, o estado perde-se ao reiniciar.
+
+**Iniciar Simulação** cria entre 50 e 200 trabalhos em simultâneo, com 15 a 90 minutos de duração. Cada trabalho tem um técnico fictício, um wearable próprio e coordenadas sorteadas em zonas de Portugal Continental. Os cenários são sorteados por trabalho com as probabilidades de 15% de queda, 10% de irregularidade cardíaca, 5% das duas causas, 10% de perda de um heartbeat, 5% de desconexão e 55% de funcionamento normal. Em emergência, a emissão periódica desse wearable fica suspensa.
+
+**Terminar Simulação** contabiliza os trabalhos ainda ativos como interrompidos no Excel e apaga dispositivos, técnicos fictícios, trabalhos, incidentes, telemetria e métricas desse ensaio. Em PostgreSQL a limpeza e a gravação do estado ocorrem na mesma transação. A latência de incidentes no Excel é medida entre a geração no backend e a primeira confirmação da interface de um operador com os dados simulados visíveis. O relatório é entregue na resposta ao pedido de término.
+
+| Função | Rotas autenticadas do operador |
+| --- | --- |
+| Simulação empresarial | `POST /api/simulation/start`, `POST /api/simulation/:id/observations` e `POST /api/simulation/:id/stop`, que devolve o Excel após a limpeza. |
+| Controlo de um wearable simulado | `POST /api/simulator/:id/configure` para posição, validade e pausa, `POST /api/simulator/:id/event` para tipo e causa e `POST /api/simulator/:id/restart`. Abrange wearables registados manualmente e os da simulação empresarial em curso. |
+| Limiar de contacto | `POST /api/settings/contact` com `minutes`. |
+
+No ensaio empresarial, o Excel distingue os incidentes e heartbeats forçados pelo operador dos previstos pelo agendamento. Se chegar a hora de um alarme agendado para um wearable já em emergência, o alarme é registado no resumo como omitido e os restantes cenários prosseguem.
 
 Percurso dos uplinks: **dispositivo → SenseCAP M2 EU868 → The Things Stack Sandbox → MQTT do backend → dashboard por WebSocket**. [Gateway](../../docs/gateway.md)
 
 Para ligar o MQTT, criar ou editar `.env` na pasta do backend e definir `TTN_MQTT_ENABLED`, `TTN_MQTT_API_KEY`, `TTN_APPLICATION_ID` e `TTN_MQTT_URL` conforme o [guia de integração](docs/integracao.md). O cliente usa uma ligação TLS de saída, subscreve `v3/grupo4-pratica2@ttn/devices/+/up` com QoS 0 e volta a subscrever após reconexão. O backend valida FPort 3, a identidade da aplicação e do dispositivo, o DevEUI registado e o payload binário antes de atualizar os incidentes.
 
-O operador envia `RESET_NORMAL` pela API HTTPS da TTN com `TTN_API_KEY`. A confirmação chega por MQTT num evento `reset_normal` com o ID da emergência. O ensaio isolado confirmou o rádio a partir da consola TTN. Falta confirmar o percurso iniciado no dashboard. [Guia do downlink](TTN_DOWNLINK.md) · [Resultados](../../docs/validation.md)
+O operador envia `RESET_NORMAL` pela API HTTPS da TTN com `TTN_API_KEY`. A confirmação chega por MQTT num evento `reset_normal` com o ID da emergência. O ensaio isolado confirmou o rádio a partir da consola TTN. A validação do percurso iniciado no dashboard continua pendente. [Guia do downlink](TTN_DOWNLINK.md) · [Resultados](../../docs/validation.md)
 
 O cancelamento de suspeita fica em auditoria. O operador assume e encerra incidentes ativos. A execução [ArduPilot SITL](docs/sitl-execution.md) é experimental e está desativada por omissão. Há também [ingestão HTTPS do GPS do RoboMaster TT](docs/esp32-tt-gps.md) e um [diagnóstico do Tello no solo](docs/tello-ground-test.md).
 

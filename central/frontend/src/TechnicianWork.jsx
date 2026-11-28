@@ -1,0 +1,205 @@
+import { useEffect, useRef, useState } from "react";
+import { Clock3, MapPin, Radio } from "lucide-react";
+import { date } from "./client.js";
+import { WorkLocationPicker } from "./WorkLocationPicker.jsx";
+import { WorkMap } from "./WorkMap.jsx";
+import { TaskSelect, WorkSelect } from "./WorkSelect.jsx";
+import { formatWorkLocation, parseWorkLocation, remainingTime, taskName, wearableAssociation, workPosition } from "./work.js";
+import "./TechnicianWork.css";
+
+function WorkFieldError({ id, message }) {
+  return message && <p id={id} className="technician-error">{message}</p>;
+}
+
+export function WorkSetup({ tasks, pending, onStart }) {
+  const [coordinates, setCoordinates] = useState({ latitude: "", longitude: "" });
+  const [errors, setErrors] = useState({});
+  const location = useRef(null);
+  const focusTarget = useRef(null);
+  const point = parseWorkLocation(coordinates);
+
+  useEffect(() => {
+    focusTarget.current?.focus();
+    focusTarget.current = null;
+  }, [errors]);
+
+  function editField(event) {
+    const { name } = event.target;
+    if (errors[name]) setErrors((current) => ({ ...current, [name]: "" }));
+  }
+
+  function start(event) {
+    event.preventDefault();
+    if (pending || !tasks.length) return;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const task = fields.get("task");
+    const duration = form.elements.durationMinutes;
+    const durationMinutes = duration.valueAsNumber;
+    const site = fields.get("site").trim();
+    const deviceSource = fields.get("deviceSource");
+    const problems = {};
+
+    if (!tasks.some((option) => option.id === task)) problems.task = "Seleciona um tipo de trabalho.";
+    if (!duration.value && !duration.validity.badInput) problems.durationMinutes = "Indica a duração prevista.";
+    else if (!Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 1440)
+      problems.durationMinutes = "Indica um número inteiro entre 1 e 1440 minutos.";
+    if (!site) problems.site = "Indica o local de trabalho.";
+    if (deviceSource !== "real" && deviceSource !== "simulated") problems.deviceSource = "Seleciona a origem do wearable.";
+    if (!point) problems.location = "Marca o local no mapa ou introduz coordenadas válidas.";
+
+    const first = Object.keys(problems)[0];
+    if (first) {
+      focusTarget.current = first === "location" ? location.current : form.elements.namedItem(first);
+      setErrors(problems);
+      return;
+    }
+
+    setErrors({});
+    onStart({
+      task,
+      site,
+      durationMinutes,
+      deviceSource,
+      occurredAt: new Date().toISOString(),
+      plannedLocation: point,
+    });
+  }
+
+  return (
+    <section className="technician-card" aria-labelledby="work-setup-title">
+      <h1 id="work-setup-title">Iniciar trabalho</h1>
+      {!tasks.length && <p role="status">A aguardar os tipos de trabalho.</p>}
+      <form className="technician-form" noValidate onSubmit={start} onChange={editField}>
+        <div className="technician-fields">
+          <div className="technician-field">
+            <label htmlFor="work-task">Tipo de trabalho</label>
+            <TaskSelect id="work-task" tasks={tasks} disabled={!tasks.length || pending} required
+              aria-invalid={!!errors.task} aria-describedby={errors.task ? "work-task-error" : undefined} />
+            <WorkFieldError id="work-task-error" message={errors.task} />
+          </div>
+          <div className="technician-field">
+            <label htmlFor="work-duration">Duração prevista (minutos)</label>
+            <input id="work-duration" name="durationMinutes" type="number" min="1" max="1440" defaultValue="60" required
+              aria-invalid={!!errors.durationMinutes} aria-describedby={errors.durationMinutes ? "work-duration-error" : undefined} />
+            <WorkFieldError id="work-duration-error" message={errors.durationMinutes} />
+          </div>
+        </div>
+        <div className="technician-field">
+          <label htmlFor="work-site">Local de trabalho</label>
+          <input id="work-site" name="site" placeholder="Ex.: Poste 12, zona industrial" maxLength={160} required
+            aria-invalid={!!errors.site} aria-describedby={errors.site ? "work-site-error" : undefined} />
+          <WorkFieldError id="work-site-error" message={errors.site} />
+        </div>
+        <div className="technician-field">
+          <label htmlFor="work-source">Origem do wearable</label>
+          <WorkSelect id="work-source" name="deviceSource" defaultValue="real" required
+            aria-invalid={!!errors.deviceSource} aria-describedby={errors.deviceSource ? "work-source-error work-source-help" : "work-source-help"}>
+            <option value="real">Real</option>
+            <option value="simulated">Simulação</option>
+          </WorkSelect>
+          <small id="work-source-help">Escolhe «Simulação» para ensaiar sem um equipamento físico.</small>
+          <WorkFieldError id="work-source-error" message={errors.deviceSource} />
+        </div>
+        <div ref={location} tabIndex={-1} role="group" aria-label="Localização do trabalho"
+          aria-describedby={!point && errors.location ? "work-location-error" : undefined}>
+          <WorkLocationPicker coordinates={coordinates} point={point} onChange={setCoordinates} />
+          <WorkFieldError id="work-location-error" message={!point && errors.location} />
+        </div>
+        <button className="primary technician-submit" disabled={pending || !tasks.length}>Iniciar trabalho</button>
+      </form>
+    </section>
+  );
+}
+
+export function ActiveWork({ work, device, tasks, alerts, pending, onAction }) {
+  const [now, setNow] = useState(Date.now);
+  const [confirmFinish, setConfirmFinish] = useState(false);
+  const heading = useRef(null);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    heading.current?.focus({ preventScroll: true });
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const association = wearableAssociation(work, device);
+  const { point, label, receivedAt, lastKnown } = workPosition(work, device, now);
+  const overdue = now >= Date.parse(work.expectedEndAt);
+  const emergencies = alerts.filter((alert) => alert.sessionId === work.id && !alert.resolvedAt &&
+    (alert.kind === "manual_sos" || alert.kind === "automatic_alarm"));
+
+  return (
+    <>
+      <section className="technician-card technician-active" aria-labelledby="active-work-title">
+        <div className="technician-active-heading">
+          <div>
+            <h1 id="active-work-title" tabIndex={-1} ref={heading}>Tarefa a decorrer</h1>
+            <p><strong>{taskName(tasks, work.task)}</strong> · {work.site}</p>
+          </div>
+          <span className={`badge ${overdue ? "work-badge-warning" : "good"}`}>{overdue ? "Em atraso" : "Em curso"}</span>
+        </div>
+        <div className="technician-summary">
+          <div className="technician-metric">
+            <Clock3 size={19} aria-hidden="true" />
+            <div>
+              <h2>Tempo restante</h2>
+              <strong className="technician-countdown" role="timer" aria-label="Tempo restante">{remainingTime(work.expectedEndAt, now)}</strong>
+              <p>{overdue ? "O tempo previsto terminou." : `Fim previsto às ${date(work.expectedEndAt)}`}</p>
+            </div>
+          </div>
+          <div className="technician-metric" role="status">
+            <Radio size={19} aria-hidden="true" />
+            <div>
+              <h2>{association.label}</h2>
+              <p>{association.detail}</p>
+              {device?.lastSeen && <small>Último contacto: {date(device.lastSeen)}</small>}
+            </div>
+          </div>
+        </div>
+        <div className="technician-position">
+          <h2><MapPin size={18} aria-hidden="true" /> {label}</h2>
+          {point ? (
+            <>
+              <p>{formatWorkLocation(point)}{receivedAt ? ` · Recebida às ${date(receivedAt)}` : ""}</p>
+              {lastKnown && <p>Última posição conhecida, sem confirmação de uma posição atual.</p>}
+              <WorkMap point={point} label={label + " no mapa"} />
+            </>
+          ) : <p>Este trabalho ainda está sem posição no mapa.</p>}
+        </div>
+        <div className="technician-active-actions">
+          <label htmlFor="work-task-change">Mudar tipo de trabalho
+            <TaskSelect id="work-task-change" tasks={tasks} value={work.task} disabled={pending}
+              onChange={(task) => onAction("task", { task })} />
+          </label>
+          <button disabled={pending} onClick={() => onAction("extend", { minutes: 30 })}>Prolongar 30 minutos</button>
+          <button disabled={pending} aria-expanded={confirmFinish} onClick={() => setConfirmFinish(true)}>Terminar trabalho</button>
+        </div>
+        {confirmFinish && (
+          <div className="technician-confirm" role="group" aria-label="Confirmação do fim do trabalho">
+            <p>Queres terminar esta tarefa?</p>
+            <button onClick={() => setConfirmFinish(false)}>Continuar trabalho</button>
+            <button className="primary" disabled={pending} onClick={() => {
+              setConfirmFinish(false);
+              onAction("finish");
+            }}>Confirmar fim</button>
+          </div>
+        )}
+        {work.events?.length > 0 && <details className="technician-history">
+          <summary>Histórico da sessão</summary>
+          {work.events.map((event) => <p key={event.id}>{date(event.at)} · {event.detail}</p>)}
+        </details>}
+      </section>
+      <section className="technician-card" aria-labelledby="technician-emergencies">
+        <h2 id="technician-emergencies">Emergências do wearable</h2>
+        {emergencies.length === 0 && <p>Sem emergências ativas nesta tarefa.</p>}
+        {emergencies.map((alert) => (
+          <div className="technician-alert" key={alert.id}>
+            <strong>{alert.kind === "manual_sos" ? "SOS manual" : "Emergência automática"}</strong>
+            <p>{date(alert.createdAt)} · {alert.acknowledged ? "Acompanhada pelo operador" : "A aguardar acompanhamento do operador"}</p>
+          </div>
+        ))}
+      </section>
+    </>
+  );
+}
