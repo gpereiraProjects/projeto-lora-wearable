@@ -7,7 +7,7 @@ import { telemetrySchema } from "../src/domain/contracts.js";
 import { PostgresAuth, passwordRecord } from "../src/auth.js";
 import { createApplication } from "../src/app.js";
 import { deleteEnterpriseSimulation, startEnterpriseSimulation, stopEnterpriseSimulation } from "../src/enterpriseSimulation.js";
-import { simulationReport } from "../src/simulationReport.js";
+import { recoverFinishedSimulations, simulationReport } from "../src/simulationReport.js";
 const adminUrl =
   process.env.POSTGRES_TEST_URL ??
   "postgres://guardian:CHANGE_ME_DEV_ONLY@localhost:55432/guardian";
@@ -170,16 +170,34 @@ try {
   assert.equal((await second.pool.query("SELECT 1 FROM telemetry WHERE device_id = $1", [simulatedWork.deviceId])).rowCount, 1);
   assert.equal((await second.pool.query("SELECT 1 FROM users WHERE id = $1", [simulatedWork.technicianId])).rowCount, 1);
   stopEnterpriseSimulation(restored, run.id);
-  assert.ok(simulationReport(restored, run.id).length > 0);
+  const workbook = simulationReport(restored, run.id, await second.simulationTelemetry(run.id));
+  const endedAt = restored.enterpriseSimulation.endedAt;
   deleteEnterpriseSimulation(restored, run.id);
-  await second.save(restored.snapshot(), [], run.id);
+  restored.lastSimulationReportId = run.id;
+  await second.save(restored.snapshot(), [], [{ id: run.id, workbook, endedAt }]);
+  assert.deepEqual(await first.simulationReport(run.id), workbook);
   assert.equal((await second.pool.query("SELECT 1 FROM telemetry WHERE device_id = $1", [simulatedWork.deviceId])).rowCount, 0);
   assert.equal((await second.pool.query("SELECT 1 FROM users WHERE id = $1", [simulatedWork.technicianId])).rowCount, 0);
   const afterCleanup = await first.init();
   assert.equal(afterCleanup.enterpriseSimulation, null);
+  assert.equal(afterCleanup.lastSimulationReportId, run.id);
   assert.equal(afterCleanup.sessions.some((item) => item.simulationRunId === run.id), false);
   assert.equal(afterCleanup.devices.some((item) => item.simulationRunId === run.id), false);
   assert.equal(afterCleanup.sessions.find((item) => item.id === id).deviceId, technician.deviceId);
+  const legacy = startEnterpriseSimulation(restored, "Teste PostgreSQL", Date.now(), () => 0);
+  stopEnterpriseSimulation(restored, legacy.id);
+  // Older versions could clear the active label while leaving normalized rows behind.
+  restored.enterpriseSimulation = null;
+  await second.save(restored.snapshot());
+  const restarted = new Engine("postgres");
+  restarted.restore(await first.init());
+  const recoveredReports = await recoverFinishedSimulations(restarted, first);
+  await first.save(restarted.snapshot(), [], recoveredReports);
+  const afterRecovery = await second.init();
+  assert.equal(afterRecovery.devices.some((item) => item.simulationRunId === legacy.id), false);
+  assert.equal(afterRecovery.sessions.some((item) => item.simulationRunId === legacy.id), false);
+  assert.equal(afterRecovery.telemetry.some((item) => item.deviceId.startsWith(`SIM-${legacy.id}-`)), false);
+  assert.equal((await second.simulationReport(legacy.id)).subarray(0, 2).toString(), "PK");
   await assert.rejects(second.pool.query(
     `INSERT INTO work_sessions (id, technician_id, started_at, expected_end_at, display_order, details)
      VALUES ($1, $2, now(), now(), 0, '{}')`, [randomUUID(), technicianId],

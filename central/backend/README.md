@@ -109,11 +109,13 @@ O prazo do aviso de contacto em falta é de 11 minutos por defeito e pode ser al
 
 **Iniciar Simulação** cria entre 50 e 200 trabalhos em simultâneo, com 15 a 90 minutos de duração. Cada trabalho tem um técnico fictício, um wearable próprio e coordenadas sorteadas em zonas de Portugal Continental. Os cenários são sorteados por trabalho com as probabilidades de 15% de queda, 10% de irregularidade cardíaca, 5% das duas causas, 10% de perda de um heartbeat, 5% de desconexão e 55% de funcionamento normal. Em emergência, a emissão periódica desse wearable fica suspensa.
 
-**Terminar Simulação** contabiliza os trabalhos ainda ativos como interrompidos no Excel e apaga dispositivos, técnicos fictícios, trabalhos, incidentes, telemetria e métricas desse ensaio. Em PostgreSQL a limpeza e a gravação do estado ocorrem na mesma transação. A latência de incidentes no Excel é medida entre a geração no backend e a primeira confirmação da interface de um operador com os dados simulados visíveis. O relatório é entregue na resposta ao pedido de término.
+**Terminar Simulação** contabiliza os trabalhos ainda ativos como interrompidos, gera o Excel e apaga os dispositivos, técnicos fictícios, trabalhos, incidentes e telemetria desse ensaio. Em PostgreSQL, a tabela `simulation_reports` guarda o Excel na mesma transação que remove os dados operacionais. O relatório é entregue ao terminar e pode voltar a ser descarregado depois de reiniciar. A latência de incidentes é medida entre a geração no backend e a primeira confirmação da interface de um operador com os dados simulados visíveis.
+
+No arranque, o backend recupera eventuais dados de ensaios antigos identificados pelo ID da simulação, guarda o que estiver disponível em Excel e limpa esses registos. Se a simulação ainda estiver em curso, o backend retoma-a.
 
 | Função | Rotas autenticadas do operador |
 | --- | --- |
-| Simulação empresarial | `POST /api/simulation/start`, `POST /api/simulation/:id/observations` e `POST /api/simulation/:id/stop`, que devolve o Excel após a limpeza. |
+| Simulação empresarial | `POST /api/simulation/start`, `POST /api/simulation/:id/observations`, `POST /api/simulation/:id/stop` para terminar e descarregar o Excel e `GET /api/simulation/:id/report` para voltar a descarregá-lo. |
 | Controlo de um wearable simulado | `POST /api/simulator/:id/configure` para posição, validade e pausa, `POST /api/simulator/:id/event` para tipo e causa e `POST /api/simulator/:id/restart`. Abrange wearables registados manualmente e os da simulação empresarial em curso. |
 | Limiar de contacto | `POST /api/settings/contact` com `minutes`. |
 

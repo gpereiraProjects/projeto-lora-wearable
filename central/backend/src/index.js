@@ -8,6 +8,7 @@ import { Auth, PostgresAuth } from "./auth.js";
 import { createApplication } from "./app.js";
 import { startTtnMqtt } from "./ttnMqtt.js";
 import { tickEnterpriseSimulation } from "./enterpriseSimulation.js";
+import { recoverFinishedSimulations } from "./simulationReport.js";
 const store = new Store(process.env.STORAGE === "memory");
 const radius = Number(process.env.WEARABLE_ASSOCIATION_RADIUS_M ?? 50);
 if (!Number.isFinite(radius) || radius <= 0 || radius > 1000)
@@ -29,6 +30,7 @@ if (store.pool) {
     technicians.set(account.id, { ...technicians.get(account.id), ...account });
   engine.technicians = [...technicians.values()];
 }
+const recoveredReports = await recoverFinishedSimulations(engine, store);
 const auth = store.pool
   ? new PostgresAuth(store.pool)
   : new Auth(engine.technicians.filter((technician) => !technician.simulationRunId), process.env.DEMO_PASSWORD ?? "CHANGE_ME_DEV_ONLY");
@@ -45,7 +47,7 @@ function tick() {
   return simulation || wearables || associations || deadlines;
 }
 tick();
-await store.save(engine.snapshot(), unusedDefaults);
+await store.save(engine.snapshot(), unusedDefaults, recoveredReports);
 const ttnMqtt = startTtnMqtt({ ingest: runtime.ingestTtnUplink });
 drone.start();
 const timer = setInterval(() => {

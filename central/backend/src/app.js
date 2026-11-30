@@ -20,15 +20,16 @@ import {
 import { enqueueResetNormal } from "./ttnDownlink.js";
 import { decodeTtnWearableUplink } from "./ttnUplink.js";
 import {
-  deleteEnterpriseSimulation, forceSimulationEvent, recordSimulationObservations, simulationJobForDevice,
+  deleteEnterpriseSimulation, forceSimulationEvent, recordSimulationAction, recordSimulationObservations, simulationJobForDevice,
   simulationStatus, startEnterpriseSimulation, stopEnterpriseSimulation,
 } from "./enterpriseSimulation.js";
 import { simulationReport } from "./simulationReport.js";
 export function userSnapshot(s, u) {
-  const { seenEventKeys: _internalEventKeys, enterpriseSimulation, ...visible } = s;
+  const { seenEventKeys: _internalEventKeys, enterpriseSimulation, lastSimulationReportId, ...visible } = s;
   if (u.role === "operator") return {
     ...visible,
     enterpriseSimulation: simulationStatus(enterpriseSimulation),
+    lastSimulationReportId,
     devices: s.devices.filter((d) => !d.archived)
       .map(({ associationHeartbeat: _heartbeat, associationAvailableAt: _availableAt, ...d }) => d),
   };
@@ -108,17 +109,17 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
         );
     }
   }
-  function change(fn, { deletedSimulationId } = {}) {
+  function change(fn, { reports = [] } = {}) {
     const result = queue.then(async () => {
       const before = structuredClone(engine.snapshot());
       try {
-        if (fn() === false) return;
-        await store.save(engine.snapshot(), [], deletedSimulationId);
-        publish();
+        if (await fn() === false) return;
+        await store.save(engine.snapshot(), [], reports);
       } catch (e) {
         engine.restore(before);
         throw e;
       }
+      publish();
     });
     queue = result.catch((e) => console.error("Operação falhou:", e.message));
     return result;
@@ -292,14 +293,25 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
   app.post("/api/simulation/:id/stop", async (q, r, next) => {
     try {
       const { id } = q.params;
-      let report;
-      await change(() => {
+      const reports = [];
+      await change(async () => {
         stopEnterpriseSimulation(engine, id);
-        report = simulationReport(engine, id);
+        const events = await store.simulationTelemetry(id);
+        const workbook = simulationReport(engine, id, events);
+        reports.push({ id, workbook, endedAt: engine.enterpriseSimulation.endedAt });
         deleteEnterpriseSimulation(engine, id);
-      }, { deletedSimulationId: id });
+        engine.lastSimulationReportId = id;
+      }, { reports });
       r.set("Cache-Control", "no-store");
-      r.attachment(`lora-guardian-simulacao-${id}.xlsx`).send(report);
+      r.attachment(`lora-guardian-simulacao-${id}.xlsx`).send(reports[0].workbook);
+    } catch (error) { next(error); }
+  });
+  app.get("/api/simulation/:id/report", async (q, r, next) => {
+    try {
+      const report = await store.simulationReport(q.params.id);
+      if (!report) return r.status(404).json({ error: "Relatório da simulação indisponível" });
+      r.set("Cache-Control", "no-store");
+      r.attachment(`lora-guardian-simulacao-${q.params.id}.xlsx`).send(report);
     } catch (error) { next(error); }
   });
   app.post("/api/simulation/:id/observations", async (q, r, next) => {
@@ -423,7 +435,9 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
     try {
       await change(() => {
         const id = String(q.params.id);
-        engine.configureSimulation(id, q.body, simulationJobForDevice(engine, id)?.runId);
+        const context = simulationJobForDevice(engine, id);
+        const settings = engine.configureSimulation(id, q.body, context?.runId);
+        if (context) recordSimulationAction(context.job, "configure", Date.now(), settings);
       });
       r.json({ ok: true });
     } catch (e) { next(e); }
@@ -439,7 +453,9 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
     try {
       await change(() => {
         const id = String(q.params.id);
-        engine.restartSimulation(id, simulationJobForDevice(engine, id)?.runId);
+        const context = simulationJobForDevice(engine, id);
+        engine.restartSimulation(id, context?.runId);
+        if (context) recordSimulationAction(context.job, "restart", Date.now());
       });
       r.json({ ok: true });
     } catch (e) { next(e); }

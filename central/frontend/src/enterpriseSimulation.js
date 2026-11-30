@@ -3,6 +3,15 @@ import { api } from "./client.js";
 
 export async function stopSimulationAndDownloadReport(id) {
   const response = await api(`simulation/${encodeURIComponent(id)}/stop`, {}, { raw: true });
+  await downloadWorkbook(response, id);
+}
+
+export async function downloadSimulationReport(id) {
+  const response = await api(`simulation/${encodeURIComponent(id)}/report`, undefined, { raw: true });
+  await downloadWorkbook(response, id);
+}
+
+async function downloadWorkbook(response, id) {
   if (!response.headers.get("content-type")?.includes("spreadsheetml.sheet"))
     throw new Error("A central não devolveu um relatório Excel.");
   const url = URL.createObjectURL(await response.blob());

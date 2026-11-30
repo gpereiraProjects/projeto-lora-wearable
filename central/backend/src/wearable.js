@@ -63,6 +63,7 @@ export const simulationConfigSchema = z.object({
   bpm_reference: z.number().int().min(1).max(250),
   utc_valid: z.boolean(),
   paused: z.boolean(),
+  accelerometerAvailable: z.boolean().default(true),
 }).strict();
 
 export const simulationEventSchema = z.object({

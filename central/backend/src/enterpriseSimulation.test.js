@@ -6,7 +6,8 @@ import {
   deleteEnterpriseSimulation, drawScenario, forceSimulationEvent, recordSimulationObservations,
   simulationJobForDevice, startEnterpriseSimulation, stopEnterpriseSimulation, tickEnterpriseSimulation,
 } from "./enterpriseSimulation.js";
-import { simulationReport } from "./simulationReport.js";
+import { recoverFinishedSimulations, simulationReport } from "./simulationReport.js";
+import { Store } from "./store.js";
 import { userSnapshot } from "./app.js";
 
 const start = Date.parse("2026-11-28T10:00:00Z");
@@ -163,4 +164,48 @@ test("terminar um ensaio restaurado exporta os resultados e permite apagar apena
   tickEnterpriseSimulation(restored, start + 95 * minute);
   assert.ok(restored.enterpriseSimulation.jobs.every((job) => job.result === "completed" && job.heartbeats === 18));
   assert.equal(restored.checkWorkDeadlines(start + 95 * minute), false);
+});
+
+test("arranque arquiva ensaios órfãos sem apagar o ensaio em curso", async () => {
+  const { engine, run, real } = scenarioFixture();
+  stopEnterpriseSimulation(engine, run.id, start + 3 * minute);
+  const previousDevice = engine.devices.find((device) => device.simulationRunId === run.id);
+  const manual = engine.registerDevice({ id: "MANUAL-1", name: "Simulado manual", source: "simulated" }, "Teste");
+  const active = startEnterpriseSimulation(engine, "Teste", start + 4 * minute, () => 0.9);
+  const restored = new Engine("postgres");
+  restored.restore(structuredClone(engine.snapshot()));
+  const store = new Store(true);
+  const reports = await recoverFinishedSimulations(restored, store, start + 5 * minute);
+  await store.save(restored.snapshot(), [], reports);
+
+  assert.equal(restored.lastSimulationReportId, run.id);
+  assert.equal(restored.enterpriseSimulation.id, active.id);
+  assert.equal(restored.sessions.length, active.jobs);
+  assert.equal(restored.devices.length, active.jobs + 2);
+  assert.ok(restored.devices.some(({ id }) => id === manual.id));
+  assert.ok(restored.devices.some(({ id }) => id === real.id));
+  assert.ok(restored.alerts.every((alert) => alert.simulationRunId !== run.id));
+  assert.ok(restored.telemetry.every((event) => event.deviceId !== previousDevice.id));
+  assert.equal((await store.simulationReport(run.id)).subarray(0, 2).toString(), "PK");
+  assert.deepEqual(await recoverFinishedSimulations(restored, store), []);
+});
+
+test("falha do acelerómetro e do ECG impede os alarmes que dependem desses sensores", () => {
+  const { engine, run } = scenarioFixture();
+  const [fall, cardiac, both] = engine.enterpriseSimulation.jobs;
+  for (const job of [fall, cardiac, both]) {
+    const device = engine.devices.find((item) => item.id === job.deviceId);
+    engine.configureSimulation(device.id, {
+      ...device.simulation, accelerometerAvailable: false, bpm_valid: job === both,
+    }, run.id);
+  }
+  assert.throws(() => forceSimulationEvent(engine, fall.deviceId, {
+    event_type: "automatic_alarm", fall_detected: true,
+  }, start), /sensor/);
+  tickEnterpriseSimulation(engine, start + minute);
+  assert.equal(fall.skippedAlarmReason, "sensor");
+  assert.equal(cardiac.skippedAlarmReason, "sensor");
+  const incident = engine.alerts.find((alert) => alert.id === both.alertId);
+  assert.equal(incident.fall_detected, false);
+  assert.equal(incident.cardiac_change_detected, true);
 });

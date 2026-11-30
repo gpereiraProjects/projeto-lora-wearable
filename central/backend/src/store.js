@@ -17,6 +17,7 @@ export function configuredDockerDatabase() {
 
 export class Store {
   pool;
+  reports = new Map();
   constructor(memory) {
     this.pool = memory
       ? null
@@ -34,14 +35,22 @@ export class Store {
     );
     await this.pool.query(await readFile(workSchema, "utf8"));
     await this.pool.query(await readFile(taskCatalog, "utf8"));
-    const { rows: [snapshot] } = await this.pool.query(`SELECT data,
+    await this.pool.query(`CREATE TABLE IF NOT EXISTS simulation_reports (
+      run_id text PRIMARY KEY, ended_at timestamptz NOT NULL, workbook bytea NOT NULL
+    )`);
+    const { rows: [snapshot] } = await this.pool.query(`SELECT
+        (SELECT data FROM guardian_state WHERE id = 1) AS data,
         (SELECT COALESCE(jsonb_agg(details ORDER BY display_order), '[]') FROM devices) AS devices,
-        (SELECT COALESCE(jsonb_agg(details ORDER BY display_order), '[]') FROM work_sessions) AS sessions
-      FROM guardian_state WHERE id = 1`);
-    if (!snapshot) return null;
+        (SELECT COALESCE(jsonb_agg(details ORDER BY display_order), '[]') FROM work_sessions) AS sessions`);
     // Older snapshots contain the devices and sessions until the first successful save.
     const { data, devices, sessions } = snapshot;
-    return { ...data, tasks: await this.tasks(), devices: data.devices ?? devices, sessions: data.sessions ?? sessions };
+    if (!data && !devices.length && !sessions.length) return null;
+    const merge = (legacy, rows) => {
+      if (!legacy) return rows;
+      const ids = new Set(legacy.map((row) => row.id));
+      return [...legacy, ...rows.filter((row) => row.simulationRunId && !ids.has(row.id))];
+    };
+    return { ...data, tasks: await this.tasks(), devices: merge(data?.devices, devices), sessions: merge(data?.sessions, sessions) };
   }
   async tasks() {
     const { rows } = await this.pool.query('SELECT id, name FROM task ORDER BY id COLLATE "C"');
@@ -51,25 +60,46 @@ export class Store {
     const { rows } = await this.pool.query("SELECT id, name, email FROM users WHERE role = 'technician' ORDER BY name, id");
     return rows;
   }
+
+  async simulationReport(id) {
+    if (!this.pool) return this.reports.get(id);
+    const { rows: [report] } = await this.pool.query("SELECT workbook FROM simulation_reports WHERE run_id = $1", [id]);
+    return report?.workbook;
+  }
+
+  async simulationTelemetry(runId) {
+    if (!this.pool) return [];
+    const { rows } = await this.pool.query(`SELECT telemetry.data FROM telemetry
+      JOIN devices ON devices.id = telemetry.device_id
+      WHERE devices.source = 'simulated' AND devices.details->>'simulationRunId' = $1
+      ORDER BY telemetry.recorded_at`, [runId]);
+    return rows.map(({ data }) => data);
+  }
+
   savedIds = new Set();
-  async save(s, unusedDefaults = [], deletedSimulationId) {
-    if (!this.pool) return;
+  async save(s, unusedDefaults = [], reports = []) {
+    if (!this.pool) {
+      for (const { id, workbook } of reports) this.reports.set(id, workbook);
+      return;
+    }
     const c = await this.pool.connect();
     const fresh = s.telemetry.filter((t) => !this.savedIds.has(t.id));
     try {
       await c.query("BEGIN");
-      if (deletedSimulationId) {
+      for (const { id, endedAt, workbook } of reports) {
+        await c.query(`INSERT INTO simulation_reports (run_id, ended_at, workbook)
+          VALUES ($1, $2, $3) ON CONFLICT (run_id) DO NOTHING`, [id, new Date(endedAt), workbook]);
         await c.query(`DELETE FROM telemetry USING devices
           WHERE telemetry.device_id = devices.id AND devices.source = 'simulated'
-            AND devices.details->>'simulationRunId' = $1`, [deletedSimulationId]);
-        const { rows: deletedWorks } = await c.query(`DELETE FROM work_sessions
-          WHERE details->>'simulationRunId' = $1 RETURNING technician_id`, [deletedSimulationId]);
+            AND devices.details->>'simulationRunId' = $1`, [id]);
+        await c.query(`DELETE FROM work_sessions WHERE details->>'simulationRunId' = $1`, [id]);
         await c.query(`DELETE FROM devices
-          WHERE source = 'simulated' AND details->>'simulationRunId' = $1`, [deletedSimulationId]);
+          WHERE source = 'simulated' AND details->>'simulationRunId' = $1`, [id]);
         await c.query(`DELETE FROM users
-          WHERE id = ANY($1::text[]) AND role = 'technician' AND password_hash IS NULL
+          WHERE starts_with(id, 'SIM-' || $1 || '-T') AND starts_with(email, 'sim-' || $1 || '-')
+            AND email LIKE '%@guardian.invalid' AND role = 'technician' AND password_hash IS NULL
             AND NOT EXISTS (SELECT 1 FROM work_sessions WHERE technician_id = users.id)`,
-          [deletedWorks.map((work) => work.technician_id)]);
+          [id]);
       }
       const { devices, sessions, tasks, ...data } = s;
       await c.query(`INSERT INTO task (id, name)

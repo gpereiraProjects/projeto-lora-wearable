@@ -5,6 +5,7 @@ import { EventEmitter } from "node:events";
 import { WebSocket } from "ws";
 import { Engine } from "./engine.js";
 import { Auth } from "./auth.js";
+import { Store } from "./store.js";
 import { createApplication } from "./app.js";
 import { startTtnMqtt } from "./ttnMqtt.js";
 async function fixture() {
@@ -19,7 +20,7 @@ async function fixture() {
   engine.registerDevice({ id: "SIM-2", name: "Simulado B", source: "simulated" }, "Teste");
   engine.assignDevice("T-2", simulated.id);
   const auth = new Auth(engine.technicians, "test-password");
-  const runtime = createApplication(engine, { save: async () => {} }, auth);
+  const runtime = createApplication(engine, new Store(true), auth);
   await new Promise((resolve) =>
     runtime.server.listen(0, "127.0.0.1", resolve),
   );
@@ -139,19 +140,28 @@ test("terminar a simulação devolve o Excel e publica o estado sem os dados do 
   const start = await f.call("simulation/start", {}, cookie);
   assert.equal(start.status, 201);
   const { id } = await start.json();
+  const device = f.engine.devices.find((item) => item.simulationRunId === id);
+  assert.equal((await f.call(`simulator/${device.id}/event`, { event_type: "manual_sos" }, cookie)).status, 201);
 
   const finished = await f.call(`simulation/${id}/stop`, {}, cookie);
   assert.equal(finished.status, 200);
   assert.match(finished.headers.get("content-type"), /spreadsheetml\.sheet/);
-  assert.equal(Buffer.from(await finished.arrayBuffer()).subarray(0, 2).toString(), "PK");
+  const workbook = Buffer.from(await finished.arrayBuffer());
+  assert.equal(workbook.subarray(0, 2).toString(), "PK");
 
   const state = await (await f.call("state", undefined, cookie)).json();
   assert.equal(state.enterpriseSimulation, null);
+  assert.equal(state.lastSimulationReportId, id);
   assert.deepEqual(state.devices.map((device) => device.id).sort(), ["REAL-1", "SIM-1", "SIM-2"]);
   assert.equal(state.sessions.length, 0);
   assert.equal(state.alerts.length, 0);
   assert.equal(state.telemetry.length, 0);
   assert.equal((await f.call(`simulation/${id}/stop`, {}, cookie)).status, 404);
+  const report = await f.call(`simulation/${id}/report`, undefined, cookie);
+  assert.equal(report.status, 200);
+  assert.deepEqual(Buffer.from(await report.arrayBuffer()), workbook);
+  const technician = await f.login("tecnico2@guardian.local");
+  assert.equal((await f.call(`simulation/${id}/report`, undefined, technician)).status, 403);
 });
 
 test('drone API requires operator; approval never enables execution', async () => {

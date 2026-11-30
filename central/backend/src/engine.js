@@ -44,6 +44,7 @@ const defaultSimulation = (index) => ({
   bpm_reference: 75,
   utc_valid: true,
   paused: false,
+  accelerometerAvailable: true,
 });
 export class Engine {
   storage;
@@ -56,6 +57,7 @@ export class Engine {
   sessions = [];
   deviceRequests = [];
   enterpriseSimulation = null;
+  lastSimulationReportId = null;
   seenEventKeys = [];
   contactMissingMinutes = DEFAULT_CONTACT_MISSING_MINUTES;
   contactMissingMinutesConfigured = false;
@@ -75,6 +77,7 @@ export class Engine {
       sessions: this.sessions,
       deviceRequests: this.deviceRequests,
       enterpriseSimulation: this.enterpriseSimulation,
+      lastSimulationReportId: this.lastSimulationReportId,
       seenEventKeys: this.seenEventKeys,
       contactMissingMinutes: this.contactMissingMinutes,
       contactMissingMinutesConfigured: this.contactMissingMinutesConfigured,
@@ -96,6 +99,7 @@ export class Engine {
     });
     this.deviceRequests = s.deviceRequests ?? [];
     this.enterpriseSimulation = s.enterpriseSimulation ?? null;
+    this.lastSimulationReportId = s.lastSimulationReportId ?? null;
     this.seenEventKeys = s.seenEventKeys ?? [];
     // Older snapshots stored the default of 75 without marking operator changes.
     this.contactMissingMinutesConfigured = s.contactMissingMinutesConfigured ??
@@ -368,6 +372,7 @@ export class Engine {
   configureSimulation(id, config, runId) {
     const d = this.simulationDevice(id, runId);
     d.simulation = simulationConfigSchema.parse(config);
+    return d.simulation;
   }
   simulateEvent(id, input, now = Date.now(), runId) {
     const d = this.simulationDevice(id, runId);
@@ -379,6 +384,8 @@ export class Engine {
     const automatic = type === "automatic_alarm" || type === "cancelled";
     const fall = automatic && !!request.fall_detected;
     const cardiac = automatic && !!request.cardiac_change_detected;
+    if (runId && ((fall && config.accelerometerAvailable === false) || (cardiac && !config.bpm_valid)))
+      throw new Error("O sensor necessário para este evento está indisponível");
     if (type === "automatic_alarm" && !fall && !cardiac)
       throw new Error("Indica queda e/ou alteração cardíaca experimental");
     const eventId = type === "heartbeat" ? null : d.nextEventId++;
