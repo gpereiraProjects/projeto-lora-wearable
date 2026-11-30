@@ -2,6 +2,7 @@ import { DroneGps, GPS_DEVICE_ID } from "./droneGps.js";
 import { DroneAdapter, MissionManager, mountDroneRoutes } from "./drone.js";
 import { WeatherProvider, mountDispatchRoutes } from "./droneDispatch.js";
 import { MissionExecution, mountExecutionRoutes } from "./missionExecution.js";
+import { TelloGateway, mountTelloRoutes } from "./telloGateway.js";
 import express from "express";
 import { createServer } from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
@@ -74,7 +75,7 @@ export function userSnapshot(s, u) {
     deviceRequests: s.deviceRequests.filter((r) => alertIds.has(r.incidentId)),
   };
 }
-export function createApplication(engine, store, auth, drone = new DroneAdapter(), weather = new WeatherProvider(), gps = new DroneGps()) {
+export function createApplication(engine, store, auth, drone = new DroneAdapter(), weather = new WeatherProvider(), gps = new DroneGps(), tello = new TelloGateway()) {
   const app = express();
   app.use(express.json({ limit: "64kb" }));
   const origins = (
@@ -233,6 +234,7 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
   app.get("/api/state", (q, r) =>
     r.json(snapshotForUser(users.get(q))),
   );
+  mountTelloRoutes(app, tello, q => users.get(q));
   app.post("/api/work/start", async (q, r, next) => {
     try {
       const u = users.get(q);
