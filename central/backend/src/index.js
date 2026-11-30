@@ -1,5 +1,6 @@
 import { DroneGps, PostgresGpsRepository, MemoryGpsRepository } from "./droneGps.js";
 import { DroneAdapter } from "./drone.js";
+import { TelloGateway } from "./telloGateway.js";
 import { readFile } from "node:fs/promises";
 import "dotenv/config";
 import { Engine } from "./engine.js";
@@ -35,9 +36,10 @@ const auth = store.pool
   ? new PostgresAuth(store.pool)
   : new Auth(engine.technicians.filter((technician) => !technician.simulationRunId), process.env.DEMO_PASSWORD ?? "CHANGE_ME_DEV_ONLY");
 const drone = new DroneAdapter({ enabled: process.env.DRONE_ENABLED === "true", endpoint: process.env.DRONE_ENDPOINT ?? "tcp://127.0.0.1:5760", systemId: Number(process.env.DRONE_SYSTEM_ID ?? 1), componentId: Number(process.env.DRONE_COMPONENT_ID ?? 1) });
+const tello = new TelloGateway({ enabled: process.env.TELLO_ENABLED === "true", flightEnabled: process.env.TELLO_FLIGHT_ENABLED === "true", localAddress: process.env.TELLO_BIND, host: process.env.TELLO_HOST ?? "192.168.10.1" });
 const gps = new DroneGps(store.pool ? new PostgresGpsRepository(store.pool) : new MemoryGpsRepository());
 await gps.init();
-const runtime = createApplication(engine, store, auth, drone, undefined, gps);
+const runtime = createApplication(engine, store, auth, drone, undefined, gps, tello);
 function tick() {
   const now = Date.now();
   const simulation = tickEnterpriseSimulation(engine, now);

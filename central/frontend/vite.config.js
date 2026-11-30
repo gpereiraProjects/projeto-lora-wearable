@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => {
   };
   return {
     plugins: [react(), tailwindcss()],
-    server: { port: 5173, strictPort: true, proxy },
+    server: { port: 5173, strictPort: true, preTransformRequests: false, proxy },
     preview: { port: 4173, strictPort: true, proxy },
   };
 });
