@@ -26,15 +26,15 @@ Para mudar o destino, copiar `.env.example` para `.env.local`, definir `API_PROX
 | **Incidentes** | Assumir e encerrar emergências e alertas de atraso. Numa emergência real, pedir `RESET_NORMAL` depois de assumir o incidente. |
 | **Drone** | Consultar os painéis do ArduPilot SITL e do GPS do módulo ESP32 RoboMaster TT. |
 | **Histórico** | Consultar cancelamentos auditáveis, incidentes encerrados e trabalhos terminados. |
-| **Simulador** | Pesquisar wearables simulados por nome ou ID e forçar medições, emergências ou falhas. Disponível apenas com o filtro **Simulação**. |
+| **Simulador** | Durante um ensaio, pesquisa wearables por nome ou ID e permite forçar medições, emergências ou falhas. |
 
 Os filtros **Real**, **Simulação** e **Ambos** controlam os dados apresentados. A secção **Drone** mantém-se disponível com qualquer filtro. O estado da ligação em tempo real aparece no cabeçalho. Se a ligação cair, a interface conserva os últimos dados recebidos e avisa que podem estar desatualizados.
 
 ### Simulação empresarial
 
-No cabeçalho, **Iniciar Simulação** cria entre 50 e 200 trabalhos fictícios, cada um com um técnico, um wearable e um cenário. Em **Simulação** ou **Ambos**, acompanha os resultados e os incidentes identificados como simulados. **Terminar Simulação** gera e descarrega o Excel com as folhas **Resumo**, **Comunicação**, **Incidentes** e **Trabalhos**. Na mesma operação, a central apaga os wearables, técnicos, trabalhos, incidentes e histórico desse ensaio. O Excel fica disponível na descarga feita ao terminar. [Regras do simulador](../backend/README.md#dashboard-e-simulador-fport-3)
+No cabeçalho, **Iniciar Simulação** cria entre 50 e 200 trabalhos fictícios, cada um com um técnico, um wearable e um cenário. Em **Simulação** ou **Ambos**, acompanha os resultados e os incidentes identificados como simulados. **Terminar Simulação** gera e descarrega um Excel com as métricas, os trabalhos, a telemetria, o histórico de incidentes e as ações do operador. Na mesma operação, a central apaga os dados operacionais desse ensaio. Podes voltar a descarregar o último Excel na **Visão geral**. [Regras do simulador](../backend/README.md#dashboard-e-simulador-fport-3)
 
-Com o filtro **Simulação**, abre **Simulador** e expande o wearable pretendido, registado manualmente ou criado pelo ensaio em curso. Podes forçar SOS manual, queda, alteração cardíaca ou ambas as causas e registar cancelamentos. Para simular uma falha, desmarca **GPS válido** ou **ECG / BPM válido**, guarda e envia um heartbeat para observar o efeito imediato. Podes também suspender o contacto periódico de um wearable ou reiniciá-lo para sair de uma emergência simulada. Os controlos do ensaio ficam disponíveis até o terminares.
+Durante o ensaio, abre **Simulador** e expande um dos wearables criados pela simulação. Podes forçar SOS manual, queda, alteração cardíaca ou ambas as causas e registar cancelamentos. Para simular falhas, altera a disponibilidade do GPS, ECG ou acelerómetro e guarda. Envia um heartbeat para observar imediatamente os efeitos do GPS e do ECG. Podes também interromper os heartbeats periódicos ou reiniciar o wearable para sair de uma emergência simulada.
 
 ## Área do técnico
 

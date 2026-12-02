@@ -10,7 +10,7 @@ import { TelloMissionPanel } from "./TelloMissionPanel.jsx";
 import { TaskCatalog, WearableWorkPanel } from "./WearableWorkPanel.jsx";
 import { BrandMark } from "./BrandMark.jsx";
 import { SourceBadge, sourceLabel } from "./SourceBadge.jsx";
-import { stopSimulationAndDownloadReport, useSimulationObservations } from "./enterpriseSimulation.js";
+import { downloadSimulationReport, stopSimulationAndDownloadReport, useSimulationObservations } from "./enterpriseSimulation.js";
 import { formatWorkLocation, taskName, wearableAssociation } from "./work.js";
 import "./OperatorDashboard.css";
 
@@ -164,6 +164,8 @@ function SimulationDevice({ device, onAction, busy }) {
   }));
   const sendEvent = (event) => onAction(`simulator/${device.id}/event`, event);
   const alarmDisabled = busy || device.simulatedEmergencyActive;
+  const fallUnavailable = device.simulation?.accelerometerAvailable === false;
+  const cardiacUnavailable = device.simulation?.bpm_valid === false;
   return <div className="wearable-card">
     <small>{device.id}</small>
     <div className="wearable-form-grid">
@@ -176,7 +178,8 @@ function SimulationDevice({ device, onAction, busy }) {
       <label><input type="checkbox" checked={config.gps_valid} onChange={(e) => set("gps_valid", e.target.checked)} /> GPS válido</label>
       <label><input type="checkbox" checked={config.bpm_valid} onChange={(e) => set("bpm_valid", e.target.checked)} /> ECG / BPM válido</label>
       <label><input type="checkbox" checked={config.utc_valid ?? true} onChange={(e) => set("utc_valid", e.target.checked)} /> Hora GPS válida</label>
-      <label><input type="checkbox" checked={config.paused} onChange={(e) => set("paused", e.target.checked)} /> Sem contacto periódico</label>
+      <label><input type="checkbox" checked={config.accelerometerAvailable ?? true} onChange={(e) => set("accelerometerAvailable", e.target.checked)} /> Acelerómetro disponível</label>
+      <label><input type="checkbox" checked={config.paused} onChange={(e) => set("paused", e.target.checked)} /> Interromper comunicação periódica</label>
       <button disabled={busy || !draft} onClick={async () => {
         if (await onAction(`simulator/${device.id}/configure`, config)) setDraft(null);
       }}>Guardar estado</button>
@@ -186,43 +189,36 @@ function SimulationDevice({ device, onAction, busy }) {
     <div className="wearable-actions">
       <button disabled={busy} onClick={() => sendEvent({ event_type: "heartbeat" })}>Enviar heartbeat</button>
       <button disabled={alarmDisabled} onClick={() => sendEvent({ event_type: "manual_sos" })}>Forçar SOS manual</button>
-      <button disabled={alarmDisabled} onClick={() => sendEvent({ event_type: "automatic_alarm", fall_detected: true })}>Forçar queda</button>
-      <button disabled={alarmDisabled} onClick={() => sendEvent({ event_type: "automatic_alarm", cardiac_change_detected: true })}>Forçar alteração cardíaca</button>
-      <button disabled={alarmDisabled} onClick={() => sendEvent({ event_type: "automatic_alarm", fall_detected: true, cardiac_change_detected: true })}>Forçar ambas as causas</button>
-      <button disabled={alarmDisabled} onClick={() => sendEvent({ event_type: "cancelled", fall_detected: true, cancel_elapsed_s: 3 })}>Registar cancelamento</button>
+      <button disabled={alarmDisabled || fallUnavailable} onClick={() => sendEvent({ event_type: "automatic_alarm", fall_detected: true })}>Forçar queda</button>
+      <button disabled={alarmDisabled || cardiacUnavailable} onClick={() => sendEvent({ event_type: "automatic_alarm", cardiac_change_detected: true })}>Forçar alteração cardíaca</button>
+      <button disabled={alarmDisabled || fallUnavailable || cardiacUnavailable} onClick={() => sendEvent({ event_type: "automatic_alarm", fall_detected: true, cardiac_change_detected: true })}>Forçar ambas as causas</button>
+      <button disabled={alarmDisabled || fallUnavailable} onClick={() => sendEvent({ event_type: "cancelled", fall_detected: true, cancel_elapsed_s: 3 })}>Registar cancelamento</button>
     </div>
   </div>;
 }
 
-function Simulator({ devices, runId, running, onAction, busy }) {
+function Simulator({ devices, onAction, busy }) {
   const [search, setSearch] = useState("");
   const query = search.trim().toLocaleLowerCase("pt-PT");
   const matching = devices.filter((device) => `${device.name} ${device.id}`.toLocaleLowerCase("pt-PT").includes(query));
   return <section className="panel wearable-panel">
     <div className="wearable-card-heading">
       <h2>Wearables simulados ({devices.length})</h2>
-      {devices.some((device) => !device.simulationRunId) && <button disabled={busy}
-          onClick={() => onAction("simulator/running", { running: !running })}>
-        {running ? "Pausar heartbeats dos wearables manuais" : "Retomar heartbeats dos wearables manuais"}
-      </button>}
     </div>
     {devices.length > 0 && <label>Pesquisar por nome ou ID
       <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} />
     </label>}
-    {matching.map((device) => {
-      const available = !device.simulationRunId || device.simulationRunId === runId;
-      return <details key={device.id} className="operator-details">
+    {matching.map((device) => (
+      <details key={device.id} className="operator-details">
         <summary>
-          <strong>{device.name}</strong> · {device.simulationRunId ? "Ensaio empresarial" : "Registo manual"}
-          {available ? (device.simulatedEmergencyActive ? " · Emergência ativa" : "") : " · Ensaio terminado"}
+          <strong>{device.name}</strong>
+          {device.simulatedEmergencyActive && " · Emergência ativa"}
+          {device.simulation?.paused && " · Comunicação interrompida"}
         </summary>
-        {available ? <SimulationDevice device={device} onAction={onAction} busy={busy} />
-          : <small>{device.id}</small>}
-      </details>;
-    })}
-    {!matching.length && <p className="operator-empty">{devices.length
-      ? "Nenhum wearable corresponde à pesquisa."
-      : "Inicia uma simulação ou regista um wearable simulado em Dispositivos."}</p>}
+        <SimulationDevice device={device} onAction={onAction} busy={busy} />
+      </details>
+    ))}
+    {!matching.length && <p className="operator-empty">Nenhum wearable corresponde à pesquisa.</p>}
   </section>;
 }
 
@@ -266,6 +262,13 @@ export function WearableDashboard({ user, onLogout }) {
   );
   const simulation = state.enterpriseSimulation;
   const simulationActive = Boolean(simulation && !simulation.endedAt);
+  const isSimulatorPage = page === "Simulador";
+  const simulationDevices = simulationActive ? state.devices.filter((device) =>
+    device.source === "simulated" && device.simulationRunId === simulation.id,
+  ) : [];
+  useEffect(() => {
+    if (isSimulatorPage && !simulationActive) navigate("Visão geral");
+  }, [isSimulatorPage, simulationActive, navigate]);
   useSimulationObservations(simulation, incidents, mode !== "real" && page !== "Drone");
   const current = devices.find((d) => d.id === deviceId) ?? devices[0];
   const currentEvents = events.filter((e) => e.deviceId === current?.id);
@@ -328,11 +331,22 @@ export function WearableDashboard({ user, onLogout }) {
     }
   }
 
+  async function downloadLastReport() {
+    setBusy(true);
+    setFeedback(null);
+    try {
+      await downloadSimulationReport(state.lastSimulationReportId);
+    } catch (error) {
+      setFeedback({ error: true, message: error.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function changeMode(nextMode) {
     if (mode === nextMode) return;
     setMode(nextMode);
     setDeviceId("");
-    if (nextMode !== "simulated" && page === "Simulador") navigate("Visão geral");
   }
 
   return <div className="wearable-shell operator-shell">
@@ -354,7 +368,7 @@ export function WearableDashboard({ user, onLogout }) {
     </header>
     <div className="operator-layout">
       <nav className="operator-nav" aria-label="Secções do operador">
-        {sections.filter(({ name }) => name !== "Simulador" || mode === "simulated").map(({ name, icon: Icon }) => (
+        {sections.filter(({ name }) => name !== "Simulador" || simulationActive).map(({ name, icon: Icon }) => (
           <button type="button" key={name} aria-current={page === name ? "page" : undefined} onClick={() => navigate(name)}>
             <Icon size={18} aria-hidden="true" />
             <span>{name}</span>
@@ -368,14 +382,17 @@ export function WearableDashboard({ user, onLogout }) {
             <h1 ref={pageHeading} tabIndex={-1}>{page}</h1>
             <p>{section.description}</p>
           </div>
-          {!isDronePage && <div className="operator-mode" role="group" aria-label="Origem dos dados">
+          {!isDronePage && !isSimulatorPage && <div className="operator-mode" role="group" aria-label="Origem dos dados">
             <button type="button" aria-pressed={mode === "real"} onClick={() => changeMode("real")}><Radio size={16} aria-hidden="true" />Real</button>
             <button type="button" aria-pressed={mode === "simulated"} onClick={() => changeMode("simulated")}><FlaskConical size={16} aria-hidden="true" />Simulação</button>
             <button type="button" aria-pressed={mode === "both"} onClick={() => changeMode("both")}><Layers size={16} aria-hidden="true" />Ambos</button>
           </div>}
         </div>
-        {!isDronePage && mode === "simulated" && <p className="operator-notice"><FlaskConical size={17} aria-hidden="true" />Os valores e as ocorrências deste modo são simulados.</p>}
+        {!isDronePage && !isSimulatorPage && mode === "simulated" && <p className="operator-notice"><FlaskConical size={17} aria-hidden="true" />Os valores e as ocorrências deste modo são simulados.</p>}
         {!isDronePage && simulationActive && <p className="operator-notice" role="status"><FlaskConical size={17} aria-hidden="true" />Simulação em curso · {simulation.jobs} trabalhos criados</p>}
+        {page === "Visão geral" && state.lastSimulationReportId && <div className="operator-notice">
+          <button type="button" disabled={busy} onClick={downloadLastReport}>Descarregar último relatório Excel</button>
+        </div>}
         {!connected && ready && <p className="operator-notice" role="status">A mostrar os últimos dados recebidos. Podem estar desatualizados.</p>}
         {busy && <p className="operator-notice" role="status">A enviar pedido à central…</p>}
         {feedback && <div className="operator-notice" data-error={feedback.error || undefined}>
@@ -469,8 +486,7 @@ export function WearableDashboard({ user, onLogout }) {
             </section>
             <WearableWorkPanel sessions={modeSessions} technicians={techniciansById} devices={devicesById} tasks={state.tasks} now={now} ended />
           </>}
-          {page === "Simulador" && mode === "simulated" && <Simulator devices={devices}
-            runId={simulationActive ? simulation.id : null} running={state.running} onAction={action} busy={busy} />}
+          {isSimulatorPage && simulationActive && <Simulator key={simulation.id} devices={simulationDevices} onAction={action} busy={busy} />}
         </>}
       </main>
     </div>

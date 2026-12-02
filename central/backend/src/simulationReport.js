@@ -1,4 +1,4 @@
-import { simulationScenarios } from "./enterpriseSimulation.js";
+import { deleteEnterpriseSimulation, purgeSimulationRecords, simulationRecords, simulationScenarios } from "./enterpriseSimulation.js";
 import { writeWorkbook } from "./xlsx.js";
 
 const iso = (at) => at == null ? null : new Date(at).toISOString();
@@ -18,7 +18,31 @@ function percentile(values, fraction) {
   return ordered[Math.ceil(ordered.length * fraction) - 1];
 }
 
-export function simulationReport(engine, id) {
+function historySheets(engine, id, persistedEvents) {
+  const { deviceIds, workIds, alertIds } = simulationRecords(engine, id);
+  const devices = engine.devices.filter((device) => deviceIds.has(device.id));
+  const works = engine.sessions.filter((work) => workIds.has(work.id));
+  const alerts = engine.alerts.filter((alert) => alertIds.has(alert.id));
+  const events = [...new Map([...persistedEvents, ...engine.telemetry.filter((event) =>
+    event.source === "simulated" && deviceIds.has(event.deviceId),
+  )].map((event) => [event.id, event])).values()]
+    .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+  const timeline = [
+    { name: "Telemetria", widths: [51, 31, 27, 14, 14, 14, 14, 16, 16, 31], filter: true, rows: [
+      ["Wearable", "Receção (UTC)", "Evento", "ID do evento", "GPS válido", "ECG válido", "BPM médio", "Latitude", "Longitude", "Hora GPS (UTC)"],
+      ...events.map((event) => [event.deviceId, event.received_at ?? event.timestamp, event.event_type, event.event_id,
+        event.gps_valid ? "Sim" : "Não", event.bpm_valid ? "Sim" : "Não", event.bpm_mean, event.latitude, event.longitude, event.event_time_utc]),
+    ] },
+    { name: "Histórico de incidentes", widths: [40, 51, 28, 31, 31, 26, 70, 31, 64], filter: true, rows: [
+      ["ID do incidente", "Wearable", "Tipo", "Receção (UTC)", "Fecho (UTC)", "Estado", "Resultado", "Ação (UTC)", "Detalhe"],
+      ...alerts.flatMap((alert) => (alert.events?.length ? alert.events : [{}]).map((event) =>
+        [alert.id, alert.deviceId, alert.kind, alert.createdAt, alert.resolvedAt, alert.status, alert.outcome, event.at, event.detail])),
+    ] },
+  ];
+  return { devices, works, timeline };
+}
+
+export function simulationReport(engine, id, persistedEvents = []) {
   const run = engine.enterpriseSimulation;
   if (!run || run.id !== id || run.endedAt === null)
     throw Object.assign(new Error("Relatório indisponível para esta simulação"), { status: 404 });
@@ -32,6 +56,7 @@ export function simulationReport(engine, id) {
   const techById = new Map(engine.technicians.map((tech) => [tech.id, tech.name]));
   const taskNames = new Map(engine.tasks.map((task) => [task.id, task.name]));
   const labels = new Map(simulationScenarios.map((scenario) => [scenario.id, scenario.label]));
+  const { timeline } = historySheets(engine, id, persistedEvents);
 
   return writeWorkbook([
     { name: "Resumo", widths: [51, 47], rows: [
@@ -45,7 +70,9 @@ export function simulationReport(engine, id) {
       ["Trabalhos concluídos", count(jobs, (job) => job.result === "completed")],
       ["Trabalhos interrompidos", count(jobs, (job) => job.result === "interrupted")],
       ["Cenários agendados por executar", count(jobs, (job) => job.eventAt != null && job.executedAt == null && !job.skippedAlarm)],
-      ["Alarmes agendados com emergência já ativa", count(jobs, (job) => job.skippedAlarm)],
+      ["Alarmes agendados com emergência já ativa", count(jobs, (job) => job.skippedAlarm && (!job.skippedAlarmReason || job.skippedAlarmReason === "emergency"))],
+      ["Alarmes agendados com ligação interrompida", count(jobs, (job) => job.skippedAlarmReason === "paused")],
+      ["Alarmes agendados sem sensor disponível", count(jobs, (job) => job.skippedAlarmReason === "sensor")],
       [],
       ["Cenário", "Trabalhos sorteados"],
       ...simulationScenarios.map(({ id: scenario, label }) => [label, count(jobs, (job) => job.scenario === scenario)]),
@@ -92,5 +119,51 @@ export function simulationReport(engine, id) {
           job.forcedIncidents?.length ?? 0];
       }),
     ] },
+    { name: "Ações do operador", widths: [51, 31, 23, 99], filter: true, rows: [
+      ["Wearable", "Data (UTC)", "Ação", "Configuração ou causas"],
+      ...jobs.flatMap((job) => (job.manualActions ?? []).map((action) =>
+        [job.deviceId, iso(action.at), action.type, action.settings == null ? null : JSON.stringify(action.settings)])),
+    ] },
+    ...timeline,
   ]);
+}
+
+export async function recoverFinishedSimulations(engine, store, now = Date.now()) {
+  const runs = new Set(
+    [...engine.devices.filter((device) => device.source === "simulated"), ...engine.sessions, ...engine.alerts, ...engine.technicians]
+      .map((record) => record.simulationRunId).filter(Boolean),
+  );
+  const current = engine.enterpriseSimulation;
+  if (current?.endedAt != null) runs.add(current.id);
+  if (current?.endedAt === null) runs.delete(current.id);
+
+  const reports = [];
+  for (const id of runs) {
+    const events = await store.simulationTelemetry(id);
+    const { devices, works, timeline } = historySheets(engine, id, events);
+    const technicians = new Map(engine.technicians.map((tech) => [tech.id, tech.name]));
+    const workbook = current?.id === id && current.jobs.every((job) => works.some((work) => work.id === job.workId))
+      ? simulationReport(engine, id, events)
+      : writeWorkbook([
+          { name: "Resumo", widths: [29, 88], rows: [
+            ["Métrica", "Valor"], ["ID da simulação", id], ["Recuperação (UTC)", iso(now)],
+            ["Dados disponíveis", "Dados conservados pela central. As métricas do ensaio original podem estar incompletas."],
+          ] },
+          { name: "Trabalhos", widths: [38, 24, 25, 31, 31, 51], filter: true, rows: [
+            ["ID do trabalho", "Técnico fictício", "Local", "Início (UTC)", "Fim (UTC)", "Wearable"],
+            ...works.map((work) => [work.id, technicians.get(work.technicianId), work.site, work.startedAt, work.endedAt, work.deviceId]),
+          ] },
+          { name: "Wearables", widths: [51, 34, 31], filter: true, rows: [
+            ["ID do wearable", "Nome", "Último contacto (UTC)"],
+            ...devices.map((device) => [device.id, device.name, device.lastSeen]),
+          ] },
+          ...timeline,
+        ]);
+    reports.push({ id, workbook, endedAt: current?.id === id ? current.endedAt : now });
+    if (current?.id === id) deleteEnterpriseSimulation(engine, id);
+    else purgeSimulationRecords(engine, id);
+  }
+  const latest = reports.at(-1);
+  if (latest) engine.lastSimulationReportId = latest.id;
+  return reports;
 }

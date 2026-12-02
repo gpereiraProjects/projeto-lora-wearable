@@ -143,6 +143,10 @@ export function forceSimulationEvent(engine, deviceId, input, now = Date.now()) 
   if (!context) return event;
 
   const { job } = context;
+  recordSimulationAction(job, event.event_type, now, {
+    fall_detected: event.fall_detected,
+    cardiac_change_detected: event.cardiac_change_detected,
+  });
   if (event.event_type === "heartbeat") {
     job.forcedHeartbeats = (job.forcedHeartbeats ?? 0) + 1;
     if (job.contactWarningAt != null)
@@ -155,6 +159,10 @@ export function forceSimulationEvent(engine, deviceId, input, now = Date.now()) 
     });
   }
   return event;
+}
+
+export function recordSimulationAction(job, type, at, settings) {
+  (job.manualActions ??= []).push({ type, at, settings });
 }
 
 export function tickEnterpriseSimulation(engine, now = Date.now()) {
@@ -173,16 +181,19 @@ export function tickEnterpriseSimulation(engine, now = Date.now()) {
     while (due <= now && due < deadline) {
       if (due === pendingEvent()) {
         const automaticAlarm = job.scenario !== "packet-loss" && job.scenario !== "disconnection";
-        if (automaticAlarm && device.simulatedEmergencyActive) {
+        const fallDetected = job.scenario !== "cardiac" && device.simulation?.accelerometerAvailable !== false;
+        const cardiacDetected = job.scenario !== "fall" && device.simulation?.bpm_valid !== false;
+        if (automaticAlarm && (device.simulatedEmergencyActive || device.simulation?.paused || (!fallDetected && !cardiacDetected))) {
           job.skippedAlarm = true;
+          job.skippedAlarmReason = device.simulatedEmergencyActive ? "emergency" : device.simulation?.paused ? "paused" : "sensor";
         } else {
           job.executedAt = now;
         }
         if (automaticAlarm && !job.skippedAlarm) {
           engine.simulateEvent(device.id, {
             event_type: "automatic_alarm",
-            fall_detected: job.scenario !== "cardiac",
-            cardiac_change_detected: job.scenario !== "fall",
+            fall_detected: fallDetected,
+            cardiac_change_detected: cardiacDetected,
           }, due, run.id);
           job.alertId = engine.alerts[0].id;
         }
@@ -202,7 +213,7 @@ export function tickEnterpriseSimulation(engine, now = Date.now()) {
       changed = true;
       due = Math.min(job.nextHeartbeatAt, pendingEvent());
     }
-    if (job.scenario === "disconnection" && job.executedAt != null && job.contactWarningAt == null &&
+    if (((job.scenario === "disconnection" && job.executedAt != null) || device.simulation?.paused) && job.contactWarningAt == null &&
         job.lastHeartbeatAt != null && now < deadline && now - job.lastHeartbeatAt > engine.contactMissingMinutes * minute) {
       job.contactWarningAt = now;
       job.contactWarningDelayMs = now - job.lastHeartbeatAt;
@@ -236,11 +247,22 @@ export function deleteEnterpriseSimulation(engine, id) {
   if (run?.id !== id || run.endedAt === null)
     throw simulationError("Simulação terminada inexistente", 404);
 
-  const deviceIds = new Set(run.jobs.map((job) => job.deviceId));
-  const workIds = new Set(run.jobs.map((job) => job.workId));
+  purgeSimulationRecords(engine, id);
+}
+
+export function simulationRecords(engine, id) {
+  const deviceIds = new Set(engine.devices.filter((device) =>
+    device.source === "simulated" && device.simulationRunId === id,
+  ).map((device) => device.id));
+  const workIds = new Set(engine.sessions.filter((work) => work.simulationRunId === id).map((work) => work.id));
   const alertIds = new Set(engine.alerts.filter((alert) =>
     alert.simulationRunId === id || deviceIds.has(alert.deviceId) || workIds.has(alert.sessionId),
   ).map((alert) => alert.id));
+  return { deviceIds, workIds, alertIds };
+}
+
+export function purgeSimulationRecords(engine, id) {
+  const { deviceIds, workIds, alertIds } = simulationRecords(engine, id);
   engine.deviceRequests = engine.deviceRequests.filter((request) =>
     !deviceIds.has(request.deviceId) && !alertIds.has(request.incidentId),
   );
@@ -252,8 +274,10 @@ export function deleteEnterpriseSimulation(engine, id) {
   });
   engine.sessions = engine.sessions.filter((work) => !workIds.has(work.id));
   engine.devices = engine.devices.filter((device) => !deviceIds.has(device.id));
-  engine.technicians = engine.technicians.filter((technician) => technician.simulationRunId !== id);
-  engine.enterpriseSimulation = null;
+  engine.technicians = engine.technicians.filter((technician) =>
+    technician.simulationRunId !== id && !(technician.id.startsWith(`SIM-${id}-T`) &&
+      technician.email?.startsWith(`sim-${id}-`) && technician.email.endsWith("@guardian.invalid")));
+  if (engine.enterpriseSimulation?.id === id) engine.enterpriseSimulation = null;
 }
 
 export function recordSimulationObservations(engine, id, alertIds, now = Date.now()) {
