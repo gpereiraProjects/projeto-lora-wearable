@@ -6,6 +6,7 @@ import { OperatorOverview } from "./OperatorOverview.jsx";
 import { OperatorDevices } from "./OperatorDevices.jsx";
 import { DronePanel } from "./DronePanel.jsx";
 import { GpsDronePanel } from "./GpsDronePanel.jsx";
+import { TelloMissionPanel } from "./TelloMissionPanel.jsx";
 import { TaskCatalog, WearableWorkPanel } from "./WearableWorkPanel.jsx";
 import { BrandMark } from "./BrandMark.jsx";
 import { SourceBadge, sourceLabel } from "./SourceBadge.jsx";
@@ -384,6 +385,7 @@ export function WearableDashboard({ user, onLogout }) {
         {isDronePage ? <>
           <DronePanel />
           <GpsDronePanel drones={state.gpsDrones} connected={connected} />
+          <TelloMissionPanel drones={state.gpsDrones} incidents={open} />
         </> : !ready ? <p className="panel operator-empty" role="status">A aguardar os primeiros dados da central…</p> : <>
           {page === "Visão geral" && <OperatorOverview
             sourceFilter={mode}

@@ -1,0 +1,67 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import * as L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import { api, date } from "./client.js";
+
+const commands = [
+  ["takeoff", "Descolar"], ["land", "Aterrar"], ["stop", "Parar movimento"],
+  ["forward_20", "Frente 20 cm"], ["back_20", "Trás 20 cm"],
+  ["left_20", "Esquerda 20 cm"], ["right_20", "Direita 20 cm"],
+  ["up_20", "Subir 20 cm"], ["down_20", "Descer 20 cm"],
+];
+
+function validLocation(location) {
+  return Number.isFinite(location?.latitude) && Number.isFinite(location?.longitude);
+}
+
+function MissionMap({ drone, target }) {
+  const element = useRef(null), instance = useRef(null), layer = useRef(null);
+  const points = useMemo(() => [
+    drone && { label: "GPS do ESP32", point: [drone.latitude, drone.longitude], color: "#149b7b" },
+    target && { label: "Local do alerta", point: [target.latitude, target.longitude], color: "#d54d4d" },
+  ].filter(Boolean), [drone?.latitude, drone?.longitude, target?.latitude, target?.longitude]);
+  useEffect(() => {
+    if (!element.current || !points.length) return undefined;
+    const map = L.map(element.current, { scrollWheelZoom: false }).setView(points[0].point, 16);
+    instance.current = map;
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" }).addTo(map);
+    layer.current = L.layerGroup().addTo(map);
+    const observer = new ResizeObserver(() => map.invalidateSize()); observer.observe(element.current);
+    return () => { observer.disconnect(); map.remove(); instance.current = null; layer.current = null; };
+  }, [points.length]);
+  useEffect(() => {
+    if (!layer.current || !points.length) return;
+    layer.current.clearLayers();
+    for (const item of points) L.circleMarker(item.point, { radius: 9, color: item.color, fillColor: item.color, fillOpacity: 1, weight: 3 }).bindTooltip(item.label).addTo(layer.current);
+    if (points.length === 1) instance.current?.setView(points[0].point, 16);
+    else instance.current?.fitBounds(L.latLngBounds(points.map((item) => item.point)), { padding: [30, 30], maxZoom: 17 });
+  }, [points]);
+  if (!points.length) return <p className="drone-map-empty">O mapa aparece quando o ESP32 ou o alerta tiver uma posição GPS válida.</p>;
+  return <div ref={element} className="drone-map-canvas tello-mission-map" role="region" aria-label="Mapa da missão do Tello" />;
+}
+
+export function TelloMissionPanel({ drones = [], incidents = [] }) {
+  const [status, setStatus] = useState(null), [feedback, setFeedback] = useState(""), [selectedId, setSelectedId] = useState("");
+  const targets = useMemo(() => incidents.filter((incident) => validLocation(incident.location)), [incidents]);
+  const target = targets.find((incident) => incident.id === selectedId) ?? targets[0];
+  const drone = drones[0]?.lastPosition;
+  async function refresh() { try { setStatus(await api("tello/status")); } catch (error) { setFeedback(error.message); } }
+  useEffect(() => { void refresh(); const timer = setInterval(() => void refresh(), 3000); return () => clearInterval(timer); }, []);
+  async function probe() { setFeedback(""); try { setStatus(await api("tello/probe", {})); setFeedback("Diagnóstico concluído."); } catch (error) { setFeedback(error.message); } }
+  async function command(action) {
+    const confirmation = `COMANDAR TELLO ${action}`;
+    if (!window.confirm(`Confirmar comando Tello: ${action}?`)) return;
+    setFeedback(""); try { setStatus(await api("tello/command", { action, confirmation })); setFeedback("Comando aceite pelo gateway."); } catch (error) { setFeedback(error.message); }
+  }
+  useEffect(() => {
+    const keys = { w: "forward_20", s: "back_20", a: "left_20", d: "right_20", ArrowUp: "up_20", ArrowDown: "down_20", " ": "stop", l: "land" };
+    const handler = (event) => { if (!status?.flightEnabled || event.repeat || (event.target instanceof Element && event.target.matches("input, select, textarea, button"))) return; const action = keys[event.key]; if (!action) return; event.preventDefault(); void command(action); };
+    window.addEventListener("keydown", handler); return () => window.removeEventListener("keydown", handler);
+  }, [status?.flightEnabled]);
+  const enabled = Boolean(status?.flightEnabled);
+  return <section className="panel tello-mission-panel" aria-label="Consola manual do Tello">
+    <div className="panel-head"><div><h2>Consola manual Tello</h2><p>O operador orienta o drone. O GPS exibido é do módulo ESP32 e não confirma estado de voo.</p></div><span className={"badge " + (status?.connected ? "good" : "danger")}>{status?.connected ? "Tello disponível" : "Tello não confirmado"}</span></div>
+    <div className="tello-mission-grid"><div className="tello-video-placeholder"><strong>Vídeo do Tello</strong><p>O stream ao vivo será ligado a um gateway local de vídeo quando a ligação ao drone estiver validada.</p></div><div><MissionMap drone={drone} target={target?.location} /><p className="tello-map-key"><span>GPS ESP32</span><span>Local do alerta</span></p></div></div>
+    <div className="tello-mission-controls"><label>Alerta de destino<select value={target?.id ?? ""} onChange={(event) => setSelectedId(event.target.value)}>{!targets.length && <option value="">Sem alerta com GPS válido</option>}{targets.map((incident) => <option value={incident.id} key={incident.id}>{incident.id} · {date(incident.createdAt)}</option>)}</select></label><dl><div><dt>Gateway</dt><dd>{status?.configured ? status.host : "Não configurado"}</dd></div><div><dt>Bateria Tello</dt><dd>{status?.batteryPercent ?? "—"}%</dd></div><div><dt>Última resposta</dt><dd>{date(status?.lastSeen)}</dd></div></dl><div className="actions"><button type="button" onClick={probe}>Testar ligação Tello</button>{commands.map(([action, label]) => <button type="button" key={action} disabled={!enabled} onClick={() => command(action)}>{label}</button>)}</div>{!enabled && <p className="drone-notice">Os comandos físicos estão bloqueados. Para os ativar, o gateway Tello precisa de ser configurado e validado neste PC.</p>}<p className="drone-notice">Teclas quando ativado: W/A/S/D para deslocar, ↑/↓ para altitude, Espaço para parar e L para aterrar. Cada comando pede confirmação.</p>{status?.lastError && <p className="error" role="alert">{status.lastError}</p>}{feedback && <p role="status">{feedback}</p>}</div>
+  </section>;
+}
