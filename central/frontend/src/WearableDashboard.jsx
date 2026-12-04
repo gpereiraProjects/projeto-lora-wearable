@@ -384,6 +384,13 @@ export function WearableDashboard({ user, onLogout }) {
   function action(path, body, onError) {
     return runOperatorAction(path, () => api(path, body), onError, operatorActionLabel(path, body));
   }
+  function deleteDevice(id, onError) {
+    return runOperatorAction(`devices/${id}`, async () => {
+      const result = await api(`devices/${encodeURIComponent(id)}`, undefined, { method: "DELETE" });
+      applySnapshot(result.state);
+      setView((current) => current.deviceId === id ? { ...current, deviceId: "" } : current);
+    }, onError, "eliminar o wearable");
+  }
   function renderIncident(incident) {
     const work = sessionsById.get(incident.sessionId);
     return <Incident key={incident.id} incident={incident}
@@ -527,7 +534,7 @@ export function WearableDashboard({ user, onLogout }) {
           {page === "Dispositivos" && <OperatorDevices
             devices={devices} mode={mode} contactMinutes={contactLimit}
             lastFor={lastFor} contactStatus={contactStatus} busyFor={busyFor} statusFor={statusFor} onAction={action}
-            ttnDiagnostics={state.ttnDiagnostics}
+            ttnDiagnostics={state.ttnDiagnostics} technicians={state.technicians} sessions={state.sessions} alerts={state.alerts} onDelete={deleteDevice}
           />}
           {page === "Monitorização" && <section className="panel wearable-panel">
             <div className="wearable-card-heading">

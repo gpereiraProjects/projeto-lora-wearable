@@ -9,8 +9,38 @@ import { identityAction } from "./ttnIdentity.js";
 
 export function OperatorDevices({
   devices, mode, contactMinutes, lastFor, contactStatus, busyFor, statusFor, onAction, ttnDiagnostics,
+  technicians = [], sessions = [], alerts = [], onDelete,
 }) {
   const dialog = useRef(null);
+  const deleteDialog = useRef(null);
+  const cancelDelete = useRef(null);
+  const addDevice = useRef(null);
+  const deleteTitleId = useId();
+  const deleteDescriptionId = useId();
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleteNotice, setDeleteNotice] = useState("");
+  const deleteBusy = Boolean(deleteTarget && busyFor(`devices/${deleteTarget.id}`));
+  const targetWorks = sessions.filter((work) => work.deviceId === deleteTarget?.id);
+  const assigned = deleteTarget && technicians.some((technician) => technician.deviceId === deleteTarget.id);
+  const activeWork = targetWorks.some((work) => !work.endedAt);
+  const openIncident = deleteTarget && alerts.some((alert) => alert.deviceId === deleteTarget.id && !alert.resolvedAt);
+
+  useEffect(() => {
+    if (deleteTarget) { deleteDialog.current.showModal(); cancelDelete.current?.focus(); }
+  }, [deleteTarget]);
+
+  async function removeDevice() {
+    if (!deleteTarget || deleteBusy) return;
+    const target = deleteTarget;
+    setDeleteError("");
+    if (await onDelete(target.id, setDeleteError)) {
+      deleteDialog.current.close();
+      setDeleteTarget(null);
+      setDeleteNotice(`Wearable ${target.name} eliminado. Os técnicos e trabalhos foram preservados.`);
+      addDevice.current?.focus();
+    }
+  }
   const identityField = useRef(null);
   const pendingDevEui = useRef("");
   const titleId = useId();
@@ -122,6 +152,7 @@ export function OperatorDevices({
 
   return <>
     {views}
+    {deleteNotice && <p className="operator-notice" role="status">{deleteNotice}</p>}
     {mode !== "simulated" && <TtnDiagnostics diagnostics={ttnDiagnostics} devices={devices} onIdentityAction={openIdentity} />}
     <section className="panel wearable-panel">
       <div className="operator-panel-heading operator-devices-heading">
@@ -133,7 +164,7 @@ export function OperatorDevices({
           <button type="button" className="operator-settings-button" aria-haspopup="dialog" onClick={() => openModal("settings")}>
             <Settings size={16} aria-hidden="true" />Configurações
           </button>
-          <button type="button" className="primary" aria-haspopup="dialog" onClick={() => openModal("registration")}>+ Dispositivo</button>
+          <button ref={addDevice} type="button" className="primary" aria-haspopup="dialog" onClick={() => openModal("registration")}>+ Dispositivo</button>
         </div>
       </div>
       {devices.length ? <div className="operator-device-grid">
@@ -159,10 +190,31 @@ export function OperatorDevices({
                 <OperatorActionFeedback status={statusFor(`devices/${device.id}/identity`)} />
               </details>
             </>}
+            <button type="button" className="operator-device-delete" aria-haspopup="dialog" aria-label={`Eliminar wearable ${device.name}`}
+              disabled={busyFor(`devices/${device.id}`)} onClick={() => { setDeleteError(""); setDeleteTarget(device); }}>
+              {busyFor(`devices/${device.id}`) && statusFor(`devices/${device.id}`)?.path === `devices/${device.id}` ? "A eliminar…" : "Eliminar"}
+            </button>
           </article>
         ))}
       </div> : <p className="operator-empty">Sem dispositivos registados neste modo.</p>}
     </section>
+    <dialog ref={deleteDialog} className="operator-device-dialog" aria-labelledby={deleteTitleId} aria-describedby={deleteDescriptionId}
+      onCancel={(event) => { if (deleteBusy) event.preventDefault(); else setDeleteTarget(null); }}>
+      <div className="operator-device-dialog-heading"><h2 id={deleteTitleId}>Eliminar wearable {deleteTarget?.name}?</h2></div>
+      <div className="operator-device-dialog-form">
+        <p>DevEUI: {deleteTarget?.devEui ?? "Não disponível (dispositivo simulado ou sem identidade)"}</p>
+        <p id={deleteDescriptionId}>Esta ação é irreversível. Vai eliminar o wearable, a telemetria, a identidade TTN guardada na central e o estado de simulação. Os técnicos e trabalhos são preservados e ficam desassociados. Incidentes sem trabalho associado serão eliminados.</p>
+        {(assigned || activeWork || openIncident) && <p className="operator-delete-warning" role="status">
+          {assigned && "Este wearable está atribuído a um técnico. "}{activeWork && "Tem um trabalho ativo que ficará sem wearable. "}{openIncident && "Tem incidentes abertos; os ligados a trabalhos serão preservados sem associação ao wearable."}
+        </p>}
+        {deleteError && <p className="operator-field-error" role="alert">{deleteError}</p>}
+        {deleteBusy && <p role="status">A eliminar o wearable e os dados dependentes…</p>}
+        <div className="operator-buttons operator-device-dialog-actions">
+          <button ref={cancelDelete} type="button" disabled={deleteBusy} onClick={() => { deleteDialog.current.close(); setDeleteTarget(null); }}>Cancelar</button>
+          <button type="button" disabled={deleteBusy} onClick={removeDevice}>{deleteBusy ? "A eliminar…" : "Eliminar permanentemente"}</button>
+        </div>
+      </div>
+    </dialog>
     <dialog
       className="operator-device-dialog"
       ref={dialog}

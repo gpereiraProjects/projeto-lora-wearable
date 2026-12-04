@@ -14,9 +14,14 @@ export function startTtnMqtt({ ingest, onDiagnostics = () => {}, env = process.e
     Object.assign(diagnostics, fields);
     onDiagnostics({ ...diagnostics });
   }
+  function forgetDevice({ devEui, ttnDeviceId }) {
+    const matches = (entry) => entry && ((devEui && entry.devEui === devEui) || (ttnDeviceId && entry.ttnDeviceId === ttnDeviceId));
+    update({ log: diagnostics.log.filter((entry) => !matches(entry)),
+      ...Object.fromEntries(["lastUplink", "lastAccepted", "lastRejected"].filter((key) => matches(diagnostics[key])).map((key) => [key, null])) });
+  }
   if (env.TTN_MQTT_ENABLED !== "true") {
     update({});
-    return { stop: () => {} };
+    return { stop: () => {}, forgetDevice };
   }
 
   const applicationId = env.TTN_APPLICATION_ID?.trim();
@@ -129,7 +134,7 @@ export function startTtnMqtt({ ingest, onDiagnostics = () => {}, env = process.e
     update({ issue });
     logger.error("Ligação MQTT TTN:", error.message);
   });
-  return { stop: () => {
+  return { forgetDevice, stop: () => {
     stopped = true;
     client.end(true);
   } };

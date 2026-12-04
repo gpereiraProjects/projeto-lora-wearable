@@ -87,7 +87,17 @@ export class Store {
     const fresh = s.telemetry.filter((t) => !this.savedIds.has(t.id));
     try {
       await c.query("BEGIN");
-      if (deletion) {
+      if (deletion?.kind === "device") {
+        const { rows } = await c.query("SELECT id FROM devices WHERE id = $1 FOR UPDATE", [deletion.id]);
+        if (!rows.length) throw Object.assign(new Error("Wearable inexistente."), { status: 404 });
+        const removed = await c.query("DELETE FROM telemetry WHERE device_id = $1", [deletion.id]);
+        deletion.summary.telemetry = removed.rowCount;
+        await c.query(`UPDATE work_sessions SET device_id = NULL, device_associated_at = NULL,
+          details = (details - 'associationPosition' - 'endPosition') || '{"deviceId":null,"deviceAssociatedAt":null}'::jsonb
+          WHERE device_id = $1`, [deletion.id]);
+        await c.query("DELETE FROM devices WHERE id = $1", [deletion.id]);
+        await c.query("DELETE FROM simulation_reports WHERE run_id = ANY($1::text[])", [deletion.runIds]);
+      } else if (deletion) {
         const { rows } = await c.query("SELECT id FROM users WHERE id = $1 AND role = 'technician' FOR UPDATE", [deletion.id]);
         if (!rows.length) throw Object.assign(new Error("Técnico inexistente."), { status: 404 });
         const removed = await c.query(`DELETE FROM telemetry AS t WHERE t.data->>'technicianId' = $1

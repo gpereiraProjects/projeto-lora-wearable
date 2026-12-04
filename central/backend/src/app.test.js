@@ -45,6 +45,29 @@ async function fixture() {
   return { engine, runtime, base, call, login, close };
 }
 
+test("DELETE wearable requires operator, preserves technician/work and rejects subsequent TTN uplinks", async () => {
+  const f = await fixture();
+  try {
+    const operator = await f.login("operador@guardian.local");
+    const technician = await f.login("tecnico1@guardian.local");
+    const remove = (cookie) => fetch(f.base + "/api/devices/REAL-1", { method: "DELETE", headers: { cookie } });
+    assert.equal((await remove("")).status, 401);
+    assert.equal((await remove(technician)).status, 403);
+    f.engine.startSession("T-1", { task: f.engine.tasks[0].id, site: "Local", durationMinutes: 60 });
+    const response = await remove(operator);
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.ok(!result.state.devices.some((item) => item.id === "REAL-1"));
+    assert.equal(result.state.sessions[0].deviceId, null);
+    assert.ok(result.state.technicians.some((item) => item.id === "T-1"));
+    assert.equal((await f.call("auth/me", undefined, technician)).status, 200);
+    await assert.rejects(f.runtime.ingestTtnUplink({ end_device_ids: { dev_eui: "0011223344556677" },
+      uplink_message: { f_port: 3, frm_payload: Buffer.from("010400030000000000000000024edafcff748b9c48480200", "hex").toString("base64") } }),
+      { ttnReason: "unknown-device" });
+    assert.equal((await remove(operator)).status, 404);
+  } finally { await f.close(); }
+});
+
 test("DELETE technician requires operator, removes dependencies, revokes sessions and preserves wearable", async () => {
   const f = await fixture();
   try {

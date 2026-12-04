@@ -150,9 +150,11 @@ export function mountDispatchRoutes(app,{engine,drone,missions,weather,user,chan
     } catch(e) {if(created) missions.missions.delete(created.id);if(previousMission) previousMission.status=previousStatus;throw e;}
     r.json({decision:getAlert(id).droneDecision,mission:created});
   });
-  return async mission=>{
+  const beforeApproval = async mission=>{
     if(!mission?.incidentId) return;
     const assessment=await assess(mission.incidentId),alert=getAlert(mission.incidentId);
     if(alert.droneDecision?.decision!=='prepare_simulation'||alert.droneDecision.missionId!==mission.id||!assessment.canPrepareSimulation) throw new Error('Aprovação bloqueada: '+(assessment.blockers.join(' ')||'A decisão do incidente mudou'));
   };
+  beforeApproval.forgetAlerts = ids => { for (const id of ids) testAlerts.delete(id); };
+  return beforeApproval;
 }

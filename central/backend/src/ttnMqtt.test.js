@@ -10,6 +10,31 @@ const env = {
   TTN_MQTT_API_KEY: "test-key",
 };
 
+test("forgetting wearable clears MQTT cache and future unknown identity remains a normal rejection", async () => {
+  const client = new EventEmitter();
+  client.end = () => {};
+  let known = true, diagnostics;
+  const subscriber = startTtnMqtt({ env, connect: () => client, onDiagnostics: (state) => { diagnostics = state; },
+    logger: { log() {}, error() {} }, ingest: async () => {
+      if (!known) throw Object.assign(new Error("unregistered wearable"), { ttnReason: "unknown-device" });
+      return { duplicate: false };
+    } });
+  const message = Buffer.from(JSON.stringify({ end_device_ids: { application_ids: { application_id: "grupo4-pratica2" }, device_id: "wearable", dev_eui: "0011223344556677" }, uplink_message: { f_port: 3 } }));
+  client.emit("message", "v3/grupo4-pratica2@ttn/devices/wearable/up", message);
+  await new Promise(setImmediate);
+  assert.equal(diagnostics.lastAccepted.devEui, "0011223344556677");
+  known = false;
+  subscriber.forgetDevice({ devEui: "0011223344556677", ttnDeviceId: "wearable" });
+  assert.equal(diagnostics.lastAccepted, null);
+  assert.deepEqual(diagnostics.log, []);
+  client.emit("message", "v3/grupo4-pratica2@ttn/devices/wearable/up", message);
+  await new Promise(setImmediate);
+  assert.equal(diagnostics.lastRejected.reason, "unknown-device");
+  assert.equal(diagnostics.counts.rejected, 1);
+  assert.equal(diagnostics.counts.accepted, 1);
+  subscriber.stop();
+});
+
 test("MQTT subscreve os uplinks e encaminha apenas FPort 3 da aplicação", async () => {
   const client = new EventEmitter();
   const subscriptions = [];

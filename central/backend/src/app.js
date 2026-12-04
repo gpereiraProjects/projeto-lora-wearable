@@ -28,6 +28,7 @@ import {
 } from "./enterpriseSimulation.js";
 import { simulationReport } from "./simulationReport.js";
 import { technicianDeletion } from "./deleteTechnician.js";
+import { deviceDeletion } from "./deleteDevice.js";
 
 function technicianWork({ associationCandidates: _operatorCandidates, ...work }) {
   return work;
@@ -102,6 +103,7 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
   let queue = Promise.resolve();
   const sockets = new Map();
   let ttnDiagnostics = null;
+  let forgetMqttDevice = () => {};
   const snapshotForUser = u => ({
     ...userSnapshot(engine.snapshot(), u),
     ...(u.role === "operator" ? { gpsDrones: gps.snapshot(), ttnDiagnostics } : { gpsDrones: [] }),
@@ -431,6 +433,30 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
     }),
   });
   mountExecutionRoutes(app, missionExecution, q => users.get(q));
+  app.delete("/api/devices/:id", async (q, r, next) => {
+    try {
+      let deletion;
+      await change(async () => {
+        deletion = deviceDeletion(engine, String(q.params.id));
+        if (missionExecution.locked && (deletion.alertIds.includes(missionExecution.current?.incidentId) ||
+            droneMissions.missions.get(missionExecution.current?.missionId)?.deviceId === deletion.id))
+          throw Object.assign(new Error("Termina a execução do drone associada ao wearable antes de o eliminar."), { status: 409 });
+        await store.save(engine.snapshot(), [], [], deletion);
+        for (const [id, mission] of droneMissions.missions) {
+          if (deletion.removedAlertIds.includes(mission.incidentId)) droneMissions.missions.delete(id);
+          else if (mission.deviceId === deletion.id) mission.deviceId = null;
+        }
+        if (deletion.removedAlertIds.includes(missionExecution.current?.incidentId)) missionExecution.current = null;
+        beforeDroneApproval.forgetAlerts(deletion.removedAlertIds);
+        forgetMqttDevice(deletion);
+      }, { persistSnapshot: false });
+      r.json({ ok: true, removed: deletion.summary, state: snapshotForUser(users.get(q)) });
+    } catch (error) {
+      if (error.status) return next(error);
+      console.error("Eliminação do wearable falhou:", error.message);
+      r.status(503).json({ error: "Não foi possível eliminar o wearable. Nenhuma alteração foi guardada. Tenta novamente." });
+    }
+  });
   app.post("/api/devices", async (q, r, next) => {
     try {
       const input = deviceInputSchema.parse(q.body);
@@ -636,6 +662,7 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
     wss,
     change,
     ingestTtnUplink,
+    setMqttDeviceCleanup: (cleanup) => { forgetMqttDevice = cleanup; },
     setTtnDiagnostics: (diagnostics) => {
       ttnDiagnostics = diagnostics;
       publish("ttn-diagnostics");

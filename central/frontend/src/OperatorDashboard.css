@@ -307,6 +307,8 @@
 .operator-device-card > .wearable-card-heading { align-items: center; justify-content: flex-start; flex-wrap: nowrap; }
 .operator-device-card > .wearable-card-heading strong { min-width: 0; }
 .operator-device-card > .wearable-card-heading .badge { flex-shrink: 0; margin-left: auto; }
+.operator-device-card > .operator-device-delete { align-self: flex-start; background: transparent; color: var(--sub); margin-top: 4px; }
+.operator-delete-warning { color: var(--operator-warning); }
 .operator-shell .panel { margin: 0; border-radius: 12px; }
 .operator-shell .wearable-panel { padding: clamp(14px, 2vw, 22px); overflow: visible; }
 .operator-shell .wearable-panel h2 { font-weight: 650; letter-spacing: -.02em; }
