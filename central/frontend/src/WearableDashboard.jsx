@@ -13,6 +13,8 @@ import { SourceBadge, sourceLabel } from "./SourceBadge.jsx";
 import { downloadSimulationReport, stopSimulationAndDownloadReport, useSimulationObservations } from "./enterpriseSimulation.js";
 import { formatWorkLocation, taskName, wearableAssociation, wearableContact } from "./work.js";
 import { elapsedSince, sortOpenEmergencies } from "./incidentPriority.js";
+import { filterIncidentQueue } from "./incidentTriage.js";
+import { defaultOperatorView, readOperatorView, saveOperatorView } from "./operatorView.js";
 import "./OperatorDashboard.css";
 
 const sections = [
@@ -251,16 +253,21 @@ function Simulator({ devices, onAction, busy }) {
 export function WearableDashboard({ user, onLogout }) {
   const { state, connected, ready } = useRealtime();
   const [mode, setMode] = useState(initialMode);
-  const [page, setPage] = useState("Visão geral");
-  const [deviceId, setDeviceId] = useState("");
+  const [view, setView] = useState(() => {
+    try { return readOperatorView(window.sessionStorage, user.id, sections.map((section) => section.name)); }
+    catch { return { ...defaultOperatorView }; }
+  });
+  const { page, deviceId } = view;
+  const [triage, setTriage] = useState({ urgency: "all", device: "", status: "all" });
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const [incidentToFocus, setIncidentToFocus] = useState(null);
   const [now, setNow] = useState(Date.now());
   const pageHeading = useRef(null);
   const navigate = useCallback((nextPage) => {
-    setPage(nextPage);
+    setView((current) => ({ ...current, page: nextPage }));
   }, []);
+  const setDeviceId = useCallback((id) => setView((current) => ({ ...current, deviceId: id })), []);
   const selectDevice = useCallback((id) => {
     setDeviceId(id);
     navigate("Monitorização");
@@ -274,6 +281,12 @@ export function WearableDashboard({ user, onLogout }) {
   }, [page]);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 15000); return () => clearInterval(timer); }, []);
   useEffect(() => localStorage.setItem("guardian-wearable-mode", mode), [mode]);
+  useEffect(() => {
+    try { saveOperatorView(window.sessionStorage, user.id, view); } catch { /* Armazenamento indisponível. */ }
+  }, [user.id, view]);
+  useEffect(() => {
+    if (ready && deviceId && !state.devices.some((device) => device.id === deviceId)) setDeviceId("");
+  }, [ready, deviceId, state.devices, setDeviceId]);
   const devices = useMemo(() => state.devices.filter((d) => matchesSource(d.source, mode)), [state.devices, mode]);
   const ids = useMemo(() => new Set(devices.map((d) => d.id)), [devices]);
   const devicesById = new Map(state.devices.map((device) => [device.id, device]));
@@ -297,8 +310,8 @@ export function WearableDashboard({ user, onLogout }) {
     device.source === "simulated" && device.simulationRunId === simulation.id,
   ) : [];
   useEffect(() => {
-    if (isSimulatorPage && !simulationActive) navigate("Visão geral");
-  }, [isSimulatorPage, simulationActive, navigate]);
+    if (ready && isSimulatorPage && !simulationActive) navigate("Visão geral");
+  }, [ready, isSimulatorPage, simulationActive, navigate]);
   useSimulationObservations(simulation, incidents, mode !== "real" && page !== "Drone");
   const current = devices.find((d) => d.id === deviceId) ?? devices[0];
   const currentEvents = events.filter((e) => e.deviceId === current?.id);
@@ -308,13 +321,26 @@ export function WearableDashboard({ user, onLogout }) {
   const allOpenEmergencies = sortOpenEmergencies(state.alerts, incidentSource);
   const open = allOpenEmergencies.filter((alert) => matchesSource(incidentSource(alert), mode));
   const leadingEmergency = allOpenEmergencies[0];
+  const allOpenOverdue = state.alerts.filter((alert) => alert.kind === "overdue" && !alert.resolvedAt);
+  const incidentDevice = (alert) => String(alert.deviceId ?? sessionsById.get(alert.sessionId)?.deviceId ?? "__unassigned__");
+  const filteredQueue = filterIncidentQueue([...allOpenEmergencies, ...allOpenOverdue], { ...triage, source: mode }, incidentSource, incidentDevice);
+  const filteredOpen = filteredQueue.filter((alert) => alert.kind !== "overdue");
+  const filteredOverdue = filteredQueue.filter((alert) => alert.kind === "overdue");
+  const incidentDeviceOptions = [...new Set([...allOpenEmergencies, ...allOpenOverdue].map(incidentDevice))]
+    .map((id) => ({ id, name: id === "__unassigned__" ? "Sem wearable associado" : devicesById.get(id)?.name ?? id }))
+    .sort((a, b) => a.name.localeCompare(b.name, "pt-PT"));
   useEffect(() => {
-    if (incidentToFocus == null || page !== "Incidentes" || !ready || !open.some((alert) => alert.id === incidentToFocus)) return;
+    if (ready && triage.device && !incidentDeviceOptions.some((option) => option.id === triage.device)) {
+      setTriage((current) => ({ ...current, device: "" }));
+    }
+  }, [ready, triage.device, incidentDeviceOptions]);
+  useEffect(() => {
+    if (incidentToFocus == null || page !== "Incidentes" || !ready || !filteredOpen.some((alert) => alert.id === incidentToFocus)) return;
     const target = document.getElementById(`operator-incident-${incidentToFocus}`);
     target?.focus();
     target?.scrollIntoView({ block: "start" });
     setIncidentToFocus(null);
-  }, [incidentToFocus, page, mode, ready, open]);
+  }, [incidentToFocus, page, mode, ready, filteredOpen]);
   const openOverdue = overdue.filter((alert) => !alert.resolvedAt);
   const inspectedEvents = sourceEvents.filter((event) => event.event_type !== "heartbeat");
   const closedIncidents = [...incidents, ...overdue].filter((alert) => alert.resolvedAt)
@@ -348,7 +374,7 @@ export function WearableDashboard({ user, onLogout }) {
   const section = sections.find(({ name }) => name === page);
   const isDronePage = page === "Drone";
   const isTechniciansPage = page === "Técnicos";
-  const showSourceFilter = !isDronePage && !isSimulatorPage && !isTechniciansPage;
+  const showSourceFilter = !isDronePage && !isSimulatorPage && !isTechniciansPage && page !== "Incidentes";
   const incidentsCount = open.length + openOverdue.length;
   async function controlSimulation() {
     if (!Object.hasOwn(state, "enterpriseSimulation")) {
@@ -387,7 +413,14 @@ export function WearableDashboard({ user, onLogout }) {
   function changeMode(nextMode) {
     if (mode === nextMode) return;
     setMode(nextMode);
-    setDeviceId("");
+  }
+
+  function openIncident(incident) {
+    const source = incidentSource(incident);
+    setTriage({ urgency: "all", device: "", status: "all" });
+    setIncidentToFocus(incident.id);
+    if (!matchesSource(source, mode)) changeMode(source === "real" || source === "simulated" ? source : "both");
+    navigate("Incidentes");
   }
 
   return <div className="wearable-shell operator-shell">
@@ -453,11 +486,7 @@ export function WearableDashboard({ user, onLogout }) {
               <span>{technician?.name ?? technicianId ?? leadingEmergency.deviceId ?? "Técnico não associado"} · {site ?? "Local de trabalho indisponível"} · {date(leadingEmergency.createdAt)}</span>
             </div>
             <SourceBadge source={source} />
-            <button type="button" className="primary" onClick={() => {
-              setIncidentToFocus(leadingEmergency.id);
-              if (!matchesSource(source, mode)) changeMode(source === "real" || source === "simulated" ? source : "both");
-              navigate("Incidentes");
-            }}>Ver incidente</button>
+            <button type="button" className="primary" onClick={() => openIncident(leadingEmergency)}>Ver incidente</button>
           </div>;
         })()}
         {showSourceFilter && mode === "simulated" && <p className="operator-notice"><FlaskConical size={17} aria-hidden="true" />Os valores e as ocorrências deste modo são simulados.</p>}
@@ -487,7 +516,8 @@ export function WearableDashboard({ user, onLogout }) {
           {page === "Visão geral" && <OperatorOverview
             sourceFilter={mode}
             devices={devices} events={events} open={open} openOverdue={openOverdue}
-            missingCount={missingCount} labels={labels} onNavigate={navigate} onSelectDevice={selectDevice}
+             allOpen={allOpenEmergencies} sessions={sessionsById} technicians={techniciansById}
+             missingCount={missingCount} labels={labels} onNavigate={navigate} onSelectDevice={selectDevice} onOpenIncident={openIncident}
           />}
           {page === "Dispositivos" && <OperatorDevices
             devices={devices} mode={mode} contactMinutes={contactLimit}
@@ -539,15 +569,54 @@ export function WearableDashboard({ user, onLogout }) {
           </>}
           {isTechniciansPage && <OperatorTechnicians technicians={state.technicians} />}
           {page === "Incidentes" && <>
+            <section className="panel wearable-panel operator-triage" aria-labelledby="incident-triage-title">
+              <div className="operator-panel-heading">
+                <div><h2 id="incident-triage-title">Triagem de incidentes</h2><p>Filtra as ocorrências abertas sem alterar o histórico.</p></div>
+              </div>
+              <div className="operator-triage-fields">
+                <label>Urgência
+                  <select value={triage.urgency} onChange={(event) => setTriage((current) => ({ ...current, urgency: event.target.value }))}>
+                    <option value="all">Todas</option>
+                    <option value="emergency">Imediata · emergências</option>
+                    <option value="overdue">Acompanhar · atrasos</option>
+                  </select>
+                </label>
+                <label>Origem
+                  <select value={mode} onChange={(event) => changeMode(event.target.value)}>
+                    <option value="both">Real e simulação</option>
+                    <option value="real">Real</option>
+                    <option value="simulated">Simulação</option>
+                  </select>
+                </label>
+                <label>Dispositivo
+                  <select value={triage.device} onChange={(event) => setTriage((current) => ({ ...current, device: event.target.value }))}>
+                    <option value="">Todos</option>
+                    {incidentDeviceOptions.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                  </select>
+                </label>
+                <label>Estado
+                  <select value={triage.status} onChange={(event) => setTriage((current) => ({ ...current, status: event.target.value }))}>
+                    <option value="all">Todos</option>
+                    <option value="unacknowledged">Por assumir</option>
+                    <option value="acknowledged">Em acompanhamento</option>
+                  </select>
+                </label>
+              </div>
+              <div className="operator-triage-footer">
+                <p role="status">{filteredQueue.length} de {allOpenEmergencies.length + allOpenOverdue.length} ocorrências abertas</p>
+                {(mode !== "both" || triage.urgency !== "all" || triage.device || triage.status !== "all") &&
+                  <button type="button" onClick={() => { changeMode("both"); setTriage({ urgency: "all", device: "", status: "all" }); }}>Limpar filtros</button>}
+              </div>
+            </section>
             <section className="panel wearable-panel">
               <h2>Emergências abertas</h2>
-              {open.map(renderIncident)}
-              {!open.length && <p className="operator-empty">Sem emergências abertas neste modo.</p>}
+              {filteredOpen.map(renderIncident)}
+              {!filteredOpen.length && <p className="operator-empty">Nenhuma emergência aberta corresponde aos filtros.</p>}
             </section>
             <section className="panel wearable-panel">
               <h2>Alertas de atraso</h2>
-              {openOverdue.map(renderIncident)}
-              {!openOverdue.length && <p className="operator-empty">Sem alertas de atraso abertos neste modo.</p>}
+              {filteredOverdue.map(renderIncident)}
+              {!filteredOverdue.length && <p className="operator-empty">Nenhum alerta de atraso aberto corresponde aos filtros.</p>}
             </section>
             {mode !== "simulated" && <section className="panel wearable-panel">
               <details className="operator-details operator-contact">

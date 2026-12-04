@@ -4,7 +4,8 @@ import { WearableMap } from "./WearableMap.jsx";
 import { SourceBadge } from "./SourceBadge.jsx";
 
 export function OperatorOverview({
-  devices, events, open, openOverdue, missingCount, labels, onNavigate, onSelectDevice, sourceFilter,
+  devices, events, open, allOpen, openOverdue, missingCount, labels, onNavigate, onSelectDevice, onOpenIncident,
+  sessions, technicians, sourceFilter,
 }) {
   const metrics = [
     { label: "Emergências abertas", value: open.length, page: "Incidentes", icon: BellRing, tone: open.length ? "danger" : "" },
@@ -18,6 +19,10 @@ export function OperatorOverview({
   }
   const positionedDevices = devices.filter((device) => latestByDevice.get(device.id)?.gps_valid);
   const deviceNames = new Map(devices.map((device) => [device.id, device.name]));
+  const next = allOpen[0];
+  const nextWork = next && sessions.get(next.sessionId);
+  const nextTechnician = next && technicians.get(next.technicianId ?? nextWork?.technicianId);
+  const nextName = nextTechnician?.name ?? next?.technicianId ?? deviceNames.get(next?.deviceId) ?? next?.deviceId ?? "Técnico não associado";
 
   return <>
     <div className="operator-metrics">
@@ -30,6 +35,17 @@ export function OperatorOverview({
         </button>
       ))}
     </div>
+    {next && <section className="operator-overview-priority" aria-labelledby="overview-next-action">
+      <div>
+        <h2 id="overview-next-action">Próxima resposta</h2>
+        <p><strong>{next.acknowledged ? "Avaliar e acompanhar a emergência" : "Assumir a emergência"}</strong> · {nextName}</p>
+        <p>{next.site ?? nextWork?.site ?? "Local de trabalho indisponível"} · Recebida em {date(next.createdAt)}</p>
+      </div>
+      <SourceBadge source={next.source ?? nextWork?.deviceSource} />
+      <button type="button" className="primary" onClick={() => onOpenIncident(next)}>
+        Abrir incidente <ArrowRight size={16} aria-hidden="true" />
+      </button>
+    </section>}
     <div className="operator-overview-grid">
       <section className="panel wearable-panel">
         <div className="operator-panel-heading">

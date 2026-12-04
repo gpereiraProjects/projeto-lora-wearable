@@ -233,6 +233,28 @@
 
 .operator-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
+.operator-overview-priority {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  padding: 16px 18px;
+  border: 1px solid var(--operator-danger);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--operator-danger) 8%, var(--panel));
+}
+.operator-overview-priority > div { flex: 1 1 280px; min-width: 0; overflow-wrap: anywhere; }
+.operator-overview-priority h2 { margin: 0 0 8px; font-size: 17px; }
+.operator-overview-priority p { margin: 4px 0; font-size: 13px; }
+.operator-overview-priority button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+
+.operator-triage-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.operator-triage-fields label { display: grid; min-width: 0; gap: 5px; font-size: 13px; }
+.operator-triage-fields select { width: 100%; min-width: 0; min-height: 44px; }
+.operator-triage-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.operator-triage-footer p { margin: 0; color: var(--sub); }
+.operator-triage-footer button { min-height: 40px; }
+
 .operator-shell .operator-metric {
   position: relative;
   display: grid;
@@ -412,6 +434,7 @@
   .operator-layout { grid-template-columns: 190px minmax(0, 1fr); }
   .operator-shell .operator-nav { padding-left: 12px; }
   .operator-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .operator-triage-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 810px) {
@@ -428,6 +451,8 @@
 
 @media (max-width: 620px) {
   .operator-overview-grid { grid-template-columns: minmax(0, 1fr); }
+  .operator-overview-priority button { width: 100%; justify-content: center; }
+  .operator-triage-fields { grid-template-columns: minmax(0, 1fr); }
   .operator-shell .operator-nav { grid-template-columns: minmax(0, 1fr); }
   .operator-nav-group { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .operator-nav-group h2, .operator-simulation-control { grid-column: 1 / -1; }
