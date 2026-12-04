@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { date } from "./client.js";
+import { identityAction } from "./ttnIdentity.js";
 
 const connectionLabel = {
   disabled: "MQTT desativado",
@@ -47,7 +48,12 @@ function UplinkTime({ uplink }) {
   </>;
 }
 
-export function TtnDiagnostics({ diagnostics }) {
+function IdentityActionButton({ uplink, devices, onIdentityAction }) {
+  const action = identityAction(uplink, devices);
+  return action && <button type="button" className="operator-identity-link" onClick={() => onIdentityAction(uplink)}>{action.label}</button>;
+}
+
+export function TtnDiagnostics({ diagnostics, devices = [], onIdentityAction }) {
   const { connection, lastConnectedAt, issue, lastUplink, lastAccepted, lastRejected } = diagnostics ?? {};
   return <section className="panel wearable-panel" aria-labelledby="ttn-diagnostics-title">
     <div className="operator-panel-heading">
@@ -82,6 +88,7 @@ export function TtnDiagnostics({ diagnostics }) {
         <dd>{lastRejected ? <>
           <strong>{rejectionReason[lastRejected.reason]}</strong>
           <br /><UplinkTime uplink={lastRejected} />
+          <IdentityActionButton uplink={lastRejected} devices={devices} onIdentityAction={onIdentityAction} />
         </> : "Sem uplinks rejeitados"}</dd>
       </div>
     </dl>}
@@ -98,7 +105,7 @@ const countLabels = {
 const statusClass = { accepted: "badge good", rejected: "badge danger" };
 const formatCount = new Intl.NumberFormat("pt-PT");
 
-export function TtnMqttLog({ diagnostics }) {
+export function TtnMqttLog({ diagnostics, devices = [], onIdentityAction }) {
   const [search, setSearch] = useState("");
   const [result, setResult] = useState("");
   const { counts, log = [], logLimit } = diagnostics ?? {};
@@ -149,7 +156,9 @@ export function TtnMqttLog({ diagnostics }) {
               <td>{entry.devEui ? <code>{entry.devEui}</code> : "—"}</td>
               <td>{entry.fPort ?? "—"}</td>
               <td><span className={statusClass[entry.status] ?? "badge"}>{uplinkStatus[entry.status]}</span></td>
-              <td>{rejectionReason[entry.reason] ?? "—"}</td>
+              <td>{rejectionReason[entry.reason] ?? "—"}
+                <IdentityActionButton uplink={entry} devices={devices} onIdentityAction={onIdentityAction} />
+              </td>
             </tr>)}
           </tbody>
         </table>

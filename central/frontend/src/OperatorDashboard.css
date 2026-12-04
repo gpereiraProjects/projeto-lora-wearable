@@ -210,6 +210,11 @@
 .operator-action-feedback[data-error="true"], .operator-field-error { color: var(--operator-danger); }
 .operator-field-error { display: block; margin-top: 4px; font-size: 12px; overflow-wrap: anywhere; }
 .operator-shell :is(input, select)[aria-invalid="true"] { border-color: var(--operator-danger); }
+.operator-record-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 10px 14px; margin: 12px 0; }
+.operator-record-controls label { display: grid; gap: 5px; font-size: 13px; }
+.operator-record-controls :is(input, select) { min-width: 150px; min-height: 40px; }
+.operator-record-controls small { flex: 1 1 100%; color: var(--sub); }
+.operator-identity-link { display: block; margin-top: 6px; padding: 5px 0; border: 0; background: transparent; color: var(--accent); text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 
 .operator-emergency-notice {
   display: flex;

@@ -17,6 +17,8 @@ import { filterIncidentQueue } from "./incidentTriage.js";
 import { defaultOperatorView, readOperatorView, saveOperatorView } from "./operatorView.js";
 import { operatorActionLabel, operatorEntityKey } from "./operatorActions.js";
 import { OperatorActionFeedback } from "./OperatorActionFeedback.jsx";
+import { RecordWindowControls } from "./RecordWindowControls.jsx";
+import { recordWindow } from "./recordWindow.js";
 import "./OperatorDashboard.css";
 
 const sections = [
@@ -264,6 +266,8 @@ export function WearableDashboard({ user, onLogout }) {
   });
   const { page, deviceId } = view;
   const [triage, setTriage] = useState({ urgency: "all", device: "", status: "all" });
+  const [monitorWindow, setMonitorWindow] = useState({ from: "", to: "", limit: 25 });
+  const [historyWindow, setHistoryWindow] = useState({ from: "", to: "", limit: 25 });
   const [operationState, setOperationState] = useState({});
   const operationLocks = useRef(new Set());
   const [incidentToFocus, setIncidentToFocus] = useState(null);
@@ -320,6 +324,7 @@ export function WearableDashboard({ user, onLogout }) {
   useSimulationObservations(simulation, incidents, mode !== "real" && page !== "Drone");
   const current = devices.find((d) => d.id === deviceId) ?? devices[0];
   const currentEvents = events.filter((e) => e.deviceId === current?.id);
+  const monitorEvents = recordWindow(currentEvents, monitorWindow, (event) => event.received_at);
   const latestEvent = currentEvents[0];
   const bpmSeries = currentEvents.filter((event) => event.bpm_valid).slice(0, 40).reverse()
     .map((event) => ({ time: new Date(event.received_at).toLocaleTimeString("pt-PT"), bpm: event.bpm_mean }));
@@ -350,6 +355,11 @@ export function WearableDashboard({ user, onLogout }) {
   const inspectedEvents = sourceEvents.filter((event) => event.event_type !== "heartbeat");
   const closedIncidents = [...incidents, ...overdue].filter((alert) => alert.resolvedAt)
     .sort((a, b) => Date.parse(b.resolvedAt) - Date.parse(a.resolvedAt));
+  const historyEvents = recordWindow(inspectedEvents, historyWindow, (event) => event.received_at);
+  const historyIncidents = recordWindow(closedIncidents, historyWindow, (alert) => alert.resolvedAt);
+  const endedWorks = modeSessions.filter((work) => work.endedAt)
+    .sort((a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt));
+  const historyWorks = recordWindow(endedWorks, historyWindow, (work) => work.endedAt);
   const busyFor = (path) => Boolean(operationState[operatorEntityKey(path)]?.pending);
   const statusFor = (path) => operationState[operatorEntityKey(path)];
   async function runOperatorAction(path, request, onError, label = operatorActionLabel(path)) {
@@ -548,8 +558,10 @@ export function WearableDashboard({ user, onLogout }) {
                 </ResponsiveContainer>
               </div> : <p className="operator-empty">Ainda não foram recebidas medições válidas de BPM.</p>}
               <h3>Eventos recebidos</h3>
-              {currentEvents.map((event) => <div className="wearable-row" key={event.id}><EventDetails event={event} /></div>)}
-              {!currentEvents.length && <p className="operator-empty">A aguardar mensagens deste wearable.</p>}
+              <RecordWindowControls value={monitorWindow} onChange={setMonitorWindow}
+                counts={[`${monitorEvents.items.length} de ${monitorEvents.total} eventos no intervalo`]} />
+              {monitorEvents.items.map((event) => <div className="wearable-row" key={event.id}><EventDetails event={event} /></div>)}
+              {!monitorEvents.total && <p className="operator-empty">{currentEvents.length ? "Sem eventos neste intervalo." : "A aguardar mensagens deste wearable."}</p>}
             </> : <p className="operator-empty">Sem dispositivos registados neste modo.</p>}
           </section>}
           {page === "Trabalhos" && <>
@@ -619,18 +631,23 @@ export function WearableDashboard({ user, onLogout }) {
             </section>}
           </>}
           {page === "Histórico" && <>
+            <section className="panel wearable-panel" aria-label="Filtrar histórico">
+              <h2>Filtrar histórico</h2>
+              <RecordWindowControls value={historyWindow} onChange={setHistoryWindow}
+                counts={[`${historyEvents.items.length} de ${historyEvents.total} ocorrências`, `${historyIncidents.items.length} de ${historyIncidents.total} incidentes`, `${historyWorks.items.length} de ${historyWorks.total} trabalhos`]} />
+            </section>
             <section className="panel wearable-panel">
               <h2>Ocorrências recebidas</h2>
               <p>As suspeitas canceladas ficam registadas apenas no histórico.</p>
-              {inspectedEvents.map((event) => <div className="wearable-row" key={event.id}><div className="wearable-card-heading"><strong>{devicesById.get(event.deviceId)?.name ?? event.deviceId}</strong><SourceBadge source={event.source} /></div><EventDetails event={event} /></div>)}
-              {!inspectedEvents.length && <p className="operator-empty">Sem ocorrências para apresentar neste modo.</p>}
+              {historyEvents.items.map((event) => <div className="wearable-row" key={event.id}><div className="wearable-card-heading"><strong>{devicesById.get(event.deviceId)?.name ?? event.deviceId}</strong><SourceBadge source={event.source} /></div><EventDetails event={event} /></div>)}
+              {!historyEvents.total && <p className="operator-empty">{inspectedEvents.length ? "Sem ocorrências neste intervalo." : "Sem ocorrências para apresentar neste modo."}</p>}
             </section>
             <section className="panel wearable-panel">
               <h2>Incidentes encerrados</h2>
-              {closedIncidents.map(renderIncident)}
-              {!closedIncidents.length && <p className="operator-empty">Sem incidentes encerrados neste modo.</p>}
+              {historyIncidents.items.map(renderIncident)}
+              {!historyIncidents.total && <p className="operator-empty">{closedIncidents.length ? "Sem incidentes encerrados neste intervalo." : "Sem incidentes encerrados neste modo."}</p>}
             </section>
-            <WearableWorkPanel sessions={modeSessions} technicians={techniciansById} devices={devicesById} tasks={state.tasks} now={now} ended />
+            <WearableWorkPanel sessions={historyWorks.items} technicians={techniciansById} devices={devicesById} tasks={state.tasks} now={now} ended />
           </>}
           {isSimulatorPage && simulationActive && <Simulator key={simulation.id} devices={simulationDevices} onAction={action} busyFor={busyFor} statusFor={statusFor} />}
         </>}

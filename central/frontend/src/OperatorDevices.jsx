@@ -5,11 +5,14 @@ import { SourceBadge } from "./SourceBadge.jsx";
 import { TtnDiagnostics, TtnMqttLog } from "./TtnDiagnostics.jsx";
 import { normalizeDevEui } from "./devEui.js";
 import { OperatorActionFeedback } from "./OperatorActionFeedback.jsx";
+import { identityAction } from "./ttnIdentity.js";
 
 export function OperatorDevices({
   devices, mode, contactMinutes, lastFor, contactStatus, busyFor, statusFor, onAction, ttnDiagnostics,
 }) {
   const dialog = useRef(null);
+  const identityField = useRef(null);
+  const pendingDevEui = useRef("");
   const titleId = useId();
   const descriptionId = useId();
   const [modal, setModal] = useState(null);
@@ -17,6 +20,7 @@ export function OperatorDevices({
   const [modalSubmitted, setModalSubmitted] = useState(false);
   const [identityErrors, setIdentityErrors] = useState({});
   const [view, setView] = useState("devices");
+  const [identityTarget, setIdentityTarget] = useState(null);
   const [registrationSource, setRegistrationSource] = useState("real");
   const registering = modal === "registration";
   const registeringReal = registrationSource === "real";
@@ -26,6 +30,40 @@ export function OperatorDevices({
   useEffect(() => {
     if (modal && !dialog.current.open) dialog.current.showModal();
   }, [modal]);
+
+  useEffect(() => {
+    if (view !== "devices" || !identityTarget) return;
+    if (identityTarget.deviceId) {
+      const details = [...document.querySelectorAll("[data-identity-device]")]
+        .find((element) => element.dataset.identityDevice === identityTarget.deviceId);
+      if (!details) return;
+      details.open = true;
+      const field = details.querySelector('input[name="devEui"]');
+      field.value = identityTarget.devEui || field.value;
+      details.scrollIntoView({ block: "center" });
+      field.focus();
+    } else {
+      openModal("registration");
+      setRegistrationSource("real");
+    }
+    setIdentityTarget(null);
+  }, [view, identityTarget]);
+
+  useEffect(() => {
+    if (modal === "registration" && identityField.current && identityTarget === null && pendingDevEui.current) {
+      identityField.current.value = pendingDevEui.current;
+      identityField.current.focus();
+      pendingDevEui.current = "";
+    }
+  }, [modal, registrationSource, identityTarget]);
+
+  function openIdentity(uplink) {
+    const target = identityAction(uplink, devices);
+    if (!target) return;
+    pendingDevEui.current = target.deviceId ? "" : target.devEui;
+    setIdentityTarget(target);
+    setView("devices");
+  }
 
   function openModal(next) {
     setModalDevEuiError("");
@@ -78,11 +116,11 @@ export function OperatorDevices({
     <button type="button" aria-pressed={showLog} onClick={() => setView("mqtt")}>Log MQTT</button>
   </div>;
 
-  if (showLog) return <>{views}<TtnMqttLog diagnostics={ttnDiagnostics} /></>;
+  if (showLog) return <>{views}<TtnMqttLog diagnostics={ttnDiagnostics} devices={devices} onIdentityAction={openIdentity} /></>;
 
   return <>
     {views}
-    {mode !== "simulated" && <TtnDiagnostics diagnostics={ttnDiagnostics} />}
+    {mode !== "simulated" && <TtnDiagnostics diagnostics={ttnDiagnostics} devices={devices} onIdentityAction={openIdentity} />}
     <section className="panel wearable-panel">
       <div className="operator-panel-heading operator-devices-heading">
         <div>
@@ -104,7 +142,7 @@ export function OperatorDevices({
             <p>{contactStatus(device)}<br /><small>Último contacto · {date(lastFor(device.id))}</small></p>
             {device.source === "real" && <>
               <small>DevEUI · {device.devEui ?? "Por associar"}</small>
-              <details className="operator-details">
+              <details className="operator-details" data-identity-device={device.id}>
                 <summary>Configurar identidade na TTN</summary>
                 <form className="operator-form" onSubmit={(event) => saveIdentity(event, device.id)}>
                   <label>DevEUI <input name="devEui" placeholder="16 dígitos hexadecimais"
@@ -148,7 +186,7 @@ export function OperatorDevices({
             </label>}
             <label>ID interno <input name="id" pattern="[a-zA-Z0-9\-]{1,64}" required /></label>
             <label>Nome do dispositivo <input name="name" required maxLength={80} /></label>
-            {registeringReal && <label>DevEUI <input name="devEui" placeholder="16 dígitos hexadecimais"
+            {registeringReal && <label>DevEUI <input ref={identityField} name="devEui" placeholder="16 dígitos hexadecimais"
               aria-invalid={Boolean(modalDevEuiError)} aria-describedby={modalDevEuiError ? `${titleId}-dev-eui-error` : undefined}
               onChange={() => setModalDevEuiError("")} />
               {modalDevEuiError && <small id={`${titleId}-dev-eui-error`} className="operator-field-error" role="alert">{modalDevEuiError}</small>}
