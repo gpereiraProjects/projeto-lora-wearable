@@ -2,15 +2,17 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Settings } from "lucide-react";
 import { date } from "./client.js";
 import { SourceBadge } from "./SourceBadge.jsx";
+import { TtnDiagnostics, TtnMqttLog } from "./TtnDiagnostics.jsx";
 
 export function OperatorDevices({
-  devices, mode, contactMinutes, lastFor, contactStatus, busy, onAction,
+  devices, mode, contactMinutes, lastFor, contactStatus, busy, onAction, ttnDiagnostics,
 }) {
   const dialog = useRef(null);
   const titleId = useId();
   const descriptionId = useId();
   const [modal, setModal] = useState(null);
   const [modalError, setModalError] = useState("");
+  const [view, setView] = useState("devices");
   const [registrationSource, setRegistrationSource] = useState("real");
   const registering = modal === "registration";
   const registeringReal = registrationSource === "real";
@@ -53,7 +55,17 @@ export function OperatorDevices({
     if (await onAction(path, payload, setModalError)) closeModal();
   }
 
+  const showLog = mode !== "simulated" && view === "mqtt";
+  const views = mode !== "simulated" && <div className="operator-mode operator-device-views" role="group" aria-label="Vistas dos dispositivos">
+    <button type="button" aria-pressed={!showLog} onClick={() => setView("devices")}>Wearables</button>
+    <button type="button" aria-pressed={showLog} onClick={() => setView("mqtt")}>Log MQTT</button>
+  </div>;
+
+  if (showLog) return <>{views}<TtnMqttLog diagnostics={ttnDiagnostics} /></>;
+
   return <>
+    {views}
+    {mode !== "simulated" && <TtnDiagnostics diagnostics={ttnDiagnostics} />}
     <section className="panel wearable-panel">
       <div className="operator-panel-heading operator-devices-heading">
         <div>

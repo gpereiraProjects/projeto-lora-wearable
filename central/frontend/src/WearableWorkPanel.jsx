@@ -2,6 +2,62 @@ import { useState } from "react";
 import { date } from "./client.js";
 import { formatWorkLocation, taskName, wearableAssociation } from "./work.js";
 import { SourceBadge } from "./SourceBadge.jsx";
+import { WorkMap } from "./WorkMap.jsx";
+
+function WearableAssignment({ work, technician, devices, tasks, onAssign, busy }) {
+  const [selectedId, setSelectedId] = useState("");
+  const [showMap, setShowMap] = useState(false);
+  const candidates = work.associationCandidates;
+  const selected = candidates.find(candidate => candidate.deviceId === selectedId);
+  const technicianName = technician?.name ?? work.technicianId;
+
+  return <article className="wearable-card">
+    <div className="wearable-card-heading">
+      <strong>{technicianName}</strong>
+      <SourceBadge source={work.deviceSource} />
+    </div>
+    <small>{taskName(tasks, work.task)} · {work.site}</small>
+    <details className="operator-details" onToggle={(event) => setShowMap(event.currentTarget.open)}>
+      <summary>Ver posições no mapa</summary>
+      {showMap && <>
+        <p>O marcador azul indica o ponto de trabalho. Os marcadores âmbar indicam os wearables candidatos.</p>
+        <WorkMap point={work.plannedLocation} candidates={candidates} label={`Posições da tarefa de ${technicianName}`} />
+      </>}
+    </details>
+    <form className="operator-assignment-form" onSubmit={(event) => {
+      event.preventDefault();
+      if (!busy && selected) void onAssign(work.id, selected.deviceId);
+    }}>
+      <fieldset disabled={busy}>
+        <legend>Seleciona o wearable de {technicianName}</legend>
+        {candidates.map((candidate) => {
+          const device = devices.get(candidate.deviceId);
+          return <label key={candidate.deviceId} className="operator-assignment-option">
+            <input type="radio" name="deviceId" value={candidate.deviceId} checked={selectedId === candidate.deviceId}
+              onChange={() => setSelectedId(candidate.deviceId)} />
+            <span>
+              <strong>{device?.name ?? candidate.deviceId}</strong>
+              <small>{candidate.deviceId} · {candidate.distanceMetres} m do ponto marcado</small>
+              <small>Heartbeat usado · {date(candidate.position.received_at)}</small>
+            </span>
+          </label>;
+        })}
+      </fieldset>
+      <button className="primary" disabled={busy || !selected}>Confirmar atribuição</button>
+    </form>
+  </article>;
+}
+
+export function WearableAssignmentPanel({ sessions, technicians, devices, tasks, onAssign, busy }) {
+  return <section className="panel wearable-panel" aria-labelledby="wearable-assignments-title">
+    <h2 id="wearable-assignments-title">Atribuições a confirmar</h2>
+    <p>As distâncias deram empate. Confirma qual dos wearables está com cada técnico.</p>
+    <div className="wearable-grid">
+      {sessions.map(work => <WearableAssignment key={work.id} work={work} technician={technicians.get(work.technicianId)}
+        devices={devices} tasks={tasks} onAssign={onAssign} busy={busy} />)}
+    </div>
+  </section>;
+}
 
 export function WearableWorkPanel({ sessions, technicians, devices, tasks, now, ended = false }) {
   const visible = sessions.filter((work) => Boolean(work.endedAt) === ended)
@@ -17,6 +73,7 @@ export function WearableWorkPanel({ sessions, technicians, devices, tasks, now, 
             const technician = technicians.get(work.technicianId);
             const device = devices.get(work.deviceId);
             const association = wearableAssociation(work, device);
+            const assignment = work.events?.findLast(event => event.kind === "device-associated");
             return (
               <article className="wearable-card" key={work.id}>
                 <div className="wearable-card-heading">
@@ -32,6 +89,10 @@ export function WearableWorkPanel({ sessions, technicians, devices, tasks, now, 
                   <span className={`badge ${work.deviceId ? "good" : "work-badge-neutral"}`}>{association.label}</span>
                   <small>{association.detail}{work.deviceId && device?.name && device.name !== work.deviceId ? ` · ${work.deviceId}` : ""}</small>
                 </div>
+                {assignment && <details className="operator-details">
+                  <summary>Registo da atribuição</summary>
+                  <p>{assignment.detail} · {date(assignment.at)}</p>
+                </details>}
               </article>
             );
           })}

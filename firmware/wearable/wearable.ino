@@ -27,13 +27,14 @@ void setup() {
   }
 
   eventos::iniciar();
+  Serial.println("Envie RESET_NORMAL com fim de linha para repor uma emergencia por USB.");
 }
 
 /**
  * @brief Atualiza a máquina de estados e as interfaces não bloqueantes do wearable.
  * @param nenhum.
  * @return nenhum.
- * @details Em cada ciclo chama eventos::atualizar(), atualiza o OLED no período
+ * @details Em cada ciclo lê o comando de reposição USB, chama eventos::atualizar() e atualiza o OLED no período
  * configurado e imprime, a cada período de diagnóstico, as diferenças dos contadores
  * dos sensores, a validade ECG/GPS e o estado LoRaWAN. Guarda os contadores atuais para
  * calcular a taxa no ciclo seguinte e termina com um atraso curto configurado.
@@ -41,6 +42,7 @@ void setup() {
  * em tarefas FreeRTOS independentes.
  */
 void loop() {
+  eventos::lerComandoResetSerie();
   uint32_t agora = millis();
   eventos::atualizar(agora);
 

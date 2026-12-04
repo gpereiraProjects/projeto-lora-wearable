@@ -50,7 +50,7 @@ function tick() {
 }
 tick();
 await store.save(engine.snapshot(), unusedDefaults, recoveredReports);
-const ttnMqtt = startTtnMqtt({ ingest: runtime.ingestTtnUplink });
+const ttnMqtt = startTtnMqtt({ ingest: runtime.ingestTtnUplink, onDiagnostics: runtime.setTtnDiagnostics });
 drone.start();
 const timer = setInterval(() => {
   void runtime.change(tick).catch(() => {});

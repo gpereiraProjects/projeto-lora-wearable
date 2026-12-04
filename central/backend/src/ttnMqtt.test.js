@@ -16,10 +16,11 @@ test("MQTT subscreve os uplinks e encaminha apenas FPort 3 da aplicação", asyn
   const ingested = [];
   client.subscribe = (topic, options, callback) => {
     subscriptions.push({ topic, options });
-    callback(null);
+    callback(null, [{ topic, qos: 0 }]);
   };
   client.end = () => { client.ended = true; };
   const logs = [];
+  const diagnostics = [];
   const subscriber = startTtnMqtt({
     env,
     connect: (url, options) => {
@@ -31,9 +32,12 @@ test("MQTT subscreve os uplinks e encaminha apenas FPort 3 da aplicação", asyn
       return client;
     },
     ingest: async (value) => ingested.push(value),
+    onDiagnostics: (snapshot) => diagnostics.push(snapshot),
     logger: { log: () => {}, error: (...args) => logs.push(args) },
   });
   client.emit("connect");
+  assert.equal(diagnostics.at(-1).connection, "subscribed");
+  assert.ok(diagnostics.at(-1).lastConnectedAt);
   assert.deepEqual(subscriptions, [{
     topic: "v3/grupo4-pratica2@ttn/devices/+/up", options: { qos: 0 },
   }]);
@@ -49,15 +53,118 @@ test("MQTT subscreve os uplinks e encaminha apenas FPort 3 da aplicação", asyn
   await new Promise(setImmediate);
   assert.deepEqual(ingested, [envelope]);
   assert.equal(logs.length, 1);
+  assert.ok(diagnostics.some(({ lastUplink }) => lastUplink?.reason === "unsupported-fport" && lastUplink.fPort === 4));
+  assert.ok(diagnostics.some(({ lastUplink }) => lastUplink?.reason === "identity-mismatch"));
+  const final = diagnostics.at(-1);
+  assert.equal(final.lastUplink.reason, "invalid-json");
+  assert.equal(final.lastRejected.reason, "invalid-json");
+  assert.equal(final.lastAccepted.devEui, "0102030405060708");
+  assert.deepEqual(final.counts, { received: 4, accepted: 1, rejected: 3, duplicate: 0 });
+  assert.deepEqual(final.log.map(({ status }) => status), ["rejected", "rejected", "rejected", "accepted"]);
+  assert.ok(final.log.every(({ ttnDeviceId }) => ttnDeviceId === "lilygo-teste"));
+  assert.doesNotMatch(JSON.stringify(diagnostics), /test-key|frm_payload|AQ==/);
   subscriber.stop();
   assert.equal(client.ended, true);
+});
+
+test("o log atualiza a receção no lugar e mantém os totais mesmo após a expiração de linhas", async () => {
+  const client = new EventEmitter();
+  client.end = () => {};
+  const first = Promise.withResolvers();
+  const pending = Promise.withResolvers();
+  let diagnostics;
+  const subscriber = startTtnMqtt({
+    env, connect: () => client,
+    ingest: (envelope) => {
+      if (envelope.uplink_message.frm_payload === "first") return first.promise;
+      if (envelope.uplink_message.frm_payload === "pending") return pending.promise;
+      return { duplicate: true };
+    },
+    onDiagnostics: (state) => { diagnostics = state; },
+  });
+  const topic = "v3/grupo4-pratica2@ttn/devices/lilygo-teste/up";
+  function send(payload, fPort = 3) {
+    const body = {
+      end_device_ids: {
+        application_ids: { application_id: "grupo4-pratica2" },
+        device_id: "lilygo-teste", dev_eui: "0102030405060708",
+      },
+      uplink_message: { f_port: fPort, frm_payload: payload },
+    };
+    client.emit("message", topic, Buffer.from(JSON.stringify(body)));
+  }
+  try {
+    send("first");
+    const initial = diagnostics.log[0];
+    assert.equal(initial.status, "processing");
+    send("duplicate");
+    first.resolve({ duplicate: false });
+    await new Promise(setImmediate);
+    assert.deepEqual(diagnostics.counts, { received: 2, accepted: 1, rejected: 0, duplicate: 1 });
+    assert.deepEqual(diagnostics.log.map(({ status }) => status), ["duplicate", "accepted"]);
+    assert.equal(diagnostics.log[1].sequence, initial.sequence);
+    assert.equal(diagnostics.log[1].at, initial.at);
+    assert.equal(initial.status, "processing");
+
+    send("pending");
+    const lastPending = diagnostics.log[0].sequence;
+    for (let i = 0; i < diagnostics.logLimit; i++) send("invalid-port", 2);
+    assert.equal(diagnostics.logLimit, 200);
+    assert.equal(diagnostics.log.length, 200);
+    assert.ok(diagnostics.log.every((entry) => entry.sequence > lastPending));
+    pending.resolve({ duplicate: false });
+    await new Promise(setImmediate);
+    assert.deepEqual(diagnostics.counts, { received: 203, accepted: 2, rejected: 200, duplicate: 1 });
+    assert.equal(diagnostics.lastAccepted.sequence, lastPending);
+    assert.equal(diagnostics.lastUplink.status, "rejected");
+    assert.ok(diagnostics.log.every((entry) => entry.sequence > lastPending));
+    assert.doesNotMatch(JSON.stringify(diagnostics), /invalid-port|frm_payload/);
+  } finally {
+    subscriber.stop();
+  }
 });
 
 test("MQTT fica desligado por omissão e rejeita configuração insegura", () => {
   let connected = false;
   const connect = () => { connected = true; };
-  startTtnMqtt({ env: {}, connect }).stop();
+  const diagnostics = [];
+  startTtnMqtt({ env: {}, connect, onDiagnostics: (state) => diagnostics.push(state) }).stop();
+  assert.equal(diagnostics[0].connection, "disabled");
   assert.equal(connected, false);
   assert.throws(() => startTtnMqtt({ env: { ...env, TTN_MQTT_URL: "mqtt://localhost:1883" }, connect }), /mqtts:\/\//);
   assert.equal(connected, false);
+});
+
+test("o diagnóstico distingue subscrição recusada, perda de ligação e reconexão", () => {
+  const client = new EventEmitter();
+  const callbacks = [];
+  client.subscribe = (_topic, _options, callback) => callbacks.push(callback);
+  client.end = () => {};
+  const diagnostics = [];
+  const subscriber = startTtnMqtt({
+    env, connect: () => client, onDiagnostics: (state) => diagnostics.push(state),
+    logger: { log: () => {}, error: () => {} },
+  });
+  client.emit("connect");
+  assert.equal(diagnostics.at(-1).connection, "subscribing");
+  callbacks.shift()(null, [{ qos: 128 }]);
+  assert.equal(diagnostics.at(-1).connection, "subscription-failed");
+  assert.equal(diagnostics.at(-1).issue, "subscription");
+  client.emit("close");
+  assert.equal(diagnostics.at(-1).connection, "disconnected");
+  client.emit("reconnect");
+  assert.equal(diagnostics.at(-1).connection, "reconnecting");
+  client.emit("error", Object.assign(new Error("segredo do broker"), { code: "ENOTFOUND" }));
+  assert.equal(diagnostics.at(-1).issue, "dns");
+  assert.doesNotMatch(JSON.stringify(diagnostics), /segredo/);
+  client.emit("connect");
+  const late = callbacks.shift();
+  client.emit("close");
+  late(null, [{ qos: 0 }]);
+  assert.equal(diagnostics.at(-1).connection, "disconnected");
+  client.emit("connect");
+  callbacks.shift()(null, [{ qos: 0 }]);
+  assert.equal(diagnostics.at(-1).connection, "subscribed");
+  assert.equal(diagnostics.at(-1).issue, null);
+  subscriber.stop();
 });

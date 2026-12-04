@@ -251,6 +251,34 @@ void tarefa(void*) {
   bool temPendente = false;
   bool temAdiado = false;
   bool classeCAtiva = false;
+  constexpr uint8_t MAX_TENTATIVAS_SONDA_EM_EMERGENCIA = 3;
+  uint8_t tentativasSonda = 0;
+  uint8_t payloadDownlink[RADIOLIB_LORAWAN_MAX_PAYLOAD_SIZE + 1];
+  auto processarDownlink = [&](int16_t rececao, const LoRaWANEvent_t& eventoDownlink,
+                              size_t tamanhoDownlink) {
+    static const char resetNormal[] = "RESET_NORMAL";
+    if (rececao <= 0 || eventoDownlink.fPort != configuracao::PORTA_COMANDOS ||
+        tamanhoDownlink != sizeof(resetNormal) - 1 ||
+        memcmp(payloadDownlink, resetNormal, sizeof(resetNormal) - 1) != 0) {
+      return false;
+    }
+
+    Serial.println("Received RESET_NORMAL downlink");
+    if (!eventos::comandoResetNormalRecebido()) return false;
+
+    emergenciaSolicitada = false;
+    if (classeCAtiva) {
+      int16_t resultadoClasse = noLoRaWAN.setClass(RADIOLIB_LORAWAN_CLASS_A);
+      if (resultadoClasse == RADIOLIB_ERR_NONE) {
+        classeCAtiva = false;
+        Serial.println("RESET_NORMAL: Class A restored");
+      } else {
+        codigoErro = resultadoClasse;
+        Serial.printf("Class A restore failed: %d\n", resultadoClasse);
+      }
+    }
+    return true;
+  };
 
   for (;;) {
     uint32_t agora = millis();
@@ -297,27 +325,14 @@ void tarefa(void*) {
       }
 
       if (classeCAtiva) {
-        uint8_t payloadDownlink[64] = {};
         size_t tamanhoDownlink = sizeof(payloadDownlink);
         LoRaWANEvent_t eventoDownlink = {};
         int16_t rececao = noLoRaWAN.getDownlinkClassC(
             payloadDownlink, &tamanhoDownlink, &eventoDownlink);
-        static const uint8_t resetNormal[] = "RESET_NORMAL";
-        if (rececao > 0 && eventoDownlink.fPort == configuracao::PORTA_COMANDOS &&
-            tamanhoDownlink == sizeof(resetNormal) - 1 &&
-            memcmp(payloadDownlink, resetNormal, sizeof(resetNormal) - 1) == 0) {
-          Serial.println("Received RESET_NORMAL downlink");
-          if (eventos::comandoResetNormalRecebido()) {
-            emergenciaSolicitada = false;
-            int16_t resultadoClasse = noLoRaWAN.setClass(RADIOLIB_LORAWAN_CLASS_A);
-            if (resultadoClasse == RADIOLIB_ERR_NONE) {
-              classeCAtiva = false;
-              Serial.println("RESET_NORMAL: Class A restored");
-            } else {
-              codigoErro = resultadoClasse;
-              Serial.printf("Class A restore failed: %d\n", resultadoClasse);
-            }
-          }
+        if (processarDownlink(rececao, eventoDownlink, tamanhoDownlink) &&
+            temPendente && pendente.verificarComunicacao) {
+          temPendente = false;
+          ultimaTentativa = 0;
         }
       }
 
@@ -365,12 +380,15 @@ void tarefa(void*) {
         if (diagnosticoUplinkAtivo) {
           registarTentativaUplink(pendente, bytes);
         }
+        size_t tamanhoDownlink = 0;
         LoRaWANEvent_t detalhesDownlink = {};
         if (pendente.verificarComunicacao) {
+          ++tentativasSonda;
           Serial.println("Starting confirmed LoRaWAN connectivity probe");
         }
         int16_t resultado =
             noLoRaWAN.sendReceive(bytes, sizeof(bytes), configuracao::PORTA_APLICACAO,
+                                  payloadDownlink, &tamanhoDownlink,
                                   pendente.verificarComunicacao, nullptr,
                                   &detalhesDownlink);
 
@@ -380,6 +398,7 @@ void tarefa(void*) {
           vTaskDelete(nullptr);
         }
 
+        processarDownlink(resultado, detalhesDownlink, tamanhoDownlink);
         if (pendente.verificarComunicacao) {
           bool confirmado = resultado > RADIOLIB_ERR_NONE && detalhesDownlink.confirming;
           if (confirmado) {
@@ -397,8 +416,9 @@ void tarefa(void*) {
               ecg::limparMediaBpm();
             }
           }
-          temPendente = false;
-          ultimaTentativa = 0;
+          temPendente = !confirmado && emergenciaSolicitada &&
+                        tentativasSonda < MAX_TENTATIVAS_SONDA_EM_EMERGENCIA;
+          ultimaTentativa = temPendente ? millis() : 0;
         } else if (resultado >= RADIOLIB_ERR_NONE) {
           if (pendente.tipo != TipoEvento::Cancelamento) {
             ecg::limparMediaBpm();

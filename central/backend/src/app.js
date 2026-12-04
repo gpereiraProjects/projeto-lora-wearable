@@ -6,6 +6,7 @@ import { TelloGateway, mountTelloRoutes } from "./telloGateway.js";
 import express from "express";
 import { createServer } from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
+import { ZodError } from "zod";
 import {
   deviceInputSchema,
   bindDeviceSchema,
@@ -13,6 +14,7 @@ import {
   assignDeviceSchema,
   scenarioSchema,
   createTaskSchema,
+  createTechnicianSchema,
   startSessionSchema,
   sessionActionSchema,
   loginSchema,
@@ -25,6 +27,11 @@ import {
   simulationStatus, startEnterpriseSimulation, stopEnterpriseSimulation,
 } from "./enterpriseSimulation.js";
 import { simulationReport } from "./simulationReport.js";
+
+function technicianWork({ associationCandidates: _operatorCandidates, ...work }) {
+  return work;
+}
+
 export function userSnapshot(s, u) {
   const { seenEventKeys: _internalEventKeys, enterpriseSimulation, lastSimulationReportId, ...visible } = s;
   if (u.role === "operator") return {
@@ -72,7 +79,7 @@ export function userSnapshot(s, u) {
       .filter((t) => ids.has(t.deviceId) && after(t.timestamp))
       .map(safeTelemetry),
     alerts,
-    sessions,
+    sessions: sessions.map(technicianWork),
     deviceRequests: s.deviceRequests.filter((r) => alertIds.has(r.incidentId)),
   };
 }
@@ -93,29 +100,33 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
     wss = new WebSocketServer({ noServer: true });
   let queue = Promise.resolve();
   const sockets = new Map();
-  const snapshotForUser = u => ({ ...userSnapshot(engine.snapshot(), u), gpsDrones: u.role === "operator" ? gps.snapshot() : [] });
-  function publish() {
+  let ttnDiagnostics = null;
+  const snapshotForUser = u => ({
+    ...userSnapshot(engine.snapshot(), u),
+    ...(u.role === "operator" ? { gpsDrones: gps.snapshot(), ttnDiagnostics } : { gpsDrones: [] }),
+  });
+  function publish(type = "snapshot") {
     for (const [c, meta] of sockets) {
       const u = auth.resolve(meta.cookie);
       if (!u) {
         c.close(1008, "Sessão expirada");
         continue;
       }
-      if (c.readyState === WebSocket.OPEN)
+      if (c.readyState === WebSocket.OPEN && (type !== "ttn-diagnostics" || u.role === "operator"))
         c.send(
           JSON.stringify({
-            type: "snapshot",
-            data: snapshotForUser(u),
+            type,
+            data: type === "ttn-diagnostics" ? ttnDiagnostics : snapshotForUser(u),
           }),
         );
     }
   }
-  function change(fn, { reports = [] } = {}) {
+  function change(fn, { reports = [], persistSnapshot = true } = {}) {
     const result = queue.then(async () => {
       const before = structuredClone(engine.snapshot());
       try {
         if (await fn() === false) return;
-        await store.save(engine.snapshot(), [], reports);
+        if (persistSnapshot) await store.save(engine.snapshot(), [], reports);
       } catch (e) {
         engine.restore(before);
         throw e;
@@ -126,12 +137,23 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
     return result;
   }
   async function ingestTtnUplink(envelope) {
-    const event = decodeTtnWearableUplink(envelope);
+    let event;
+    try {
+      event = decodeTtnWearableUplink(envelope);
+    } catch (error) {
+      throw Object.assign(error, { ttnReason: "invalid-payload" });
+    }
     let accepted;
     await change(() => {
-      const device = engine.devices.find((item) => item.source === "real" && item.devEui === event.devEui);
-      if (!device) throw new Error("DevEUI não associado a um wearable real");
-      accepted = engine.ingestWearable({ ...event, deviceId: device.id });
+      const device = engine.devices.find((item) => item.source === "real" && !item.archived && item.devEui === event.devEui);
+      if (!device) throw Object.assign(new Error("DevEUI não associado a um wearable real"), { ttnReason: "unknown-device" });
+      try {
+        accepted = engine.ingestWearable({ ...event, deviceId: device.id });
+      } catch (error) {
+        if (error instanceof ZodError) error.ttnReason = "invalid-payload";
+        throw error;
+      }
+      return accepted;
     });
     return { ok: true, duplicate: !accepted };
   }
@@ -253,7 +275,7 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
         work = engine.startSession(u.technicianId, data);
         engine.tickWearables();
       });
-      r.json({ id: work.id, work });
+      r.json({ id: work.id, work: technicianWork(work) });
     } catch (e) {
       next(e);
     }
@@ -273,7 +295,7 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
         work = engine.updateSession(u.technicianId, String(q.params.id), data, now);
         engine.tickWearables();
       });
-      r.json({ ok: true, work });
+      r.json({ ok: true, work: technicianWork(work) });
     } catch (e) {
       next(e);
     }
@@ -284,6 +306,36 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
       return;
     }
     next();
+  });
+  app.post("/api/work/:id/assign-wearable", async (q, r, next) => {
+    try {
+      const { deviceId } = assignDeviceSchema.parse(q.body);
+      if (!deviceId) return r.status(400).json({ error: "Seleciona um wearable candidato." });
+      await change(() => engine.assignAmbiguousWearable(q.params.id, deviceId, users.get(q).name));
+      r.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+  app.post("/api/technicians", async (q, r, next) => {
+    const input = createTechnicianSchema.safeParse(q.body);
+    if (!input.success) return r.status(400).json({ error: input.error.issues[0].message });
+    try {
+      let technician;
+      await change(async () => {
+        const { name, email, password } = input.data;
+        const legacy = engine.technicians.find((item) => item.email?.toLowerCase() === email && !item.simulationRunId);
+        const account = await auth.createAccount({ name, email, password, role: "technician" }, legacy?.id);
+        technician = { id: account.id, email: account.email, name: account.name };
+        const existing = engine.technicians.find((item) => item.id === technician.id);
+        if (existing) Object.assign(existing, technician);
+        else engine.technicians.push(technician);
+      }, { persistSnapshot: false }); // The account is persisted in users and loaded from it on restart.
+      r.status(201).json(technician);
+    } catch (error) {
+      if (error.status === 409) return next(error);
+      r.status(503).json({ error: "Não foi possível criar a conta. Tenta novamente." });
+    }
   });
   app.post("/api/simulation/start", async (q, r, next) => {
     try {
@@ -561,6 +613,10 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
     wss,
     change,
     ingestTtnUplink,
+    setTtnDiagnostics: (diagnostics) => {
+      ttnDiagnostics = diagnostics;
+      publish("ttn-diagnostics");
+    },
     publish,
     drain: () => Promise.all([queue, gps.queue]),
     closeSockets: () => {

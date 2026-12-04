@@ -5,8 +5,6 @@
 
 #include "sensores_simulados.h"
 
-#include <cstring>
-
 namespace {
 
 constexpr uint32_t PERIODO_SORTEIO_MS = 90000;
@@ -18,30 +16,6 @@ uint32_t ultimoSorteioEm = 0;
 uint32_t ciclos = 0;
 bool sessaoVista = false;
 uint32_t sessaoDesde = 0;
-
-constexpr char COMANDO_RESET_NORMAL[] = "RESET_NORMAL";
-char comandoSerie[sizeof(COMANDO_RESET_NORMAL)];
-size_t tamanhoComando = 0;
-
-void lerComandoSerie() {
-  while (Serial.available() > 0) {
-    const char caracter = static_cast<char>(Serial.read());
-    if (caracter == '\r' || caracter == '\n') {
-      if (tamanhoComando == sizeof(COMANDO_RESET_NORMAL) - 1 &&
-          std::memcmp(comandoSerie, COMANDO_RESET_NORMAL, tamanhoComando) == 0) {
-        if (eventos::reporEmergenciaLocalmente()) {
-          aContarParaSorteio = false;
-          Serial.println("[SIM] RESET_NORMAL local: monitorizacao normal retomada.");
-        } else {
-          Serial.println("[SIM] RESET_NORMAL local: sem emergencia ativa ou falha na NVS.");
-        }
-      }
-      tamanhoComando = 0;
-    } else if (tamanhoComando < sizeof(comandoSerie)) {
-      comandoSerie[tamanhoComando++] = caracter;
-    }
-  }
-}
 
 }  // namespace
 
@@ -62,7 +36,9 @@ void setup() {
 }
 
 void loop() {
-  lerComandoSerie();
+  if (eventos::lerComandoResetSerie()) {
+    aContarParaSorteio = false;
+  }
   const uint32_t agora = millis();
   const bool ligado = lorawan::ligadoARede();
   if (ligado && !sessaoVista) {

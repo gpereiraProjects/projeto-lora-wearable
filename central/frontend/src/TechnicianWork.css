@@ -33,6 +33,24 @@
   font-size: 14px;
 }
 
+.technician-pending { overflow-wrap: anywhere; }
+.technician-pending > p { margin: 8px 0; }
+.technician-pending-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.technician-pending-actions button, .technician-pending-confirm button { min-height: 44px; }
+.technician-pending-review, .technician-pending-confirm {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.technician-pending-review p, .technician-pending-confirm p { margin: 0 0 10px; }
+.technician-pending-review p:last-child { margin-bottom: 0; }
+.technician-pending-confirm button { margin-inline-end: 8px; margin-block: 4px; }
+.technician-main .technician-pending :is(button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
 .technician-card {
   display: grid;
   gap: 18px;
@@ -183,6 +201,61 @@
   color: var(--accent);
 }
 
+.technician-metric small { display: block; }
+
+.technician-checks {
+  display: grid;
+  gap: 12px;
+}
+
+.technician-checks-heading p {
+  margin: 5px 0 0;
+  color: var(--sub);
+}
+
+.technician-checks-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.technician-check {
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.technician-check svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.technician-check h3 {
+  margin: 0 0 7px;
+  color: var(--sub);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.technician-check strong {
+  display: block;
+  font-size: 14px;
+}
+
+.technician-check .technician-check-warning {
+  color: #e78d70;
+}
+
+.technician-check p {
+  margin: 6px 0 0;
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .technician-countdown {
   display: block;
   font-size: 25px;
@@ -249,4 +322,8 @@
 @media (max-width: 560px) {
   .technician-fields, .technician-summary { grid-template-columns: 1fr; }
   .technician-submit { width: 100%; }
+}
+
+@media (max-width: 720px) {
+  .technician-checks-grid { grid-template-columns: 1fr; }
 }

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Clock3, MapPin, Radio } from "lucide-react";
+import { Activity, Clock3, MapPin, Radio, Satellite } from "lucide-react";
 import { date } from "./client.js";
 import { WorkLocationPicker } from "./WorkLocationPicker.jsx";
 import { WorkMap } from "./WorkMap.jsx";
 import { TaskSelect, WorkSelect } from "./WorkSelect.jsx";
-import { formatWorkLocation, parseWorkLocation, remainingTime, taskName, wearableAssociation, workPosition } from "./work.js";
+import { formatWorkLocation, parseWorkLocation, remainingTime, taskName, wearableAssociation, wearableContact, wearableEcg, workPosition } from "./work.js";
 import "./TechnicianWork.css";
 
 function WorkFieldError({ id, message }) {
@@ -112,7 +112,7 @@ export function WorkSetup({ tasks, pending, onStart }) {
   );
 }
 
-export function ActiveWork({ work, device, tasks, alerts, pending, onAction }) {
+export function ActiveWork({ work, device, tasks, alerts, telemetry = [], pending, onAction, contactMissingMinutes }) {
   const [now, setNow] = useState(Date.now);
   const [confirmFinish, setConfirmFinish] = useState(false);
   const heading = useRef(null);
@@ -125,6 +125,24 @@ export function ActiveWork({ work, device, tasks, alerts, pending, onAction }) {
 
   const association = wearableAssociation(work, device);
   const { point, label, receivedAt, lastKnown } = workPosition(work, device, now);
+  const lastSeen = device?.lastSeen ?? work.associationPosition?.received_at;
+  const contact = wearableContact(lastSeen, contactMissingMinutes, now);
+  const ecg = wearableEcg(work, telemetry, contactMissingMinutes, now);
+  const gps = device?.gpsReport;
+  const gpsStatus = gps?.valid === false || gps?.fix === false ? "GPS sem posição válida"
+    : !receivedAt ? "GPS a aguardar dados"
+    : lastKnown || contact === "missing" ? "GPS sem dados recentes"
+    : "GPS disponível";
+  const gpsDetail = !work.deviceId ? "A aguardar associação do wearable."
+    : !receivedAt ? "Ainda não foi recebida uma posição GPS válida."
+    : lastKnown || contact === "missing" ? "A última posição conhecida pode estar desatualizada."
+    : `Posição recebida às ${date(receivedAt)}.`;
+  const ecgStatus = !work.deviceId || ecg.status === "waiting" ? "ECG a aguardar dados"
+    : ecg.status === "stale" ? "ECG sem leitura recente"
+    : ecg.status === "valid" ? "ECG com leitura válida" : "ECG sem leitura válida";
+  const ecgDetail = !work.deviceId ? "A aguardar associação do wearable."
+    : ecg.status === "waiting" ? "Ainda não foi recebida uma leitura desta tarefa."
+    : `${ecg.status === "valid" && ecg.bpm != null ? `${ecg.bpm} BPM · ` : ""}Última leitura às ${date(ecg.receivedAt)}.`;
   const overdue = now >= Date.parse(work.expectedEndAt);
   const emergencies = alerts.filter((alert) => alert.sessionId === work.id && !alert.resolvedAt &&
     (alert.kind === "manual_sos" || alert.kind === "automatic_alarm"));
@@ -153,10 +171,47 @@ export function ActiveWork({ work, device, tasks, alerts, pending, onAction }) {
             <div>
               <h2>{association.label}</h2>
               <p>{association.detail}</p>
-              {device?.lastSeen && <small>Último contacto: {date(device.lastSeen)}</small>}
             </div>
           </div>
         </div>
+        <section className="technician-checks" aria-labelledby="wearable-checks-title">
+          <div className="technician-checks-heading">
+            <h2 id="wearable-checks-title">Verificação do wearable</h2>
+            <p>Estado das comunicações e dos sensores nesta tarefa.</p>
+          </div>
+          <div className="technician-checks-grid">
+            <div className="technician-check">
+              <Radio size={19} aria-hidden="true" />
+              <div>
+                <h3>Contacto</h3>
+                <strong className={contact === "missing" && work.deviceId ? "technician-check-warning" : ""}>
+                  {!work.deviceId || contact === "waiting" ? "A aguardar contacto" : contact === "missing" ? "Sem contacto recente" : "Contacto recente"}
+                </strong>
+                <p>{!work.deviceId ? "A aguardar associação do wearable."
+                  : lastSeen ? `Último contacto às ${date(lastSeen)}. Limite: ${contactMissingMinutes} min.`
+                    : "Ainda não foi recebido um contacto nesta tarefa."}</p>
+              </div>
+            </div>
+            <div className="technician-check">
+              <Satellite size={19} aria-hidden="true" />
+              <div>
+                <h3>GPS</h3>
+                <strong className={work.deviceId && (lastKnown || gps?.valid === false || contact === "missing") ? "technician-check-warning" : ""}>
+                  {work.deviceId ? gpsStatus : "GPS a aguardar dados"}
+                </strong>
+                <p>{gpsDetail}</p>
+              </div>
+            </div>
+            <div className="technician-check">
+              <Activity size={19} aria-hidden="true" />
+              <div>
+                <h3>ECG</h3>
+                <strong className={work.deviceId && ["invalid", "stale"].includes(ecg.status) ? "technician-check-warning" : ""}>{ecgStatus}</strong>
+                <p>{ecgDetail}</p>
+              </div>
+            </div>
+          </div>
+        </section>
         <div className="technician-position">
           <h2><MapPin size={18} aria-hidden="true" /> {label}</h2>
           {point ? (

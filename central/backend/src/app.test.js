@@ -95,7 +95,7 @@ test("ingestão TTN associa os eventos FPort 3 ao dispositivo registado pelo Dev
 test("uplink MQTT TTN cria uma emergência real uma única vez", async () => {
   const f = await fixture();
   const client = new EventEmitter();
-  client.subscribe = (_topic, _options, callback) => callback(null);
+  client.subscribe = (topic, _options, callback) => callback(null, [{ topic, qos: 0 }]);
   client.end = () => {};
   const device = f.engine.devices.find((item) => item.source === "real");
   const devEui = "0102030405060708";
@@ -109,6 +109,7 @@ test("uplink MQTT TTN cria uma emergência real uma única vez", async () => {
     },
     connect: () => client,
     ingest: f.runtime.ingestTtnUplink,
+    onDiagnostics: f.runtime.setTtnDiagnostics,
     logger: { log: () => {}, error: () => {} },
   });
   try {
@@ -122,11 +123,34 @@ test("uplink MQTT TTN cria uma emergência real uma única vez", async () => {
     client.emit("message", topic, Buffer.from(JSON.stringify(envelope)));
     await new Promise(setImmediate);
     assert.equal(f.engine.alerts.length, 1);
+    const operator = await f.login("operador@guardian.local");
+    const technician = await f.login("tecnico2@guardian.local");
+    async function readDiagnostics(cookie) {
+      return (await (await f.call("state", undefined, cookie)).json()).ttnDiagnostics;
+    }
+    const diagnostics = await readDiagnostics(operator);
+    assert.equal(diagnostics.connection, "subscribed");
+    assert.equal(diagnostics.lastUplink.status, "accepted");
+    assert.equal(diagnostics.lastAccepted.devEui, devEui);
+    assert.equal(await readDiagnostics(technician), undefined);
+    const unknown = { ...envelope, end_device_ids: { ...envelope.end_device_ids, dev_eui: "1111111111111111" } };
+    client.emit("message", topic, Buffer.from(JSON.stringify(unknown)));
+    await new Promise(setImmediate);
+    assert.equal((await readDiagnostics(operator)).lastRejected.reason, "unknown-device");
+    const invalid = { ...envelope, uplink_message: { f_port: 3, frm_payload: "AQ==" } };
+    client.emit("message", topic, Buffer.from(JSON.stringify(invalid)));
+    await new Promise(setImmediate);
+    assert.equal((await readDiagnostics(operator)).lastRejected.reason, "invalid-payload");
     assert.equal(f.engine.alerts[0].deviceId, device.id);
     assert.equal(f.engine.alerts[0].createdAt, envelope.received_at);
     client.emit("message", topic, Buffer.from(JSON.stringify(envelope)));
     await new Promise(setImmediate);
     assert.equal(f.engine.alerts.length, 1);
+    const afterDuplicate = await readDiagnostics(operator);
+    assert.equal(afterDuplicate.lastUplink.status, "duplicate");
+    assert.deepEqual(afterDuplicate.lastAccepted, diagnostics.lastAccepted);
+    assert.deepEqual(afterDuplicate.counts, { received: 4, accepted: 1, rejected: 2, duplicate: 1 });
+    assert.deepEqual(afterDuplicate.log.map(({ status }) => status), ["duplicate", "rejected", "rejected", "accepted"]);
   } finally {
     subscriber.stop();
     await f.close();
@@ -181,6 +205,36 @@ test('drone API requires operator; approval never enables execution', async () =
     assert.equal((await f.call(`drone/missions/${mission.id}/approve`, {confirmation:`APROVAR SIMULACAO ${mission.id}`}, operator)).status, 400);
     assert.equal((await f.call(`drone/missions/${mission.id}/execute`, {}, operator)).status, 501);
   } finally { await f.close(); }
+});
+
+test("o operador cria uma conta de técnico que pode iniciar trabalho imediatamente", async (t) => {
+  const f = await fixture();
+  t.after(() => f.close());
+  const operator = await f.login("operador@guardian.local");
+  const technician = await f.login("tecnico2@guardian.local");
+  const password = randomUUID();
+  const input = { name: "  Ana Gomes ", email: "  ANA.GOMES@example.test  ", password };
+
+  assert.equal((await f.call("technicians", input)).status, 401);
+  assert.equal((await f.call("technicians", input, technician)).status, 403);
+  assert.equal((await f.call("technicians", { ...input, role: "operator" }, operator)).status, 400);
+  assert.equal((await f.call("technicians", { ...input, password: "curta" }, operator)).status, 400);
+  const response = await f.call("technicians", input, operator);
+  assert.equal(response.status, 201);
+  const created = await response.json();
+  assert.deepEqual(created, { id: created.id, name: "Ana Gomes", email: "ana.gomes@example.test" });
+  assert.equal((await f.call("technicians", { ...input, email: created.email }, operator)).status, 409);
+
+  const login = await f.call("auth/login", { email: created.email, password });
+  assert.equal(login.status, 200);
+  assert.deepEqual(await login.json(), { id: created.id, name: created.name, role: "technician", technicianId: created.id });
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const work = await f.call("work/start", {
+    operationId: randomUUID(), task: f.engine.tasks[0].id, durationMinutes: 45,
+    site: "Local de trabalho", plannedLocation: { latitude: 40.1, longitude: -8.1 },
+  }, cookie);
+  assert.equal(work.status, 200);
+  assert.equal((await work.json()).work.technicianId, created.id);
 });
 
 test("API exige login e separa permissões de técnico e operador", async () => {
@@ -245,6 +299,13 @@ test("WebSocket autenticado divulga apenas dados do próprio técnico", async ()
     const data = JSON.parse(message).data;
     assert.equal(data.devices.length, 1);
     assert.equal(data.technicians[0].id, "T-2");
+    assert.equal(data.ttnDiagnostics, undefined);
+    const next = new Promise((resolve) => socket.once("message", (value) => resolve(JSON.parse(value))));
+    f.runtime.setTtnDiagnostics({ connection: "subscribed" });
+    f.runtime.publish();
+    const nextMessage = await next;
+    assert.equal(nextMessage.type, "snapshot");
+    assert.equal(nextMessage.data.ttnDiagnostics, undefined);
     socket.close();
   } finally {
     socket?.terminate();

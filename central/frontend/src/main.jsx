@@ -44,6 +44,7 @@ import { Login } from "./Login.jsx";
 import { ActiveWork, WorkSetup } from "./TechnicianWork.jsx";
 import { TaskSelect } from "./WorkSelect.jsx";
 import { taskName } from "./work.js";
+import { pendingWorkLabel, pendingWorkState } from "./pendingWork.js";
 import "./style.css";
 const statuses = {
   warning: "Aviso",
@@ -82,8 +83,7 @@ function Mobile({ user, onLogout }) {
     try {
       const item = JSON.parse(localStorage.getItem(key) ?? "null");
       if (item?.body?.action === "location") {
-        localStorage.removeItem(key);
-        return null;
+        return item;
       }
       if (item?.body) {
         delete item.body.location;
@@ -97,32 +97,59 @@ function Mobile({ user, onLogout }) {
   });
   const [error, setError] = useState(""),
     [syncing, setSyncing] = useState(false),
-    [confirmedWork, setConfirmedWork] = useState(null);
+    [checking, setChecking] = useState(false),
+    [confirmedWork, setConfirmedWork] = useState(null),
+    [remoteState, setRemoteState] = useState(null),
+    [confirmDiscard, setConfirmDiscard] = useState(false),
+    [confirmReapply, setConfirmReapply] = useState(false),
+    [info, setInfo] = useState("");
   const lock = useRef(false),
-    queueRef = useRef(pending);
+    queueRef = useRef(pending),
+    reviewRequired = useRef(false),
+    cancelDiscard = useRef(null);
   queueRef.current = pending;
+  useEffect(() => {
+    if (confirmDiscard) cancelDiscard.current?.focus();
+  }, [confirmDiscard]);
   const serverWork = state.sessions.find((session) => !session.endedAt);
   const confirmedVersion = state.sessions.find((session) => session.id === confirmedWork?.id)?.version ?? 0;
   const work = confirmedWork && confirmedVersion < confirmedWork.version
     ? (confirmedWork.endedAt ? null : confirmedWork)
     : serverWork;
   const device = state.devices.find((d) => d.id === work?.deviceId);
-  async function sync(item = queueRef.current) {
-    if (!item || lock.current) return;
+  const pendingLabel = pendingWorkLabel(pending, state.tasks);
+  const reviewed = pending && remoteState?.operationId === pending.body?.operationId
+    ? pendingWorkState(pending, remoteState.data.sessions) : null;
+  const changedVersion = reviewed?.target && pending.body?.expectedVersion !== reviewed.target.version;
+  function clearPending() {
+    localStorage.removeItem(key);
+    queueRef.current = null;
+    setPending(null);
+    setRemoteState(null);
+    setConfirmDiscard(false);
+    setConfirmReapply(false);
+    reviewRequired.current = false;
+  }
+  async function sync(item = queueRef.current, automatic = false) {
+    if (!item || item.body?.action === "location" || lock.current || (automatic && reviewRequired.current)) return;
     lock.current = true;
     setSyncing(true);
     setError("");
+    setInfo("");
     try {
       const result = await api(item.path, item.body);
       if (result.work) setConfirmedWork(result.work);
-      localStorage.removeItem(key);
-      queueRef.current = null;
-      setPending(null);
+      clearPending();
+      setInfo(`Sincronizado: ${pendingWorkLabel(item, state.tasks)}.`);
     } catch (e) {
+      if (e.status === 409) {
+        reviewRequired.current = true;
+        setRemoteState(null);
+      }
       setError(
         e.status === 409
-          ? "Conflito de sincronização. Revê o estado atual e descarta a alteração para a registar novamente."
-          : e.message,
+          ? "A sessão mudou na central. Verifica o estado atual antes de reaplicar esta ação."
+          : `Não foi possível sincronizar ${pendingWorkLabel(item, state.tasks)}. ${e.message || "Confirma a ligação e tenta novamente."}`,
       );
     } finally {
       lock.current = false;
@@ -130,13 +157,52 @@ function Mobile({ user, onLogout }) {
     }
   }
   useEffect(() => {
-    const resume = () => void sync();
+    const resume = () => void sync(queueRef.current, true);
     window.addEventListener("online", resume);
     return () => window.removeEventListener("online", resume);
   }, []);
   useEffect(() => {
-    if (connected && queueRef.current) void sync();
+    if (connected && queueRef.current) void sync(queueRef.current, true);
   }, [connected]);
+  async function reconcile() {
+    const item = queueRef.current;
+    if (!item || lock.current) return;
+    lock.current = true;
+    setChecking(true);
+    setError("");
+    setInfo("");
+    try {
+      const current = await api("state");
+      if (queueRef.current?.body?.operationId !== item.body?.operationId) return;
+      const result = pendingWorkState(item, current.sessions);
+      if (result.applied) {
+        setConfirmedWork(result.applied);
+        clearPending();
+        setInfo(`A central já tinha registado: ${pendingWorkLabel(item, current.tasks)}.`);
+      } else {
+        setRemoteState({ operationId: item.body.operationId, data: { sessions: current.sessions } });
+        reviewRequired.current = true;
+        setInfo("A ação ainda não consta do histórico da central. Revê a sessão antes de tentar novamente.");
+      }
+    } catch (e) {
+      setError(`Não foi possível consultar a central. ${e.message || "Tenta novamente quando houver ligação."}`);
+    } finally {
+      lock.current = false;
+      setChecking(false);
+    }
+  }
+  function reapply() {
+    const item = queueRef.current;
+    if (!item || !["task", "extend", "finish"].includes(item.body?.action) || !reviewed?.target || reviewed.target.endedAt || !changedVersion || lock.current) return;
+    const updated = { ...item, body: { ...item.body, expectedVersion: reviewed.target.version } };
+    localStorage.setItem(key, JSON.stringify(updated));
+    queueRef.current = updated;
+    setPending(updated);
+    setRemoteState(null);
+    setConfirmReapply(false);
+    reviewRequired.current = false;
+    void sync(updated);
+  }
   function submit(path, body) {
     if (queueRef.current || lock.current) return;
     const item = {
@@ -147,6 +213,8 @@ function Mobile({ user, onLogout }) {
     localStorage.setItem(key, JSON.stringify(item));
     queueRef.current = item;
     setPending(item);
+    setRemoteState(null);
+    setInfo("");
     if (navigator.onLine) void sync(item);
   }
   function action(action, extra = {}) {
@@ -174,29 +242,46 @@ function Mobile({ user, onLogout }) {
           <strong>Bem-vindo, {user.name}!</strong>
           <p role="status">{connected ? "Ligação em tempo real ativa" : "Ligação em tempo real indisponível"}</p>
         </div>
-        {pending && (
-          <div className="notice">
-            <strong role="status">{syncing ? "A sincronizar…" : "Alteração pendente"}</strong>
-            <p>
-              Guardada neste navegador às {date(pending.queuedAt)}. Aguarda
-              sincronização antes de registar outra alteração.
-            </p>
-            <button onClick={() => sync()} disabled={syncing}>
+        {pending && <div className="notice technician-pending" aria-labelledby="pending-work-title">
+          <strong id="pending-work-title" role="status">{syncing ? "A sincronizar" : checking ? "A consultar a central" : "Ação guardada neste navegador"}</strong>
+          <p><strong>{pendingLabel}</strong></p>
+          <p>Guardada às {date(pending.queuedAt)}. Enquanto estiver pendente, não podes registar outra alteração.</p>
+          {pending.body?.action === "location" && <p>Esta ação foi guardada numa versão anterior e já não pode ser enviada. Verifica o estado na central antes de confirmar o descarte.</p>}
+          {reviewed && <div className="technician-pending-review" role="status">
+            {reviewed.target ? <p>Na central: trabalho {reviewed.target.endedAt ? "terminado" : "em curso"} em {reviewed.target.site}, versão {reviewed.target.version}. Esta ação ainda não consta do histórico.</p>
+                : reviewed.active ? <p>Na central existe outro trabalho em curso em {reviewed.active.site}. Esta ação não consta do histórico.</p>
+                  : <p>{pending.path === "work/start" ? "A central não apresenta um trabalho em curso." : "A sessão desta ação não existe na central."}</p>}
+            {changedVersion && reviewed.target && !reviewed.target.endedAt && pending.body?.action !== "location" &&
+              <p>A sessão mudou depois de guardares a ação. Confirma a reaplicação com a versão atual ou conserva a ação para rever mais tarde.</p>}
+          </div>}
+          <div className="technician-pending-actions">
+            <button type="button" onClick={reconcile} disabled={syncing || checking}>Verificar estado na central</button>
+            <button type="button" onClick={() => sync()} disabled={syncing || checking || pending.body?.action === "location" || (reviewRequired.current && !reviewed) || !!changedVersion || !!(reviewed && (reviewed.target?.endedAt || (!reviewed.target && (reviewed.active || pending.path !== "work/start"))))}>
               Tentar sincronizar
-            </button>{" "}
-            <button
-              disabled={syncing}
-              onClick={() => {
-                localStorage.removeItem(key);
-                setPending(null);
-                queueRef.current = null;
-                setError("");
-              }}
-            >
-              Descartar alteração pendente
             </button>
+            {changedVersion && reviewed.target && !reviewed.target.endedAt && ["task", "extend", "finish"].includes(pending.body?.action) &&
+              <button type="button" onClick={() => setConfirmReapply(true)} disabled={syncing || checking}>Reaplicar ao estado atual</button>}
+            <button type="button" onClick={() => setConfirmDiscard(true)} disabled={syncing || checking}>Descartar ação guardada</button>
           </div>
-        )}
+          {confirmReapply && reviewed?.target && !reviewed.target.endedAt && <div className="technician-pending-confirm" role="group" aria-label="Confirmar reaplicação">
+            <p>Queres aplicar «{pendingLabel}» à versão {reviewed.target.version} do trabalho em {reviewed.target.site}? A central poderá ter mudado novamente desde a consulta.</p>
+            <button type="button" onClick={() => setConfirmReapply(false)}>Manter ação guardada</button>
+            <button type="button" className="primary" disabled={syncing || checking} onClick={reapply}>Confirmar reaplicação</button>
+          </div>}
+          {confirmDiscard && <div className="technician-pending-confirm" role="group" aria-label="Confirmar descarte" onKeyDown={(event) => {
+            if (event.key === "Escape") setConfirmDiscard(false);
+          }}>
+            <p>Descartar «{pendingLabel}» deste navegador? Se a central ainda não a registou, esta ação perde-se. Podes verificar o estado na central antes de decidir.</p>
+            <button type="button" ref={cancelDiscard} onClick={() => setConfirmDiscard(false)}>Conservar ação</button>
+            <button type="button" disabled={syncing || checking} onClick={() => {
+              if (queueRef.current?.body?.operationId !== pending.body?.operationId) return;
+              clearPending();
+              setError("");
+              setInfo("Ação guardada descartada neste navegador. Confirma o estado atual da central antes de registar outra alteração.");
+            }}>Confirmar descarte</button>
+          </div>}
+        </div>}
+        {info && <p className="notice" role="status">{info}</p>}
         {error && (
           <p className="error" role="alert">
             {error}
@@ -206,7 +291,8 @@ function Mobile({ user, onLogout }) {
           <p role="status">A aguardar os trabalhos e o catálogo da central.</p>
         ) : work ? (
           <ActiveWork key={work.id} work={work} device={device} tasks={state.tasks}
-            alerts={state.alerts} pending={!!pending} onAction={action} />
+            alerts={state.alerts} telemetry={state.telemetry ?? []} pending={!!pending} onAction={action}
+            contactMissingMinutes={state.contactMissingMinutes ?? 11} />
         ) : (
           <WorkSetup tasks={state.tasks} pending={!!pending} onStart={(body) => submit("work/start", body)} />
         )}

@@ -206,6 +206,17 @@ export const loginSchema = z.object({
   email: z.string().email().max(120),
   password: z.string().min(1).max(200),
 });
+export const createAccountSchema = z.object({
+  role: z.enum(["operator", "technician"]),
+  name: z.string().trim().min(1, "Indica o nome.").max(120, "O nome pode ter até 120 caracteres."),
+  email: z.string().trim().toLowerCase()
+    .email("Indica um email válido.").max(120, "O email pode ter até 120 caracteres.")
+    .refine((email) => !email.endsWith("@guardian.invalid"), "Este domínio está reservado para a simulação."),
+  password: z.string().min(12, "Usa uma palavra-passe com pelo menos 12 caracteres.")
+    .max(200, "A palavra-passe pode ter até 200 caracteres."),
+}).strict();
+export const createTechnicianSchema = createAccountSchema.omit({ role: true });
+
 export const closeIncidentSchema = z.object({
   outcome: z.string().trim().min(5).max(1000),
 });

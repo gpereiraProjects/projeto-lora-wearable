@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import * as L from "leaflet";
 import { enableMapWheelZoom } from "./mapWheelZoom.js";
 
-export function WorkMap({ point, label, description, onSelect }) {
+export function WorkMap({ point, label, description, onSelect, candidates }) {
   const element = useRef(null);
   const map = useRef(null);
   const marker = useRef(null);
@@ -48,6 +48,24 @@ export function WorkMap({ point, label, description, onSelect }) {
     }).addTo(map.current);
     if (!onSelect) map.current.setView(position, 16, { animate: false });
   }, [latitude, longitude, onSelect]);
+
+  useEffect(() => {
+    if (!candidates?.length || !map.current) return;
+    const markers = L.featureGroup().addTo(map.current);
+    const bounds = L.latLngBounds([]);
+    if (latitude != null && longitude != null) bounds.extend([latitude, longitude]);
+    for (const candidate of candidates) {
+      const { latitude, longitude } = candidate.position;
+      const position = [latitude, longitude];
+      const label = document.createElement("span");
+      label.textContent = candidate.deviceId;
+      L.circleMarker(position, { radius: 9, color: "#b36b20", weight: 3, fillOpacity: 0.1 })
+        .bindTooltip(label).addTo(markers);
+      bounds.extend(position);
+    }
+    map.current.fitBounds(bounds, { maxZoom: 18, padding: [30, 30], animate: false });
+    return () => { markers.remove(); };
+  }, [candidates, latitude, longitude]);
 
   return <div ref={element} className={`work-location-map${onSelect ? " is-selectable" : ""}`}
     role="region" aria-label={label} aria-describedby={description} />;

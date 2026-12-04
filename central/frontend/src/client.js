@@ -31,6 +31,8 @@ export function useRealtime() {
         if (message.type === "snapshot") {
           setState(message.data);
           setReady(true);
+        } else if (message.type === "ttn-diagnostics") {
+          setState((current) => ({ ...current, ttnDiagnostics: message.data }));
         }
       };
       socket.onclose = () => {

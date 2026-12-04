@@ -1,0 +1,159 @@
+import { useState } from "react";
+import { date } from "./client.js";
+
+const connectionLabel = {
+  disabled: "MQTT desativado",
+  connecting: "A ligar à TTN",
+  subscribing: "A confirmar a subscrição",
+  subscribed: "Subscrição ativa",
+  disconnected: "MQTT desligado",
+  reconnecting: "A restabelecer ligação",
+  "subscription-failed": "Subscrição falhou",
+};
+
+const connectionIssue = {
+  authorization: "A TTN recusou a autenticação MQTT.",
+  dns: "O backend não conseguiu resolver o endereço do servidor MQTT.",
+  connection: "O backend encontrou um erro na ligação ao servidor MQTT.",
+  subscription: "Não foi possível subscrever os uplinks. Verifica as permissões da ligação MQTT.",
+};
+
+const uplinkStatus = {
+  processing: "A validar uplink",
+  accepted: "Uplink aceite",
+  rejected: "Uplink rejeitado",
+  duplicate: "Uplink duplicado",
+};
+
+const rejectionReason = {
+  "invalid-json": "Mensagem MQTT com JSON inválido.",
+  "identity-mismatch": "A aplicação ou o ID do dispositivo difere do tópico MQTT.",
+  "invalid-dev-eui": "A mensagem não contém um DevEUI válido.",
+  "unsupported-fport": "FPort incompatível. O wearable usa FPort 3.",
+  "invalid-payload": "Formato ou campos do payload FPort 3 inválidos.",
+  "unknown-device": "DevEUI por registar em Dispositivos.",
+  "ingest-failed": "A central não conseguiu registar o uplink.",
+};
+
+function UplinkTime({ uplink }) {
+  const identity = [
+    uplink.devEui && `DevEUI ${uplink.devEui}`,
+    uplink.fPort != null && `FPort ${uplink.fPort}`,
+  ].filter(Boolean).join(" · ");
+
+  return <>
+    <time dateTime={uplink.at}>{date(uplink.at)}</time>
+    {identity && <small>{identity}</small>}
+  </>;
+}
+
+export function TtnDiagnostics({ diagnostics }) {
+  const { connection, lastConnectedAt, issue, lastUplink, lastAccepted, lastRejected } = diagnostics ?? {};
+  return <section className="panel wearable-panel" aria-labelledby="ttn-diagnostics-title">
+    <div className="operator-panel-heading">
+      <h2 id="ttn-diagnostics-title">Diagnóstico TTN</h2>
+      <span className={connection === "subscribed" ? "badge good" : "badge"}>
+        {connectionLabel[connection] ?? "Diagnóstico indisponível"}
+      </span>
+    </div>
+    {diagnostics && <dl className="operator-monitor-status">
+      <div>
+        <dt>Última ligação MQTT</dt>
+        <dd>
+          {lastConnectedAt ? <time dateTime={lastConnectedAt}>{date(lastConnectedAt)}</time> : "Ainda sem ligação"}
+          {issue && <small>{connectionIssue[issue]}</small>}
+        </dd>
+      </div>
+      <div>
+        <dt>Último uplink recebido</dt>
+        <dd>
+          {lastUplink ? <>
+            <strong>{uplinkStatus[lastUplink.status]}</strong>
+            <br /><UplinkTime uplink={lastUplink} />
+          </> : connection === "subscribed" ? "À espera de uplink" : "Sem uplinks registados"}
+        </dd>
+      </div>
+      <div>
+        <dt>Último uplink aceite</dt>
+        <dd>{lastAccepted ? <UplinkTime uplink={lastAccepted} /> : "Sem uplinks aceites"}</dd>
+      </div>
+      <div>
+        <dt>Último uplink rejeitado</dt>
+        <dd>{lastRejected ? <>
+          <strong>{rejectionReason[lastRejected.reason]}</strong>
+          <br /><UplinkTime uplink={lastRejected} />
+        </> : "Sem uplinks rejeitados"}</dd>
+      </div>
+    </dl>}
+  </section>;
+}
+
+const countLabels = {
+  received: "Recebidas",
+  accepted: "Aceites",
+  rejected: "Rejeitadas",
+  duplicate: "Duplicadas",
+};
+
+const statusClass = { accepted: "badge good", rejected: "badge danger" };
+const formatCount = new Intl.NumberFormat("pt-PT");
+
+export function TtnMqttLog({ diagnostics }) {
+  const [search, setSearch] = useState("");
+  const [result, setResult] = useState("");
+  const { counts, log = [], logLimit } = diagnostics ?? {};
+  const query = search.trim().toLowerCase();
+  const devEuiQuery = query.replace(/[\s:-]/g, "").toUpperCase();
+  const visible = log.filter((entry) => (!result || entry.status === result) &&
+    (!query || entry.ttnDeviceId?.includes(query) || (devEuiQuery && entry.devEui?.includes(devEuiQuery))));
+
+  return <section className="panel wearable-panel" aria-labelledby="mqtt-log-title">
+    <div className="operator-panel-heading">
+      <div>
+        <h2 id="mqtt-log-title">Log MQTT</h2>
+        {counts && <p>Contadores desde o arranque do backend. A tabela guarda as últimas {logLimit} mensagens.</p>}
+      </div>
+    </div>
+    {counts ? <>
+      <dl className="operator-monitor-status operator-mqtt-counts">
+        {Object.entries(countLabels).map(([key, label]) => <div key={key}>
+          <dt>{label}</dt>
+          <dd><strong>{formatCount.format(counts[key])}</strong></dd>
+        </div>)}
+      </dl>
+      <div className="operator-mqtt-filters">
+        <label>Pesquisar por dispositivo TTN ou DevEUI
+          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
+        </label>
+        <label>Resultado
+          <select value={result} onChange={(event) => setResult(event.target.value)}>
+            <option value="">Todos os resultados</option>
+            {Object.entries(uplinkStatus).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </label>
+      </div>
+      {visible.length ? <div className="operator-mqtt-table" role="region" aria-label="Mensagens MQTT" tabIndex={0}>
+        <table>
+          <thead><tr>
+            <th scope="col">Receção</th>
+            <th scope="col">Dispositivo TTN</th>
+            <th scope="col">DevEUI</th>
+            <th scope="col">FPort</th>
+            <th scope="col">Resultado</th>
+            <th scope="col">Motivo</th>
+          </tr></thead>
+          <tbody>
+            {visible.map((entry) => <tr key={entry.sequence}>
+              <td><time dateTime={entry.at}>{date(entry.at)}</time></td>
+              <td>{entry.ttnDeviceId ?? "—"}</td>
+              <td>{entry.devEui ? <code>{entry.devEui}</code> : "—"}</td>
+              <td>{entry.fPort ?? "—"}</td>
+              <td><span className={statusClass[entry.status] ?? "badge"}>{uplinkStatus[entry.status]}</span></td>
+              <td>{rejectionReason[entry.reason] ?? "—"}</td>
+            </tr>)}
+          </tbody>
+        </table>
+      </div> : <p className="operator-empty">{log.length ? "Nenhuma mensagem corresponde aos filtros." : "Ainda não foram recebidas mensagens MQTT."}</p>}
+    </> : <p className="operator-empty">Log MQTT indisponível.</p>}
+  </section>;
+}

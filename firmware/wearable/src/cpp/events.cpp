@@ -13,6 +13,7 @@
 #include <Preferences.h>
 #include <esp_system.h>
 #include <atomic>
+#include <cstring>
 #include <mutex>
 
 namespace {
@@ -313,11 +314,6 @@ void iniciar(const Opcoes& opcoes) {
   }
   if (!redeOk) {
     registarResultadoInicializacao(TesteInicializacao::LoRaWAN, false);
-  } else if (!emergenciaPersistida) {
-    Evento sondaComunicacao = criarEvento(TipoEvento::SinalPeriodico, Causa::Nenhuma,
-                                          0, millis());
-    sondaComunicacao.verificarComunicacao = true;
-    colocarNaFila(sondaComunicacao);
   }
 
   if (!acelerometroOk || !ecgOk || !gpsOk || !redeOk) {
@@ -334,6 +330,13 @@ void iniciar(const Opcoes& opcoes) {
   } else {
     modo = Modo::Inicializar;
     Serial.println("Verificacoes iniciais iniciadas; prazo maximo 30 s");
+  }
+  if (redeOk) {
+    // O primeiro uplink permite à rede enviar downlinks após um novo join em Classe C.
+    Evento sondaComunicacao = criarEvento(TipoEvento::SinalPeriodico, Causa::Nenhuma,
+                                          0, millis());
+    sondaComunicacao.verificarComunicacao = true;
+    colocarNaFila(sondaComunicacao);
   }
 }
 
@@ -522,8 +525,32 @@ bool comandoResetNormalRecebido() {
   return true;
 }
 
-bool reporEmergenciaLocalmente() {
-  return reporEmergencia(false);
+bool lerComandoResetSerie() {
+  constexpr char comando[] = "RESET_NORMAL";
+  static char linha[sizeof(comando)];
+  static size_t comprimento = 0;
+  bool reposto = false;
+
+  while (Serial.available() > 0) {
+    const int caracter = Serial.read();
+    if (caracter < 0) break;
+    if (caracter == '\r' || caracter == '\n') {
+      if (comprimento == sizeof(comando) - 1 &&
+          std::memcmp(linha, comando, comprimento) == 0) {
+        if (reporEmergencia(false)) {
+          reposto = true;
+          Serial.println("RESET_NORMAL local: monitorizacao normal retomada.");
+        } else {
+          Serial.println("RESET_NORMAL local: sem emergencia ativa ou falha na NVS.");
+        }
+      }
+      comprimento = 0;
+    } else if (comprimento < sizeof(linha)) {
+      // Reserva-se um byte para distinguir uma linha maior de um comando exato.
+      linha[comprimento++] = static_cast<char>(caracter);
+    }
+  }
+  return reposto;
 }
 
 }  // namespace eventos

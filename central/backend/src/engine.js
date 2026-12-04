@@ -7,6 +7,7 @@ import {
   devEuiSchema,
 } from "./domain/contracts.js";
 import { HEARTBEAT_MS, eventKey, eventUuid, simulationConfigSchema, simulationEventSchema, wearableEventSchema } from "./wearable.js";
+import { closestAssignments } from "./associationMatching.js";
 
 const ASSOCIATION_SETTLE_MS = 15000;
 const ASSOCIATION_MAX_GPS_AGE_MS = 60000;
@@ -430,50 +431,117 @@ export class Engine {
     const pending = this.sessions.filter(s => !s.endedAt && !s.deviceId && s.plannedLocation);
     if (!pending.length) return false;
     const occupied = new Set(this.sessions.filter(s => !s.endedAt && s.deviceId).map(s => s.deviceId));
+    const devices = new Map(this.devices.map(device => [device.id, device]));
+    const reserved = new Set();
+    let changed = false;
+    for (const work of pending) {
+      const previous = work.associationCandidates ?? [];
+      const remaining = previous.filter(candidate =>
+        !occupied.has(candidate.deviceId) && this.validAssociationCandidate(work, devices.get(candidate.deviceId), candidate));
+      if (remaining.length) {
+        for (const candidate of remaining) reserved.add(candidate.deviceId);
+        if (remaining.length !== previous.length) {
+          work.associationCandidates = remaining;
+          changed = true;
+        }
+      } else if (work.associationStatus !== "pending" || previous.length) {
+        work.associationStatus = "pending";
+        delete work.associationCandidates;
+        delete work.associationConflictAt;
+        changed = true;
+      }
+    }
+
     const available = this.devices.filter(d => {
       const e = d.associationHeartbeat;
-      if (d.archived || d.simulationRunId || occupied.has(d.id) || !e?.gps_valid || d.simulation?.paused) return false;
+      if (d.archived || d.simulationRunId || occupied.has(d.id) || reserved.has(d.id) || !e?.gps_valid || d.simulation?.paused) return false;
       const age = now - Date.parse(e.received_at);
       return age >= 0 && age + e.gps_age_s * 1000 <= ASSOCIATION_MAX_GPS_AGE_MS;
     });
-    const matches = pending.map(s => available.filter(d =>
-      d.source === s.deviceSource &&
-      Date.parse(d.associationHeartbeat.received_at) >= Date.parse(s.startedAt) &&
-      distanceMetres(s.plannedLocation, d.associationHeartbeat) <= this.associationRadiusMetres
-    ));
-    const uses = new Map();
-    for (const candidates of matches)
-      for (const { id } of candidates) uses.set(id, (uses.get(id) ?? 0) + 1);
 
-    let changed = false;
-    for (const [index, s] of pending.entries()) {
-      const candidates = matches[index];
-      const d = candidates[0];
-      const competing = candidates.length > 1 || (d && uses.get(d.id) > 1);
-      if (competing) {
-        const latest = Math.max(...candidates.map(item => item.associationHeartbeat.observedAt));
-        if (latest !== s.associationConflictAt) {
-          s.associationConflictAt = latest;
-          changed = true;
+    const matches = new Map();
+    const worksByDevice = new Map();
+    for (const work of pending) {
+      if (work.associationCandidates?.length) continue;
+      const options = [];
+      for (const device of available) {
+        const heartbeat = device.associationHeartbeat;
+        if (device.source !== work.deviceSource ||
+            Date.parse(heartbeat.received_at) < Date.parse(work.startedAt)) continue;
+        const distance = distanceMetres(work.plannedLocation, heartbeat);
+        if (distance > this.associationRadiusMetres) continue;
+        options.push({ device, heartbeat, distanceMetres: Math.round(distance) });
+        if (!worksByDevice.has(device.id)) worksByDevice.set(device.id, []);
+        worksByDevice.get(device.id).push(work);
+      }
+      if (options.length) matches.set(work, options);
+    }
+
+    for (const firstWork of matches.keys()) {
+      const group = new Map();
+      const connectedWorks = new Set([firstWork]);
+      const connectedDevices = new Set();
+      let settling = false;
+      for (const work of connectedWorks) {
+        const options = matches.get(work);
+        matches.delete(work);
+        group.set(work, options);
+        for (const { device, heartbeat } of options) {
+          if (connectedDevices.has(device.id)) continue;
+          connectedDevices.add(device.id);
+          if (now - heartbeat.observedAt < ASSOCIATION_SETTLE_MS) settling = true;
+          for (const related of worksByDevice.get(device.id)) connectedWorks.add(related);
         }
       }
-      const needsNewHeartbeat = s.associationConflictAt != null &&
-        (!d || d.associationHeartbeat.observedAt <= s.associationConflictAt);
-      const status = competing || needsNewHeartbeat ? "ambiguous" : "pending";
-      if (status !== s.associationStatus) {
-        s.associationStatus = status;
+      if (settling) continue;
+      for (const { work, options, ambiguous } of closestAssignments(group)) {
+        if (!options.length) continue;
+        if (ambiguous) {
+          work.associationStatus = "ambiguous";
+          work.associationCandidates = options.sort((a, b) => a.distanceMetres - b.distanceMetres ||
+            a.device.id.localeCompare(b.device.id)).map(({ device, heartbeat, distanceMetres }) => ({
+            deviceId: device.id, devEui: device.devEui ?? null, distanceMetres,
+            position: {
+              latitude: heartbeat.latitude, longitude: heartbeat.longitude,
+              received_at: heartbeat.received_at, gps_age_s: heartbeat.gps_age_s,
+            },
+          }));
+        } else {
+          const [{ device, heartbeat }] = options;
+          this.associateDeviceWithWork(work, device, heartbeat, now, "Wearable associado por proximidade: " + device.id);
+        }
         changed = true;
       }
-      if (status === "ambiguous" || !d || now - d.associationHeartbeat.observedAt < ASSOCIATION_SETTLE_MS) continue;
-      this.associateDeviceWithWork(s, d, d.associationHeartbeat, now, "Wearable associado por proximidade: " + d.id);
-      changed = true;
     }
     return changed;
   }
+
+  validAssociationCandidate(work, device, candidate) {
+    return device && !device.archived && !device.simulationRunId && !device.simulation?.paused &&
+      device.source === work.deviceSource && (device.devEui ?? null) === candidate.devEui &&
+      (!device.associationAvailableAt ||
+        Date.parse(candidate.position.received_at) >= Date.parse(device.associationAvailableAt));
+  }
+
+  assignAmbiguousWearable(workId, deviceId, operator, now = Date.now()) {
+    const work = this.sessions.find(item => item.id === workId && !item.endedAt && !item.deviceId);
+    const candidate = work?.associationCandidates?.find(item => item.deviceId === deviceId);
+    const device = this.devices.find(item => item.id === deviceId);
+    if (!candidate || !this.validAssociationCandidate(work, device, candidate) || this.activeSession(deviceId)) {
+      throw Object.assign(new Error("A atribuição já não está disponível. Revê os candidatos do trabalho."), { status: 409 });
+    }
+    this.associateDeviceWithWork(work, device, candidate.position, now,
+      `Wearable atribuído manualmente por ${operator}: ${device.id}`);
+    this.associateWearables(now);
+    return work;
+  }
+
   associateDeviceWithWork(work, device, { latitude, longitude, received_at, gps_age_s }, now, detail) {
     work.deviceId = device.id;
     work.deviceAssociatedAt = new Date(now).toISOString();
     work.associationStatus = "associated";
+    delete work.associationCandidates;
+    delete work.associationConflictAt;
     work.associationPosition = { latitude, longitude, received_at, gps_age_s };
     device.associationHeartbeat = null;
     work.events.push(this.event("device-associated", detail, now));
@@ -599,6 +667,8 @@ export class Engine {
       const device = this.devices.find(d => d.id === s.deviceId);
       s.endPosition = structuredClone(selectPosition(device, now));
       s.endedAt = new Date(now).toISOString();
+      delete s.associationCandidates;
+      delete s.associationConflictAt;
       if (device) {
         device.associationHeartbeat = null;
         device.associationAvailableAt = s.endedAt;

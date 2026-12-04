@@ -1,8 +1,16 @@
-import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
 
 export function passwordRecord(password) {
   const salt = randomBytes(16);
   return { salt, hash: scryptSync(password, salt, 64) };
+}
+
+function userIdentity({ id, name, role }) {
+  return { id, name, role, ...(role === "technician" ? { technicianId: id } : {}) };
+}
+
+function emailAlreadyUsed() {
+  return Object.assign(new Error("Já existe uma conta com esse email."), { status: 409 });
 }
 
 export class Auth {
@@ -29,6 +37,12 @@ export class Auth {
   login(email, password) {
     const a = this.accounts.find((a) => a.email === email.toLowerCase());
     return this.loginAccount(a, password);
+  }
+  async createAccount({ email, name, role, password }, id = randomUUID()) {
+    if (this.accounts.some((account) => account.email === email)) throw emailAlreadyUsed();
+    const account = { id, email, name, role };
+    this.accounts.push({ email, ...passwordRecord(password), user: userIdentity(account) });
+    return account;
   }
   loginAccount(a, password) {
     const salt = a?.salt ?? Buffer.alloc(16);
@@ -70,14 +84,24 @@ export class PostgresAuth extends Auth {
     super();
     this.pool = pool;
   }
+  async createAccount({ email, name, role, password }, id = randomUUID()) {
+    const { salt, hash } = passwordRecord(password);
+    const { rows: [account] } = await this.pool.query(`INSERT INTO users (id, email, name, role, password_salt, password_hash)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name, password_salt = EXCLUDED.password_salt,
+        password_hash = EXCLUDED.password_hash
+      WHERE users.password_hash IS NULL AND users.role = EXCLUDED.role
+      RETURNING id, email, name, role`, [id, email, name, role, salt, hash]);
+    if (!account) throw emailAlreadyUsed();
+    return account;
+  }
+
   async login(email, password) {
     const { rows: [row] } = await this.pool.query(
       "SELECT id, name, role, password_salt, password_hash FROM users WHERE email = $1 AND password_hash IS NOT NULL",
       [email.toLowerCase()],
     );
     if (!row) return this.loginAccount(null, password);
-    const { id, name, role, password_salt: salt, password_hash: hash } = row;
-    const user = { id, name, role, ...(role === "technician" ? { technicianId: id } : {}) };
-    return this.loginAccount({ user, salt, hash }, password);
+    return this.loginAccount({ user: userIdentity(row), salt: row.password_salt, hash: row.password_hash }, password);
   }
 }

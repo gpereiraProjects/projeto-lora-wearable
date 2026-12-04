@@ -29,3 +29,8 @@ dist/
 *.log
 .DS_Store
 Thumbs.db
+
+# Agent skills
+.agents/
+.codex/
+skills-lock.json
