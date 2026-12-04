@@ -3,8 +3,9 @@ import { date } from "./client.js";
 import { formatWorkLocation, taskName, wearableAssociation } from "./work.js";
 import { SourceBadge } from "./SourceBadge.jsx";
 import { WorkMap } from "./WorkMap.jsx";
+import { OperatorActionFeedback } from "./OperatorActionFeedback.jsx";
 
-function WearableAssignment({ work, technician, devices, tasks, onAssign, busy }) {
+function WearableAssignment({ work, technician, devices, tasks, onAssign, busy, status }) {
   const [selectedId, setSelectedId] = useState("");
   const [showMap, setShowMap] = useState(false);
   const candidates = work.associationCandidates;
@@ -45,16 +46,18 @@ function WearableAssignment({ work, technician, devices, tasks, onAssign, busy }
       </fieldset>
       <button className="primary" disabled={busy || !selected}>Confirmar atribuição</button>
     </form>
+    <OperatorActionFeedback status={status} />
   </article>;
 }
 
-export function WearableAssignmentPanel({ sessions, technicians, devices, tasks, onAssign, busy }) {
+export function WearableAssignmentPanel({ sessions, technicians, devices, tasks, onAssign, busyFor, statusFor }) {
   return <section className="panel wearable-panel" aria-labelledby="wearable-assignments-title">
     <h2 id="wearable-assignments-title">Atribuições a confirmar</h2>
     <p>As distâncias deram empate. Confirma qual dos wearables está com cada técnico.</p>
     <div className="wearable-grid">
       {sessions.map(work => <WearableAssignment key={work.id} work={work} technician={technicians.get(work.technicianId)}
-        devices={devices} tasks={tasks} onAssign={onAssign} busy={busy} />)}
+        devices={devices} tasks={tasks} onAssign={onAssign}
+        busy={busyFor(`work/${work.id}`)} status={statusFor(`work/${work.id}`)} />)}
     </div>
   </section>;
 }
@@ -102,7 +105,7 @@ export function WearableWorkPanel({ sessions, technicians, devices, tasks, now, 
   );
 }
 
-export function TaskCatalog({ tasks, busy, onAdd }) {
+export function TaskCatalog({ tasks, busy, status, onAdd }) {
   const [message, setMessage] = useState("");
   return (
     <section className="panel wearable-panel">
@@ -123,6 +126,7 @@ export function TaskCatalog({ tasks, busy, onAdd }) {
         </label>
         <button className="primary" disabled={busy}>Adicionar tipo de trabalho</button>
       </form>
+      <OperatorActionFeedback status={status?.pending || status?.error ? status : null} />
       {message && <p role="status">{message}</p>}
       <ul>
         {tasks.map((task) => <li className="wearable-row" key={task.id}>{task.name}</li>)}

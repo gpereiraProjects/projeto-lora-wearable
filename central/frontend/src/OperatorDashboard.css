@@ -206,6 +206,10 @@
 .operator-assignment-option:has(input:checked) { border-color: var(--accent); }
 .operator-notice p { margin: 0; flex: 1 1 220px; }
 .operator-notice svg { color: var(--accent); flex-shrink: 0; }
+.operator-action-feedback { display: block; margin-top: 6px; color: var(--accent); font-size: 13px; overflow-wrap: anywhere; }
+.operator-action-feedback[data-error="true"], .operator-field-error { color: var(--operator-danger); }
+.operator-field-error { display: block; margin-top: 4px; font-size: 12px; overflow-wrap: anywhere; }
+.operator-shell :is(input, select)[aria-invalid="true"] { border-color: var(--operator-danger); }
 
 .operator-emergency-notice {
   display: flex;

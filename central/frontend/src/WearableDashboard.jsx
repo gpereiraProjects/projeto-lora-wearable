@@ -15,6 +15,8 @@ import { formatWorkLocation, taskName, wearableAssociation, wearableContact } fr
 import { elapsedSince, sortOpenEmergencies } from "./incidentPriority.js";
 import { filterIncidentQueue } from "./incidentTriage.js";
 import { defaultOperatorView, readOperatorView, saveOperatorView } from "./operatorView.js";
+import { operatorActionLabel, operatorEntityKey } from "./operatorActions.js";
+import { OperatorActionFeedback } from "./OperatorActionFeedback.jsx";
 import "./OperatorDashboard.css";
 
 const sections = [
@@ -72,7 +74,7 @@ function EventDetails({ event }) {
     <small>Localização: {event.gps_valid ? `${event.latitude.toFixed(6)}, ${event.longitude.toFixed(6)} · fix com ${event.gps_age_s} s` : "localização indisponível"}</small>
   </>;
 }
-function Incident({ incident, device, work, technician, workDevice, tasks, onAction, busy, now }) {
+function Incident({ incident, device, work, technician, workDevice, tasks, onAction, busy, status, now }) {
   const [outcome, setOutcome] = useState("");
   const [confirmingReset, setConfirmingReset] = useState(false);
   const resetButton = useRef(null);
@@ -151,6 +153,7 @@ function Incident({ incident, device, work, technician, workDevice, tasks, onAct
         </form>
       </>}
     </div>}
+    <OperatorActionFeedback status={status} />
     <details className="operator-details operator-incident-technical">
       <summary>Detalhes técnicos e do trabalho</summary>
       <div className="operator-incident-technical-content">
@@ -184,7 +187,7 @@ function Incident({ incident, device, work, technician, workDevice, tasks, onAct
     {!overdue && <small>O incidente é encerrado pelo operador. O buzzer silenciar não altera este estado.</small>}
   </article>;
 }
-function SimulationDevice({ device, onAction, busy }) {
+function SimulationDevice({ device, onAction, busy, status }) {
   const [draft, setDraft] = useState(null);
   const config = draft ?? device.simulation ?? exampleConfig;
   const set = (key, value) => setDraft((old) => ({
@@ -213,6 +216,7 @@ function SimulationDevice({ device, onAction, busy }) {
       }}>Guardar estado</button>
       <button disabled={busy || !device.simulatedEmergencyActive} onClick={() => onAction(`simulator/${device.id}/restart`, {})}>Reiniciar wearable</button>
     </div>
+    {status?.path !== `simulator/${device.id}/event` && <OperatorActionFeedback status={status} />}
     <p>Guarda o estado e envia um heartbeat para observar imediatamente as alterações de GPS e ECG.</p>
     <div className="wearable-actions">
       <button disabled={busy} onClick={() => sendEvent({ event_type: "heartbeat" })}>Enviar heartbeat</button>
@@ -222,10 +226,11 @@ function SimulationDevice({ device, onAction, busy }) {
       <button disabled={alarmDisabled || fallUnavailable || cardiacUnavailable} onClick={() => sendEvent({ event_type: "automatic_alarm", fall_detected: true, cardiac_change_detected: true })}>Forçar ambas as causas</button>
       <button disabled={alarmDisabled || fallUnavailable} onClick={() => sendEvent({ event_type: "cancelled", fall_detected: true, cancel_elapsed_s: 3 })}>Registar cancelamento</button>
     </div>
+    {status?.path === `simulator/${device.id}/event` && <OperatorActionFeedback status={status} />}
   </div>;
 }
 
-function Simulator({ devices, onAction, busy }) {
+function Simulator({ devices, onAction, busyFor, statusFor }) {
   const [search, setSearch] = useState("");
   const query = search.trim().toLocaleLowerCase("pt-PT");
   const matching = devices.filter((device) => `${device.name} ${device.id}`.toLocaleLowerCase("pt-PT").includes(query));
@@ -243,7 +248,7 @@ function Simulator({ devices, onAction, busy }) {
           {device.simulatedEmergencyActive && " · Emergência ativa"}
           {device.simulation?.paused && " · Comunicação interrompida"}
         </summary>
-        <SimulationDevice device={device} onAction={onAction} busy={busy} />
+        <SimulationDevice device={device} onAction={onAction} busy={busyFor(`simulator/${device.id}`)} status={statusFor(`simulator/${device.id}`)} />
       </details>
     ))}
     {!matching.length && <p className="operator-empty">Nenhum wearable corresponde à pesquisa.</p>}
@@ -259,8 +264,8 @@ export function WearableDashboard({ user, onLogout }) {
   });
   const { page, deviceId } = view;
   const [triage, setTriage] = useState({ urgency: "all", device: "", status: "all" });
-  const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState(null);
+  const [operationState, setOperationState] = useState({});
+  const operationLocks = useRef(new Set());
   const [incidentToFocus, setIncidentToFocus] = useState(null);
   const [now, setNow] = useState(Date.now());
   const pageHeading = useRef(null);
@@ -345,27 +350,35 @@ export function WearableDashboard({ user, onLogout }) {
   const inspectedEvents = sourceEvents.filter((event) => event.event_type !== "heartbeat");
   const closedIncidents = [...incidents, ...overdue].filter((alert) => alert.resolvedAt)
     .sort((a, b) => Date.parse(b.resolvedAt) - Date.parse(a.resolvedAt));
-  async function action(path, body, onError) {
-    setBusy(true);
-    setFeedback(null);
+  const busyFor = (path) => Boolean(operationState[operatorEntityKey(path)]?.pending);
+  const statusFor = (path) => operationState[operatorEntityKey(path)];
+  async function runOperatorAction(path, request, onError, label = operatorActionLabel(path)) {
+    const key = operatorEntityKey(path);
+    if (operationLocks.current.has(key)) return false;
+    operationLocks.current.add(key);
+    setOperationState((current) => ({ ...current, [key]: { path, pending: true, message: `Em curso: ${label}.` } }));
     try {
-      await api(path, body);
-      if (path !== "tasks") setFeedback({ message: "Pedido aceite pela central." });
+      await request();
+      setOperationState((current) => ({ ...current, [key]: { path, pending: false, message: `Concluído: ${label}.` } }));
       return true;
     } catch (e) {
       const message = e.message || "Tenta novamente.";
+      setOperationState((current) => ({ ...current, [key]: { path, pending: false, error: true, message: `Falha ao ${label}: ${message}` } }));
       if (onError) onError(message);
-      else setFeedback({ error: true, message });
       return false;
     }
-    finally { setBusy(false); }
+    finally { operationLocks.current.delete(key); }
+  }
+  function action(path, body, onError) {
+    return runOperatorAction(path, () => api(path, body), onError, operatorActionLabel(path, body));
   }
   function renderIncident(incident) {
     const work = sessionsById.get(incident.sessionId);
     return <Incident key={incident.id} incident={incident}
       device={devicesById.get(incident.deviceId)} work={work}
       technician={techniciansById.get(incident.technicianId ?? work?.technicianId)}
-      workDevice={devicesById.get(work?.deviceId)} tasks={state.tasks} onAction={action} busy={busy} now={now} />;
+      workDevice={devicesById.get(work?.deviceId)} tasks={state.tasks} onAction={action}
+      busy={busyFor(`alerts/${incident.id}`)} status={statusFor(`alerts/${incident.id}`)} now={now} />;
   }
   const lastFor = (id) => devicesById.get(id)?.lastSeen ?? null;
   const contactLimit = state.contactMissingMinutes ?? 11;
@@ -377,37 +390,19 @@ export function WearableDashboard({ user, onLogout }) {
   const showSourceFilter = !isDronePage && !isSimulatorPage && !isTechniciansPage && page !== "Incidentes";
   const incidentsCount = open.length + openOverdue.length;
   async function controlSimulation() {
-    if (!Object.hasOwn(state, "enterpriseSimulation")) {
-      setFeedback({ error: true, message: "O backend em execução ainda não suporta a simulação empresarial. Reinicia-o para carregar a versão atual." });
-      return;
-    }
-    setBusy(true);
-    setFeedback(null);
-    try {
+    return runOperatorAction("simulation", async () => {
+      if (!Object.hasOwn(state, "enterpriseSimulation"))
+        throw new Error("O backend em execução ainda não suporta a simulação empresarial. Reinicia-o para carregar a versão atual.");
       if (simulationActive) {
         await stopSimulationAndDownloadReport(simulation.id);
-        setFeedback({ message: "Simulação terminada e dados apagados. Relatório Excel descarregado." });
       } else {
-        const run = await api("simulation/start", {});
-        setFeedback({ message: `Simulação iniciada com ${run.jobs} trabalhos.` });
+        await api("simulation/start", {});
       }
-    } catch (error) {
-      setFeedback({ error: true, message: error.message });
-    } finally {
-      setBusy(false);
-    }
+    }, null, simulationActive ? "terminar a simulação e descarregar o relatório" : "iniciar a simulação");
   }
 
   async function downloadLastReport() {
-    setBusy(true);
-    setFeedback(null);
-    try {
-      await downloadSimulationReport(state.lastSimulationReportId);
-    } catch (error) {
-      setFeedback({ error: true, message: error.message });
-    } finally {
-      setBusy(false);
-    }
+    return runOperatorAction("simulation-report", () => downloadSimulationReport(state.lastSimulationReportId));
   }
 
   function changeMode(nextMode) {
@@ -453,9 +448,10 @@ export function WearableDashboard({ user, onLogout }) {
               </button>;
             })}
             {label === "Ensaio" && <div className="operator-simulation-control">
-              <button type="button" disabled={busy || !ready} onClick={controlSimulation}>
+              <button type="button" disabled={busyFor("simulation") || !ready} onClick={controlSimulation}>
                 <FlaskConical size={16} aria-hidden="true" />{simulationActive ? "Terminar simulação" : "Iniciar simulação"}
               </button>
+              <OperatorActionFeedback status={statusFor("simulation")} />
               {simulationActive && <small>{simulation.jobs} trabalhos de ensaio em curso</small>}
             </div>}
           </div>
@@ -501,14 +497,10 @@ export function WearableDashboard({ user, onLogout }) {
             }}>Ver atribuições pendentes</button>}
           </div>}
         {page === "Visão geral" && state.lastSimulationReportId && <div className="operator-notice">
-          <button type="button" disabled={busy} onClick={downloadLastReport}>Descarregar último relatório Excel</button>
+          <button type="button" disabled={busyFor("simulation-report")} onClick={downloadLastReport}>Descarregar último relatório Excel</button>
+          <OperatorActionFeedback status={statusFor("simulation-report")} />
         </div>}
         {!connected && ready && <p className="operator-notice" role="status">A mostrar os últimos dados recebidos. Podem estar desatualizados.</p>}
-        {busy && <p className="operator-notice" role="status">A enviar pedido à central…</p>}
-        {feedback && <div className="operator-notice" data-error={feedback.error || undefined}>
-          <p role={feedback.error ? "alert" : "status"}>{feedback.error && <strong>Falha ao concluir o pedido. </strong>}{feedback.message}</p>
-          <button type="button" onClick={() => setFeedback(null)}>Fechar</button>
-        </div>}
         {isDronePage ? <>
           <DronePanel />
           <GpsDronePanel drones={state.gpsDrones} connected={connected} />
@@ -521,7 +513,7 @@ export function WearableDashboard({ user, onLogout }) {
           />}
           {page === "Dispositivos" && <OperatorDevices
             devices={devices} mode={mode} contactMinutes={contactLimit}
-            lastFor={lastFor} contactStatus={contactStatus} busy={busy} onAction={action}
+            lastFor={lastFor} contactStatus={contactStatus} busyFor={busyFor} statusFor={statusFor} onAction={action}
             ttnDiagnostics={state.ttnDiagnostics}
           />}
           {page === "Monitorização" && <section className="panel wearable-panel">
@@ -562,10 +554,10 @@ export function WearableDashboard({ user, onLogout }) {
           </section>}
           {page === "Trabalhos" && <>
             {visibleAssignments.length > 0 && <WearableAssignmentPanel sessions={visibleAssignments}
-              technicians={techniciansById} devices={devicesById} tasks={state.tasks} busy={busy}
+              technicians={techniciansById} devices={devicesById} tasks={state.tasks} busyFor={busyFor} statusFor={statusFor}
               onAssign={(workId, deviceId) => action(`work/${workId}/assign-wearable`, { deviceId })} />}
             <WearableWorkPanel sessions={modeSessions} technicians={techniciansById} devices={devicesById} tasks={state.tasks} now={now} />
-            <TaskCatalog tasks={state.tasks} busy={busy} onAdd={(name) => action("tasks", { name })} />
+            <TaskCatalog tasks={state.tasks} busy={busyFor("tasks")} status={statusFor("tasks")} onAdd={(name) => action("tasks", { name })} />
           </>}
           {isTechniciansPage && <OperatorTechnicians technicians={state.technicians} />}
           {page === "Incidentes" && <>
@@ -640,7 +632,7 @@ export function WearableDashboard({ user, onLogout }) {
             </section>
             <WearableWorkPanel sessions={modeSessions} technicians={techniciansById} devices={devicesById} tasks={state.tasks} now={now} ended />
           </>}
-          {isSimulatorPage && simulationActive && <Simulator key={simulation.id} devices={simulationDevices} onAction={action} busy={busy} />}
+          {isSimulatorPage && simulationActive && <Simulator key={simulation.id} devices={simulationDevices} onAction={action} busyFor={busyFor} statusFor={statusFor} />}
         </>}
       </main>
     </div>

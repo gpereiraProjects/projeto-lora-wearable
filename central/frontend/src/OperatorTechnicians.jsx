@@ -1,13 +1,17 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { api } from "./client.js";
+import { validateTechnician } from "./technicianValidation.js";
 
 export function OperatorTechnicians({ technicians }) {
   const dialog = useRef(null);
   const titleId = useId();
   const passwordHintId = useId();
+  const fieldErrorId = useId();
+  const focusTarget = useRef(null);
   const [created, setCreated] = useState([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
   const [notice, setNotice] = useState("");
   const records = new Map(created.map((technician) => [technician.id, technician]));
   for (const technician of technicians) {
@@ -15,8 +19,14 @@ export function OperatorTechnicians({ technicians }) {
   }
   const accounts = [...records.values()].sort((a, b) => a.name.localeCompare(b.name, "pt-PT"));
 
+  useEffect(() => {
+    focusTarget.current?.focus();
+    focusTarget.current = null;
+  }, [fieldErrors]);
+
   function openForm() {
     setError("");
+    setFieldErrors({});
     setNotice("");
     dialog.current.showModal();
   }
@@ -31,20 +41,15 @@ export function OperatorTechnicians({ technicians }) {
     const email = emailInput.value.trim();
     const password = fields.namedItem("password").value;
     const confirmation = fields.namedItem("confirmation").value;
-    const checks = [
-      ["name", !name, "Indica o nome do técnico."],
-      ["email", !email || emailInput.validity.typeMismatch, "Indica um email válido."],
-      ["password", password.length < 12, "Usa uma palavra-passe com pelo menos 12 caracteres."],
-      ["confirmation", confirmation !== password, "As palavras-passe têm de coincidir."],
-    ];
-    const invalid = checks.find(([, fails]) => fails);
-    if (invalid) {
-      const [field, , message] = invalid;
-      setError(message);
-      fields.namedItem(field).focus();
+    const problems = validateTechnician({ name, email, emailValid: emailInput.validity.valid, password, confirmation });
+    const first = Object.keys(problems)[0];
+    if (first) {
+      focusTarget.current = fields.namedItem(first);
+      setFieldErrors(problems);
       return;
     }
 
+    setFieldErrors({});
     setError("");
     setSaving(true);
     try {
@@ -53,7 +58,10 @@ export function OperatorTechnicians({ technicians }) {
       setNotice(`Conta de ${technician.name} criada. O técnico já pode iniciar sessão.`);
       dialog.current.close();
     } catch (requestError) {
-      setError(requestError.message);
+      if (requestError.status === 409 && /email/i.test(requestError.message)) {
+        focusTarget.current = fields.namedItem("email");
+        setFieldErrors({ email: requestError.message });
+      } else setError(requestError.message);
     } finally {
       setSaving(false);
     }
@@ -81,15 +89,28 @@ export function OperatorTechnicians({ technicians }) {
       onClose={(event) => event.currentTarget.querySelector("form").reset()}
     >
       <div className="operator-device-dialog-heading"><h2 id={titleId}>Criar conta de técnico</h2></div>
-      <form className="operator-device-dialog-form" noValidate onSubmit={createTechnician}>
-        <label>Nome <input name="name" autoComplete="section-technician name" maxLength={120} required autoFocus /></label>
-        <label>Email <input name="email" type="email" autoComplete="section-technician username" maxLength={120} required /></label>
+      <form className="operator-device-dialog-form" noValidate onSubmit={createTechnician} onInput={(event) => {
+        const name = event.target.name;
+        if (fieldErrors[name]) setFieldErrors((current) => ({ ...current, [name]: "" }));
+      }}>
+        <label>Nome <input name="name" autoComplete="section-technician name" maxLength={120} required autoFocus
+          aria-invalid={Boolean(fieldErrors.name)} aria-describedby={fieldErrors.name ? `${fieldErrorId}-name` : undefined} />
+          {fieldErrors.name && <small id={`${fieldErrorId}-name`} className="operator-field-error" role="alert">{fieldErrors.name}</small>}
+        </label>
+        <label>Email <input name="email" type="email" autoComplete="section-technician username" maxLength={120} required
+          aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? `${fieldErrorId}-email` : undefined} />
+          {fieldErrors.email && <small id={`${fieldErrorId}-email`} className="operator-field-error" role="alert">{fieldErrors.email}</small>}
+        </label>
         <label>Palavra-passe
-          <input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={200} required aria-describedby={passwordHintId} />
+          <input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={200} required
+            aria-invalid={Boolean(fieldErrors.password)} aria-describedby={`${passwordHintId}${fieldErrors.password ? ` ${fieldErrorId}-password` : ""}`} />
           <small id={passwordHintId}>Pelo menos 12 caracteres.</small>
+          {fieldErrors.password && <small id={`${fieldErrorId}-password`} className="operator-field-error" role="alert">{fieldErrors.password}</small>}
         </label>
         <label>Confirmar palavra-passe
-          <input name="confirmation" type="password" autoComplete="new-password" maxLength={200} required />
+          <input name="confirmation" type="password" autoComplete="new-password" maxLength={200} required
+            aria-invalid={Boolean(fieldErrors.confirmation)} aria-describedby={fieldErrors.confirmation ? `${fieldErrorId}-confirmation` : undefined} />
+          {fieldErrors.confirmation && <small id={`${fieldErrorId}-confirmation`} className="operator-field-error" role="alert">{fieldErrors.confirmation}</small>}
         </label>
         {error && <p className="operator-notice" data-error="true" role="alert">{error}</p>}
         <div className="operator-buttons operator-device-dialog-actions">

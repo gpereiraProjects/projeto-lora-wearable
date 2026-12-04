@@ -3,26 +3,33 @@ import { Settings } from "lucide-react";
 import { date } from "./client.js";
 import { SourceBadge } from "./SourceBadge.jsx";
 import { TtnDiagnostics, TtnMqttLog } from "./TtnDiagnostics.jsx";
+import { normalizeDevEui } from "./devEui.js";
+import { OperatorActionFeedback } from "./OperatorActionFeedback.jsx";
 
 export function OperatorDevices({
-  devices, mode, contactMinutes, lastFor, contactStatus, busy, onAction, ttnDiagnostics,
+  devices, mode, contactMinutes, lastFor, contactStatus, busyFor, statusFor, onAction, ttnDiagnostics,
 }) {
   const dialog = useRef(null);
   const titleId = useId();
   const descriptionId = useId();
   const [modal, setModal] = useState(null);
-  const [modalError, setModalError] = useState("");
+  const [modalDevEuiError, setModalDevEuiError] = useState("");
+  const [modalSubmitted, setModalSubmitted] = useState(false);
+  const [identityErrors, setIdentityErrors] = useState({});
   const [view, setView] = useState("devices");
   const [registrationSource, setRegistrationSource] = useState("real");
   const registering = modal === "registration";
   const registeringReal = registrationSource === "real";
+  const modalPath = registering ? "devices" : "settings/contact";
+  const modalBusy = busyFor(modalPath);
 
   useEffect(() => {
     if (modal && !dialog.current.open) dialog.current.showModal();
   }, [modal]);
 
   function openModal(next) {
-    setModalError("");
+    setModalDevEuiError("");
+    setModalSubmitted(false);
     if (next === "registration") setRegistrationSource(mode === "simulated" ? "simulated" : "real");
     setModal(next);
   }
@@ -34,25 +41,35 @@ export function OperatorDevices({
 
   async function saveIdentity(event, id) {
     event.preventDefault();
+    const path = `devices/${id}/identity`;
+    if (busyFor(path)) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     const ttnDeviceId = data.get("ttnDeviceId");
-    if (await onAction(`devices/${id}/identity`, {
-      devEui: data.get("devEui"),
+    const devEui = normalizeDevEui(data.get("devEui"));
+    setIdentityErrors((current) => ({ ...current, [id]: devEui.error }));
+    if (devEui.error) { form.elements.namedItem("devEui").focus(); return; }
+    form.elements.namedItem("devEui").value = devEui.value;
+    if (await onAction(path, {
+      devEui: devEui.value,
       ...(ttnDeviceId ? { ttnDeviceId } : {}),
     })) form.reset();
   }
   async function saveModal(event) {
     event.preventDefault();
-    if (busy) return;
-    const data = new FormData(event.currentTarget);
-    const path = registering ? "devices" : "settings/contact";
+    if (modalBusy) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const devEui = registeringReal && registering ? normalizeDevEui(data.get("devEui")) : null;
+    setModalDevEuiError(devEui?.error ?? "");
+    if (devEui?.error) { form.elements.namedItem("devEui").focus(); return; }
+    if (devEui) form.elements.namedItem("devEui").value = devEui.value;
     const payload = registering ? {
       id: data.get("id"), name: data.get("name"), source: registrationSource,
-      ...(registeringReal ? { devEui: data.get("devEui") } : {}),
+      ...(registeringReal ? { devEui: devEui.value } : {}),
     } : { minutes: Number(data.get("minutes")) };
-    setModalError("");
-    if (await onAction(path, payload, setModalError)) closeModal();
+    setModalSubmitted(true);
+    if (await onAction(modalPath, payload)) closeModal();
   }
 
   const showLog = mode !== "simulated" && view === "mqtt";
@@ -90,10 +107,14 @@ export function OperatorDevices({
               <details className="operator-details">
                 <summary>Configurar identidade na TTN</summary>
                 <form className="operator-form" onSubmit={(event) => saveIdentity(event, device.id)}>
-                  <label>DevEUI <input name="devEui" placeholder="16 dígitos hexadecimais" required /></label>
+                  <label>DevEUI <input name="devEui" placeholder="16 dígitos hexadecimais"
+                    aria-invalid={Boolean(identityErrors[device.id])} aria-describedby={identityErrors[device.id] ? `${titleId}-identity-${device.id}` : undefined}
+                    onChange={() => setIdentityErrors((current) => ({ ...current, [device.id]: "" }))} /></label>
                   <label>ID do dispositivo na TTN <input name="ttnDeviceId" defaultValue={device.ttnDeviceId ?? ""} placeholder="Ex. wearable-01" pattern="[a-z0-9][a-z0-9-]{1,34}[a-z0-9]" /></label>
-                  <button disabled={busy}>Guardar identidade</button>
+                  <button disabled={busyFor(`devices/${device.id}/identity`)}>{busyFor(`devices/${device.id}/identity`) ? "A guardar…" : "Guardar identidade"}</button>
                 </form>
+                {identityErrors[device.id] && <small id={`${titleId}-identity-${device.id}`} className="operator-field-error" role="alert">{identityErrors[device.id]}</small>}
+                <OperatorActionFeedback status={statusFor(`devices/${device.id}/identity`)} />
               </details>
             </>}
           </article>
@@ -107,7 +128,7 @@ export function OperatorDevices({
       aria-describedby={descriptionId}
       onCancel={(event) => {
         event.preventDefault();
-        if (!busy) closeModal();
+        if (!modalBusy) closeModal();
       }}
     >
       {modal && <>
@@ -120,22 +141,26 @@ export function OperatorDevices({
         <form className="operator-device-dialog-form" onSubmit={saveModal}>
           {registering ? <>
             {mode === "both" && <label>Origem do dispositivo
-              <select value={registrationSource} onChange={(event) => setRegistrationSource(event.target.value)}>
+              <select value={registrationSource} onChange={(event) => { setRegistrationSource(event.target.value); setModalDevEuiError(""); }}>
                 <option value="real">Real</option>
                 <option value="simulated">Simulação</option>
               </select>
             </label>}
             <label>ID interno <input name="id" pattern="[a-zA-Z0-9\-]{1,64}" required /></label>
             <label>Nome do dispositivo <input name="name" required maxLength={80} /></label>
-            {registeringReal && <label>DevEUI <input name="devEui" placeholder="16 dígitos hexadecimais" required /></label>}
+            {registeringReal && <label>DevEUI <input name="devEui" placeholder="16 dígitos hexadecimais"
+              aria-invalid={Boolean(modalDevEuiError)} aria-describedby={modalDevEuiError ? `${titleId}-dev-eui-error` : undefined}
+              onChange={() => setModalDevEuiError("")} />
+              {modalDevEuiError && <small id={`${titleId}-dev-eui-error`} className="operator-field-error" role="alert">{modalDevEuiError}</small>}
+            </label>}
           </> : <label>Prazo do aviso de contacto em falta (minutos)
             <input type="number" name="minutes" min="6" max="1440" defaultValue={contactMinutes} required />
           </label>}
-          {modalError && <p className="operator-notice" data-error="true" role="alert">{modalError}</p>}
+          {modalSubmitted && <OperatorActionFeedback status={statusFor(modalPath)} />}
           <div className="operator-buttons operator-device-dialog-actions">
-            <button type="button" onClick={closeModal} disabled={busy}>Cancelar</button>
-            <button className="primary" disabled={busy}>
-              {busy ? "A guardar…" : registering ? "Registar dispositivo" : "Guardar prazo"}
+            <button type="button" onClick={closeModal} disabled={modalBusy}>Cancelar</button>
+            <button className="primary" disabled={modalBusy}>
+              {modalBusy ? "A guardar…" : registering ? "Registar dispositivo" : "Guardar prazo"}
             </button>
           </div>
         </form>
