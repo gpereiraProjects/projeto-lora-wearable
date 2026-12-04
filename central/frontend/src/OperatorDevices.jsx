@@ -14,6 +14,8 @@ export function OperatorDevices({
   const identityField = useRef(null);
   const pendingDevEui = useRef("");
   const titleId = useId();
+  const identityHelpId = useId();
+  const registrationHelpId = useId();
   const descriptionId = useId();
   const [modal, setModal] = useState(null);
   const [modalDevEuiError, setModalDevEuiError] = useState("");
@@ -146,8 +148,10 @@ export function OperatorDevices({
                 <summary>Configurar identidade na TTN</summary>
                 <form className="operator-form" onSubmit={(event) => saveIdentity(event, device.id)}>
                   <label>DevEUI <input name="devEui" placeholder="16 dígitos hexadecimais"
-                    aria-invalid={Boolean(identityErrors[device.id])} aria-describedby={identityErrors[device.id] ? `${titleId}-identity-${device.id}` : undefined}
-                    onChange={() => setIdentityErrors((current) => ({ ...current, [device.id]: "" }))} /></label>
+                    aria-invalid={Boolean(identityErrors[device.id])} aria-describedby={`${identityHelpId}-${device.id}${identityErrors[device.id] ? ` ${titleId}-identity-${device.id}` : ""}`}
+                    onChange={() => setIdentityErrors((current) => ({ ...current, [device.id]: "" }))} />
+                    <small id={`${identityHelpId}-${device.id}`} className="operator-term-help">Identificador único do wearable na TTN. Encontra-o nos dados do dispositivo; aceita espaços e hífens.</small>
+                  </label>
                   <label>ID do dispositivo na TTN <input name="ttnDeviceId" defaultValue={device.ttnDeviceId ?? ""} placeholder="Ex. wearable-01" pattern="[a-z0-9][a-z0-9-]{1,34}[a-z0-9]" /></label>
                   <button disabled={busyFor(`devices/${device.id}/identity`)}>{busyFor(`devices/${device.id}/identity`) ? "A guardar…" : "Guardar identidade"}</button>
                 </form>
@@ -187,8 +191,9 @@ export function OperatorDevices({
             <label>ID interno <input name="id" pattern="[a-zA-Z0-9\-]{1,64}" required /></label>
             <label>Nome do dispositivo <input name="name" required maxLength={80} /></label>
             {registeringReal && <label>DevEUI <input ref={identityField} name="devEui" placeholder="16 dígitos hexadecimais"
-              aria-invalid={Boolean(modalDevEuiError)} aria-describedby={modalDevEuiError ? `${titleId}-dev-eui-error` : undefined}
+              aria-invalid={Boolean(modalDevEuiError)} aria-describedby={`${registrationHelpId}${modalDevEuiError ? ` ${titleId}-dev-eui-error` : ""}`}
               onChange={() => setModalDevEuiError("")} />
+              <small id={registrationHelpId} className="operator-term-help">Identificador único do wearable na TTN: 16 dígitos hexadecimais. Podes usar espaços e hífens.</small>
               {modalDevEuiError && <small id={`${titleId}-dev-eui-error`} className="operator-field-error" role="alert">{modalDevEuiError}</small>}
             </label>}
           </> : <label>Prazo do aviso de contacto em falta (minutos)

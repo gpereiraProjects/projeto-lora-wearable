@@ -56,6 +56,7 @@ export function DroneMissionPlanner({ position, validPosition, online, now }) {
   const marker = currentReview?.destination ?? (distance !== null ? destination : null);
   return <div className="drone-mission">
     <div className="drone-mission-head"><h3>Preparar missão simulada</h3><p>Escolhe o destino no mapa ou introduz as coordenadas. Limite de 500 m e altitude relativa de 2 a 50 m.</p></div>
+    <p className="drone-mission-safety drone-planning-limit" role="note"><strong>Planeamento de ensaio.</strong> Os rascunhos criados aqui não podem iniciar um voo. A execução só está disponível no simulador SITL para missões associadas a um incidente, após aprovação e confirmação separada. Este painel não controla um drone real.</p>
     {validPosition ? <DroneMap latitude={position.latitude} longitude={position.longitude} destination={marker} onSelect={!currentReview && !busy ? select : undefined} /> : <p className="drone-map-empty">A aguardar uma posição GPS válida e recente para escolher o destino.</p>}
     <div className="drone-mission-body">
       {!ready && <p className="orange" role="status">É necessária ligação ao drone e GPS recente para criar ou aprovar uma missão.</p>}
@@ -72,6 +73,9 @@ export function DroneMissionPlanner({ position, validPosition, online, now }) {
         <div className="panel-head"><h3>{currentReview.status === "approved_for_simulation" ? "Aprovada para simulação" : expired ? "Rascunho expirado" : "Rever missão"}</h3><span className="badge">{currentReview.status === "approved_for_simulation" ? "Aprovada" : expired ? "Expirada" : "Rascunho"}</span></div>
         <dl className="drone-review-values"><div><dt>Destino GPS</dt><dd>{currentReview.destination.latitude.toFixed(6)}, {currentReview.destination.longitude.toFixed(6)}</dd></div><div><dt>Altitude relativa</dt><dd>{currentReview.destination.relativeAltitudeM} m</dd></div><div><dt>Distância atual ao drone</dt><dd>{validPosition && reviewDistance !== null ? `${Math.round(reviewDistance)} m` : "Indisponível"}</dd></div><div><dt>Prazo para aprovação</dt><dd>{date(currentReview.expiresAt)}</dd></div></dl>
         <small>Missão: {currentReview.id}</small>
+        <p className="drone-mission-safety">{currentReview.incidentId
+          ? "Missão associada a um incidente: a aprovação permite pedir uma execução no SITL, sujeita a confirmação e às verificações do simulador."
+          : "Rascunho de ensaio sem incidente associado: pode ser aprovado para simulação, mas não pode ser executado."}</p>
         {currentReview.status === "draft" && !expired && <>
           <label className="check-row"><input type="checkbox" checked={confirmed} disabled={busy} onChange={e => setConfirmed(e.target.checked)} />Revi o destino e a altitude. Quero aprovar esta missão apenas para simulação.</label>
           {reviewDistance > 500 && <p className="orange">O destino está agora fora do limite de 500 m.</p>}

@@ -118,6 +118,7 @@
 .drone-mission-review label.check-row { display: flex; flex-direction: row; align-items: flex-start; gap: 12px; text-align: left; font-size: 12px; line-height: 1.7; }
 .drone-mission-review label.check-row input { flex: 0 0 auto; width: 16px; height: 16px; margin-top: 3px; }
 .drone-mission-safety { padding: 14px 0; }
+.drone-planning-limit { margin: 14px 22px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); line-height: 1.5; }
 @media (max-width: 650px) { .drone-destination-fields, .drone-review-values { grid-template-columns: 1fr; } }
 .gps-tt-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; padding: 0 22px 20px; }
 .gps-tt-values dt { color: var(--sub); font-size: 12px; }

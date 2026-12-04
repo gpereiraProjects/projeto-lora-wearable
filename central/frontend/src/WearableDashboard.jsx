@@ -73,7 +73,7 @@ function EventDetails({ event }) {
       {event.event_type === "cancelled" ? `Cancelado após ${event.cancel_elapsed_s} s` : ""}
     </small> : null}
     <small>BPM: {event.bpm_valid ? `${event.bpm_mean} · referência ${event.bpm_reference}` : "indisponível"}</small>
-    <small>Localização: {event.gps_valid ? `${event.latitude.toFixed(6)}, ${event.longitude.toFixed(6)} · fix com ${event.gps_age_s} s` : "localização indisponível"}</small>
+    <small>Localização: {event.gps_valid ? `${event.latitude.toFixed(6)}, ${event.longitude.toFixed(6)} · posição GPS confirmada há ${event.gps_age_s} s` : "localização indisponível"}</small>
   </>;
 }
 function Incident({ incident, device, work, technician, workDevice, tasks, onAction, busy, status, now }) {
@@ -82,6 +82,7 @@ function Incident({ incident, device, work, technician, workDevice, tasks, onAct
   const resetButton = useRef(null);
   const cancelButton = useRef(null);
   const confirmationId = useId();
+  const resetHelpId = useId();
   const outcomeId = useId();
   const overdue = incident.kind === "overdue";
   const canReset = !overdue && incident.source === "real";
@@ -127,10 +128,11 @@ function Incident({ incident, device, work, technician, workDevice, tasks, onAct
     {!incident.resolvedAt && <div className="operator-incident-controls">
       {!incident.acknowledged ? <button className="primary" disabled={busy} onClick={() => onAction(`alerts/${incident.id}/ack`, {})}>Assumir acompanhamento</button> : <>
         {canReset && <div>
-          <button ref={resetButton} aria-expanded={confirmingReset} disabled={busy || resetDisabled} onClick={() => {
+          <button ref={resetButton} aria-expanded={confirmingReset} aria-describedby={resetHelpId} disabled={busy || resetDisabled} onClick={() => {
             if (confirmingReset) cancelReset();
             else setConfirmingReset(true);
           }}>Enviar RESET_NORMAL</button>
+          <small id={resetHelpId} className="operator-term-help">Comando para o wearable sair do estado de emergência; confirma primeiro que a situação foi avaliada.</small>
           {confirmingReset && <div className="operator-reset-confirmation" role="group" aria-labelledby={confirmationId} onKeyDown={(event) => {
             if (event.key === "Escape") cancelReset();
           }}>
@@ -219,7 +221,7 @@ function SimulationDevice({ device, onAction, busy, status }) {
       <button disabled={busy || !device.simulatedEmergencyActive} onClick={() => onAction(`simulator/${device.id}/restart`, {})}>Reiniciar wearable</button>
     </div>
     {status?.path !== `simulator/${device.id}/event` && <OperatorActionFeedback status={status} />}
-    <p>Guarda o estado e envia um heartbeat para observar imediatamente as alterações de GPS e ECG.</p>
+    <p>Guarda o estado e envia um heartbeat (mensagem periódica de estado) para observar imediatamente as alterações de GPS e ECG.</p>
     <div className="wearable-actions">
       <button disabled={busy} onClick={() => sendEvent({ event_type: "heartbeat" })}>Enviar heartbeat</button>
       <button disabled={alarmDisabled} onClick={() => sendEvent({ event_type: "manual_sos" })}>Forçar SOS manual</button>
@@ -545,7 +547,7 @@ export function WearableDashboard({ user, onLogout }) {
                   <dt>Localização da última mensagem</dt>
                   <dd>{latestEvent?.gps_valid ? <>
                     {latestEvent.latitude.toFixed(6)}, {latestEvent.longitude.toFixed(6)}
-                    <small>Recebida em {date(latestEvent.received_at)} · idade do fix {latestEvent.gps_age_s} s</small>
+                    <small>Recebida em {date(latestEvent.received_at)} · posição GPS confirmada há {latestEvent.gps_age_s} s</small>
                   </> : "Localização indisponível"}</dd>
                 </div>
               </dl>

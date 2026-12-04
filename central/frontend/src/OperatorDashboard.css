@@ -215,6 +215,7 @@
 .operator-record-controls :is(input, select) { min-width: 150px; min-height: 40px; }
 .operator-record-controls small { flex: 1 1 100%; color: var(--sub); }
 .operator-identity-link { display: block; margin-top: 6px; padding: 5px 0; border: 0; background: transparent; color: var(--accent); text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.operator-term-help { display: block; margin-top: 5px; color: var(--sub); font-size: 12px; line-height: 1.5; }
 
 .operator-emergency-notice {
   display: flex;

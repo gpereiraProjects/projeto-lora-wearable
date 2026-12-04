@@ -62,6 +62,7 @@ export function TtnDiagnostics({ diagnostics, devices = [], onIdentityAction }) 
         {connectionLabel[connection] ?? "Diagnóstico indisponível"}
       </span>
     </div>
+    <p className="operator-term-help">MQTT é o protocolo que entrega as mensagens dos wearables à central. DevEUI identifica o wearable na TTN; FPort indica o tipo de mensagem (os dados deste wearable usam a porta 3).</p>
     {diagnostics && <dl className="operator-monitor-status">
       <div>
         <dt>Última ligação MQTT</dt>
@@ -119,6 +120,7 @@ export function TtnMqttLog({ diagnostics, devices = [], onIdentityAction }) {
       <div>
         <h2 id="mqtt-log-title">Log MQTT</h2>
         {counts && <p>Contadores desde o arranque do backend. A tabela guarda as últimas {logLimit} mensagens.</p>}
+        <p className="operator-term-help">MQTT transporta as mensagens da TTN para a central. DevEUI é o identificador do wearable; FPort indica o tipo de mensagem (espera-se 3).</p>
       </div>
     </div>
     {counts ? <>

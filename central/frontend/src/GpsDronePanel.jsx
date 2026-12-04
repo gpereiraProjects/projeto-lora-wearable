@@ -53,12 +53,12 @@ export function GpsDronePanel({ drones = [], connected }) {
     {!report && <p className="drone-notice">À espera de dados do ESP32. A ligação por USB permite alimentar e programar o módulo; as leituras chegam ao dashboard quando o envio por Wi-Fi estiver configurado.</p>}
     <p className="drone-notice">Posição do módulo ESP32. Estado de voo desconhecido; esta medição não confirma que o drone está ligado ou a voar.</p>
     <dl className="gps-tt-values">
-      <div><dt>GPS</dt><dd>{view.fresh ? "Fix recente" : !report ? "À espera de telemetria" : !report.fix ? "Sem fix atual" : "Posição desatualizada"}</dd></div>
+      <div><dt>GPS</dt><dd>{view.fresh ? "Fix recente" : !report ? "À espera de telemetria" : !report.fix ? "Sem fix atual" : "Posição desatualizada"}<small className="operator-term-help">Fix: posição calculada pelo GPS a partir dos satélites.</small></dd></div>
       <div><dt>Última receção na central</dt><dd>{date(d.lastSeen)}</dd></div>
       <div><dt>Última latitude / longitude</dt><dd>{p ? `${p.latitude.toFixed(6)}, ${p.longitude.toFixed(6)}` : "Ainda sem posição válida"}</dd></div>
       <div><dt>Altitude GPS (nível médio do mar)</dt><dd>{value(p?.altitude, " m")}</dd></div>
       <div><dt>Velocidade GPS</dt><dd>{value(p?.speed, " m/s")}</dd></div>
-      <div><dt>Satélites / HDOP atuais</dt><dd>{value(report?.satellites)} / {value(report?.hdop)}</dd></div>
+      <div><dt>Satélites / HDOP atuais</dt><dd>{value(report?.satellites)} / {value(report?.hdop)}<small className="operator-term-help">HDOP indica o efeito da geometria dos satélites na precisão horizontal; valores menores são melhores.</small></dd></div>
       <div><dt>Receção da última posição válida</dt><dd>{date(p?.timestamp)}</dd></div>
       <div><dt>Hora GNSS da última posição</dt><dd>{date(p?.gpsTimestamp)}</dd></div>
     </dl>

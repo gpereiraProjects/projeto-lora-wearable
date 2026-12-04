@@ -57,12 +57,12 @@ export function DronePanel() {
         <article>
           <div className="drone-label"><Plane size={17} aria-hidden="true" /> Estado do drone</div>
           <strong>{fresh(data?.heartbeat) ? data.heartbeat.armed ? "Armado" : "Desarmado" : "Sem estado recente"}</strong>
-          <small>Último heartbeat: {date(data?.heartbeat?.receivedAt)}</small>
+          <small>Última mensagem periódica de estado (heartbeat): {date(data?.heartbeat?.receivedAt)}</small>
         </article>
         <article>
           <div className="drone-label"><Satellite size={17} aria-hidden="true" /> GPS</div>
           <strong>{fresh(gps) ? fixes[gps.fixType] ?? "Fix desconhecido" : "Sem GPS recente"}</strong>
-          <small>{fresh(gps) ? `${gps.satellites ?? "—"} satélites` : "A aguardar atualização"}</small>
+          <small>{fresh(gps) ? `${gps.satellites ?? "—"} satélites` : "A aguardar atualização"} · Fix é uma posição calculada pelo GPS; o voo exige uma posição 3D recente.</small>
         </article>
         <article>
           <div className="drone-label"><Battery size={17} aria-hidden="true" /> Bateria</div>
