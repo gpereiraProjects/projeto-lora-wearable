@@ -45,6 +45,56 @@ async function fixture() {
   return { engine, runtime, base, call, login, close };
 }
 
+test("DELETE technician requires operator, removes dependencies, revokes sessions and preserves wearable", async () => {
+  const f = await fixture();
+  try {
+    const operator = await f.login("operador@guardian.local");
+    const technician = await f.login("tecnico1@guardian.local");
+    const remove = (cookie, id = "T-1") => fetch(f.base + "/api/technicians/" + id, { method: "DELETE", headers: { cookie } });
+    assert.equal((await remove("")).status, 401);
+    assert.equal((await remove(technician)).status, 403);
+    const work = f.engine.startSession("T-1", { task: f.engine.tasks[0].id, site: "Local privado", durationMinutes: 60 });
+    f.engine.alerts.push({ id: "owned-alert", technicianId: "T-1", sessionId: work.id, deviceId: "REAL-1", events: [{ detail: "Privado" }] });
+    f.engine.deviceRequests.push({ incidentId: "owned-alert" });
+    f.engine.telemetry.push({ id: randomUUID(), deviceId: "REAL-1", timestamp: work.startedAt });
+    const other = { id: randomUUID(), deviceId: "REAL-1", timestamp: "2000-01-01T00:00:00Z" };
+    f.engine.telemetry.push(other);
+    const response = await remove(operator);
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.removed.works, 1);
+    assert.equal(result.removed.incidents, 1);
+    assert.equal(result.removed.devicesReleased, 1);
+    assert.ok(!result.state.technicians.some((item) => item.id === "T-1"));
+    assert.equal(f.engine.sessions.length, 0);
+    assert.equal(f.engine.alerts.length, 0);
+    assert.equal(f.engine.deviceRequests.length, 0);
+    assert.deepEqual(f.engine.telemetry, [other]);
+    assert.equal(f.engine.devices.find((item) => item.id === "REAL-1").devEui, "0011223344556677");
+    assert.equal((await f.call("auth/me", undefined, technician)).status, 401);
+    assert.equal((await f.call("auth/login", { email: "tecnico1@guardian.local", password: "test-password" })).status, 401);
+    assert.equal((await remove(operator)).status, 404);
+  } finally { await f.close(); }
+});
+
+test("failed deletion persistence restores engine and keeps technician session valid", async () => {
+  const f = await fixture();
+  try {
+    const operator = await f.login("operador@guardian.local");
+    const technician = await f.login("tecnico1@guardian.local");
+    const before = structuredClone(f.engine.snapshot());
+    // Force persistence failure inside the serialized mutation.
+    const original = Store.prototype.save;
+    Store.prototype.save = async function (...args) { if (args[3]) throw new Error("storage unavailable"); return original.apply(this, args); };
+    try {
+      const response = await fetch(f.base + "/api/technicians/T-1", { method: "DELETE", headers: { cookie: operator } });
+      assert.equal(response.status, 503);
+      assert.deepEqual(f.engine.snapshot(), before);
+      assert.equal((await f.call("auth/me", undefined, technician)).status, 200);
+    } finally { Store.prototype.save = original; }
+  } finally { await f.close(); }
+});
+
 test("ingestão TTN associa os eventos FPort 3 ao dispositivo registado pelo DevEUI", async () => {
   const f = await fixture();
   try {

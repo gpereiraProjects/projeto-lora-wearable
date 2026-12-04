@@ -54,6 +54,7 @@ export class Engine {
   alerts = [];
   running = true;
   technicians = [];
+  techniciansInitialized = false;
   tasks = Object.entries(taskLabels).sort(([a], [b]) => a.localeCompare(b)).map(([id, name]) => ({ id, name }));
   sessions = [];
   deviceRequests = [];
@@ -74,6 +75,7 @@ export class Engine {
       running: this.running,
       storage: this.storage,
       technicians: this.technicians,
+      techniciansInitialized: this.techniciansInitialized,
       tasks: this.tasks,
       sessions: this.sessions,
       deviceRequests: this.deviceRequests,
@@ -89,6 +91,7 @@ export class Engine {
     this.telemetry = s.telemetry ?? [];
     this.running = s.running ?? true;
     this.technicians = s.technicians ?? [];
+    this.techniciansInitialized = s.techniciansInitialized ?? false;
     this.tasks = s.tasks ?? this.tasks;
     this.sessions = (s.sessions ?? []).map((old) => {
       const { location: _removed, responsibleId: _legacyResponsible, ...session } = old;
@@ -153,13 +156,14 @@ export class Engine {
     }
     for (const technician of this.technicians)
       if (retiredIds.has(technician.deviceId) && !this.activeSession(technician.deviceId)) technician.deviceId = null;
-    if (!this.technicians.length)
+    if (!this.technicians.length && !this.techniciansInitialized)
       this.technicians = demoTechnicianNames.map((name, i) => ({
         id: "T-" + (i + 1),
         name,
         email: "tecnico" + (i + 1) + "@guardian.local",
         deviceId: null,
       }));
+    this.techniciansInitialized = true;
     this.devices.filter((d) => d.source === "simulated").forEach((d, i) => {
       d.simulation ??= defaultSimulation(i);
       d.simulation.utc_valid ??= true;

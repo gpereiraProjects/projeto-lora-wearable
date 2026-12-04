@@ -1415,7 +1415,8 @@ td > .actions select {
 .mission-flight-steps li.reached {background:#e3f4ed;color:#086c52}
 .mission-flight-steps li[aria-current=step] {border-color:#087b60;font-weight:700;box-shadow:0 0 0 2px #149b7b22}
 .mission-return-control {position:sticky;bottom:12px;z-index:450;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:14px;box-shadow:0 4px 16px #17283e15}
-.mission-return-control button {border-color:#b86321;color:#9a4613}
+.mission-return-control button {border-color:#b86321;color:#f2ba73}
+:root[data-theme="light"] .mission-return-control button {color:#9a4613}
 .drone-execution .mission-flight-result {padding:12px;background:var(--soft);color:var(--text);border-radius:10px;font-weight:600}
 .drone-execution .drone-metrics {grid-template-columns:repeat(3,minmax(0,1fr));margin:14px 0}
 .drone-execution .drone-map {margin:12px 0;padding:0}

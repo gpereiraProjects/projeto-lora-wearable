@@ -260,7 +260,7 @@ function Simulator({ devices, onAction, busyFor, statusFor }) {
 }
 
 export function WearableDashboard({ user, onLogout }) {
-  const { state, connected, ready } = useRealtime();
+  const { state, connected, ready, applySnapshot } = useRealtime();
   const [mode, setMode] = useState(initialMode);
   const [view, setView] = useState(() => {
     try { return readOperatorView(window.sessionStorage, user.id, sections.map((section) => section.name)); }
@@ -431,6 +431,7 @@ export function WearableDashboard({ user, onLogout }) {
   }
 
   return <div className="wearable-shell operator-shell">
+    <a className="operator-skip-link" href="#operator-main">Saltar para o conteúdo</a>
     <header className="wearable-header">
       <div className="guardian-wordmark">
         <BrandMark size={44} />
@@ -469,7 +470,7 @@ export function WearableDashboard({ user, onLogout }) {
           </div>
         ))}
       </nav>
-      <main className="wearable-content">
+      <main id="operator-main" tabIndex={-1} className="wearable-content">
         <div className="operator-page-heading">
           <div>
             <h1 ref={pageHeading} tabIndex={-1}>{page}</h1>
@@ -573,7 +574,7 @@ export function WearableDashboard({ user, onLogout }) {
             <WearableWorkPanel sessions={modeSessions} technicians={techniciansById} devices={devicesById} tasks={state.tasks} now={now} />
             <TaskCatalog tasks={state.tasks} busy={busyFor("tasks")} status={statusFor("tasks")} onAdd={(name) => action("tasks", { name })} />
           </>}
-          {isTechniciansPage && <OperatorTechnicians technicians={state.technicians} />}
+          {isTechniciansPage && <OperatorTechnicians technicians={state.technicians} sessions={state.sessions} alerts={state.alerts} onDeleted={applySnapshot} />}
           {page === "Incidentes" && <>
             <section className="panel wearable-panel operator-triage" aria-labelledby="incident-triage-title">
               <div className="operator-panel-heading">

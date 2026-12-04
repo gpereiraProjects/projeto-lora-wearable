@@ -1138,6 +1138,15 @@ function Application() {
   const [user, setUser] = useState(null),
     [sessionStatus, setSessionStatus] = useState("checking");
   useEffect(() => {
+    const revoke = () => {
+      if (user?.technicianId) localStorage.removeItem("guardian-pending-" + user.technicianId);
+      setUser(null);
+      setSessionStatus("ready");
+    };
+    window.addEventListener("guardian-session-revoked", revoke);
+    return () => window.removeEventListener("guardian-session-revoked", revoke);
+  }, [user]);
+  useEffect(() => {
     api("auth/me", undefined, { signal: AbortSignal.timeout(10000) }).then(
       (currentUser) => {
         setUser(currentUser);

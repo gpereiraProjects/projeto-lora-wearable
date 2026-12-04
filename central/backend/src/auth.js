@@ -16,6 +16,7 @@ function emailAlreadyUsed() {
 export class Auth {
   accounts = [];
   sessions = new Map();
+  revokedIds = new Set();
   constructor(technicians, password) {
     if (password === undefined) return;
     const add = (email, user) => {
@@ -47,7 +48,7 @@ export class Auth {
   loginAccount(a, password) {
     const salt = a?.salt ?? Buffer.alloc(16);
     const hash = scryptSync(password, salt, 64);
-    if (!a || !timingSafeEqual(a.hash, hash)) return null;
+    if (!a || this.revokedIds.has(a.user.id) || !timingSafeEqual(a.hash, hash)) return null;
     const token = randomBytes(32).toString("hex");
     this.sessions.set(token, {
       user: a.user,
@@ -76,6 +77,11 @@ export class Auth {
       .find((s) => s.startsWith("guardian_session="))
       ?.slice("guardian_session=".length);
     if (token) this.sessions.delete(token);
+  }
+  revokeTechnician(id) {
+    this.revokedIds.add(id);
+    this.accounts = this.accounts.filter((account) => account.user.id !== id);
+    for (const [token, session] of this.sessions) if (session.user.id === id) this.sessions.delete(token);
   }
 }
 

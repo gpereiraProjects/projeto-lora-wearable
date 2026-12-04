@@ -77,8 +77,9 @@ export class Store {
   }
 
   savedIds = new Set();
-  async save(s, unusedDefaults = [], reports = []) {
+  async save(s, unusedDefaults = [], reports = [], deletion = null) {
     if (!this.pool) {
+      for (const id of deletion?.runIds ?? []) this.reports.delete(id);
       for (const { id, workbook } of reports) this.reports.set(id, workbook);
       return;
     }
@@ -86,6 +87,21 @@ export class Store {
     const fresh = s.telemetry.filter((t) => !this.savedIds.has(t.id));
     try {
       await c.query("BEGIN");
+      if (deletion) {
+        const { rows } = await c.query("SELECT id FROM users WHERE id = $1 AND role = 'technician' FOR UPDATE", [deletion.id]);
+        if (!rows.length) throw Object.assign(new Error("Técnico inexistente."), { status: 404 });
+        const removed = await c.query(`DELETE FROM telemetry AS t WHERE t.data->>'technicianId' = $1
+          OR EXISTS (SELECT 1 FROM work_sessions AS w WHERE w.technician_id = $1 AND
+            (t.data->>'sessionId' = w.id::text OR (t.device_id = w.device_id AND
+             t.recorded_at >= COALESCE(w.device_associated_at, w.started_at) AND t.recorded_at <= COALESCE(w.ended_at, now()))))
+          OR EXISTS (SELECT 1 FROM jsonb_array_elements($2::jsonb) AS periods(p)
+            WHERE t.device_id = p->>'deviceId' AND t.recorded_at BETWEEN (p->>'start')::timestamptz AND (p->>'end')::timestamptz)`,
+          [deletion.id, JSON.stringify(deletion.intervals ?? [])]);
+        deletion.summary.telemetry = removed.rowCount;
+        await c.query("DELETE FROM work_sessions WHERE technician_id = $1", [deletion.id]);
+        await c.query("DELETE FROM users WHERE id = $1 AND role = 'technician'", [deletion.id]);
+        await c.query("DELETE FROM simulation_reports WHERE run_id = ANY($1::text[])", [deletion.runIds]);
+      }
       for (const { id, endedAt, workbook } of reports) {
         await c.query(`INSERT INTO simulation_reports (run_id, ended_at, workbook)
           VALUES ($1, $2, $3) ON CONFLICT (run_id) DO NOTHING`, [id, new Date(endedAt), workbook]);

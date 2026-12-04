@@ -147,8 +147,11 @@
 }
 
 .operator-page-heading { flex-wrap: wrap; margin-bottom: 4px; }
-.operator-page-heading h1 { margin: 0; font-size: clamp(26px, 4vw, 36px); letter-spacing: -.045em; font-weight: 720; }
-.operator-page-heading h1:focus { outline: none; }
+.operator-page-heading h1 { margin: 0; font-size: clamp(26px, 4vw, 36px); letter-spacing: -0.04em; font-weight: 720; }
+.operator-page-heading h1:focus:not(:focus-visible), #operator-main:focus:not(:focus-visible) { outline: none; }
+.operator-page-heading h1:focus-visible, #operator-main:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.operator-skip-link { position: fixed; top: 8px; left: 8px; z-index: 2000; padding: 12px 16px; border-radius: 8px; background: var(--panel); color: var(--text); transform: translateY(calc(-100% - 16px)); }
+.operator-skip-link:focus { transform: translateY(0); outline: 2px solid var(--accent); outline-offset: 3px; }
 .operator-page-heading p { margin: 5px 0 0; color: var(--sub); font-size: 14px; }
 .operator-panel-heading p { margin: 5px 0 0; color: var(--sub); }
 .operator-panel-heading > svg { color: var(--sub); flex-shrink: 0; }
@@ -298,7 +301,12 @@
 .operator-metric > span:last-child { color: var(--sub); }
 
 .operator-overview-grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: start; }
-.operator-device-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); }
+.operator-device-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); align-items: start; }
+.operator-device-grid > .operator-device-card { display: flex; flex-direction: column; justify-content: flex-start; gap: 9px; }
+.operator-device-card > * { flex: 0 0 auto; }
+.operator-device-card > .wearable-card-heading { align-items: center; justify-content: flex-start; flex-wrap: nowrap; }
+.operator-device-card > .wearable-card-heading strong { min-width: 0; }
+.operator-device-card > .wearable-card-heading .badge { flex-shrink: 0; margin-left: auto; }
 .operator-shell .panel { margin: 0; border-radius: 12px; }
 .operator-shell .wearable-panel { padding: clamp(14px, 2vw, 22px); overflow: visible; }
 .operator-shell .wearable-panel h2 { font-weight: 650; letter-spacing: -.02em; }
@@ -408,6 +416,7 @@
 .operator-device-dialog-actions { justify-content: flex-end; }
 .operator-technician-list { margin: 0; padding: 0; list-style: none; }
 .operator-technician-list li { overflow-wrap: anywhere; }
+.operator-technician-delete { justify-self: start; }
 .operator-contact { border-top: 0; padding-top: 0; }
 .operator-contact p { margin: 8px 0; }
 .operator-device-select { display: grid; gap: 4px; max-width: 100%; font-size: 13px; }

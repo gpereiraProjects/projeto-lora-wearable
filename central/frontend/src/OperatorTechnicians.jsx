@@ -2,8 +2,18 @@ import { useEffect, useId, useRef, useState } from "react";
 import { api } from "./client.js";
 import { validateTechnician } from "./technicianValidation.js";
 
-export function OperatorTechnicians({ technicians }) {
+export function OperatorTechnicians({ technicians, sessions = [], alerts = [], onDeleted }) {
   const dialog = useRef(null);
+  const deleteDialog = useRef(null);
+  const cancelDelete = useRef(null);
+  const addButton = useRef(null);
+  const deleteTitleId = useId();
+  const deleteDescriptionId = useId();
+  const deleteLocks = useRef(new Set());
+  const [deleting, setDeleting] = useState({});
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleted, setDeleted] = useState([]);
   const titleId = useId();
   const passwordHintId = useId();
   const fieldErrorId = useId();
@@ -17,7 +27,35 @@ export function OperatorTechnicians({ technicians }) {
   for (const technician of technicians) {
     if (!technician.simulationRunId) records.set(technician.id, technician);
   }
-  const accounts = [...records.values()].sort((a, b) => a.name.localeCompare(b.name, "pt-PT"));
+  const accounts = [...records.values()].filter((item) => !deleted.includes(item.id)).sort((a, b) => a.name.localeCompare(b.name, "pt-PT"));
+  const targetWorks = sessions.filter((work) => work.technicianId === deleteTarget?.id);
+  const openIncidents = alerts.filter((alert) => !alert.resolvedAt && (alert.technicianId === deleteTarget?.id || targetWorks.some((work) => work.id === alert.sessionId)));
+
+  useEffect(() => {
+    if (deleteTarget) { deleteDialog.current.showModal(); cancelDelete.current?.focus(); }
+  }, [deleteTarget]);
+
+  async function removeTechnician() {
+    const target = deleteTarget;
+    if (!target || deleteLocks.current.has(target.id)) return;
+    deleteLocks.current.add(target.id);
+    setDeleting((current) => ({ ...current, [target.id]: true }));
+    setDeleteError("");
+    try {
+      const result = await api(`technicians/${encodeURIComponent(target.id)}`, undefined, { method: "DELETE" });
+      setDeleted((current) => [...current, target.id]);
+      setCreated((current) => current.filter((item) => item.id !== target.id));
+      onDeleted(result.state);
+      deleteDialog.current.close();
+      setDeleteTarget(null);
+      setNotice(`Técnico ${target.name} apagado: ${result.removed.works} trabalhos e ${result.removed.incidents} incidentes removidos.`);
+      addButton.current?.focus();
+    } catch (requestError) { setDeleteError(requestError.message); }
+    finally {
+      deleteLocks.current.delete(target.id);
+      setDeleting((current) => ({ ...current, [target.id]: false }));
+    }
+  }
 
   useEffect(() => {
     focusTarget.current?.focus();
@@ -71,16 +109,34 @@ export function OperatorTechnicians({ technicians }) {
     <section className="panel wearable-panel">
       <div className="operator-panel-heading">
         <h2>Técnicos registados</h2>
-        <button type="button" className="primary" aria-haspopup="dialog" onClick={openForm}>+ Técnico</button>
+        <button ref={addButton} type="button" className="primary" aria-haspopup="dialog" onClick={openForm}>+ Técnico</button>
       </div>
       {notice && <p className="operator-notice" role="status">{notice}</p>}
       {accounts.length ? <ul className="operator-technician-list" role="list">
         {accounts.map((technician) => <li className="wearable-row" key={technician.id}>
           <strong>{technician.name}</strong>
           <small>{technician.email}</small>
+          <button type="button" className="operator-technician-delete" aria-haspopup="dialog" aria-label={`Apagar técnico ${technician.name}`}
+            disabled={Boolean(deleting[technician.id])} onClick={() => { setDeleteError(""); setDeleteTarget(technician); }}>
+            {deleting[technician.id] ? "A apagar…" : "Apagar"}
+          </button>
         </li>)}
       </ul> : <p className="operator-empty">Ainda não há técnicos registados.</p>}
     </section>
+    <dialog ref={deleteDialog} className="operator-device-dialog" aria-labelledby={deleteTitleId} aria-describedby={deleteDescriptionId}
+      onCancel={(event) => { if (deleting[deleteTarget?.id]) event.preventDefault(); else setDeleteTarget(null); }}>
+      <div className="operator-device-dialog-heading"><h2 id={deleteTitleId}>Apagar técnico {deleteTarget?.name}?</h2></div>
+      <div className="operator-device-dialog-form">
+        <p id={deleteDescriptionId}>Esta ação é irreversível. Vai eliminar permanentemente a conta, os trabalhos, os incidentes, a telemetria e o histórico associados. Os wearables ficam livres e são preservados.</p>
+        <p role="status">{targetWorks.some((work) => !work.endedAt) ? "Tem trabalho ativo neste momento." : "Sem trabalho ativo."} {openIncidents.length ? `${openIncidents.length} incidentes abertos neste momento.` : "Sem incidentes abertos."}</p>
+        {deleteError && <p role="alert" className="operator-field-error">{deleteError}</p>}
+        {deleting[deleteTarget?.id] && <p role="status">A apagar a conta e os dados associados…</p>}
+        <div className="operator-buttons operator-device-dialog-actions">
+          <button ref={cancelDelete} type="button" disabled={Boolean(deleting[deleteTarget?.id])} onClick={() => { deleteDialog.current.close(); setDeleteTarget(null); }}>Cancelar</button>
+          <button type="button" disabled={Boolean(deleting[deleteTarget?.id])} onClick={removeTechnician}>{deleting[deleteTarget?.id] ? "A apagar…" : "Apagar permanentemente"}</button>
+        </div>
+      </div>
+    </dialog>
     <dialog
       className="operator-device-dialog"
       ref={dialog}

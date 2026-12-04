@@ -27,6 +27,7 @@ import {
   simulationStatus, startEnterpriseSimulation, stopEnterpriseSimulation,
 } from "./enterpriseSimulation.js";
 import { simulationReport } from "./simulationReport.js";
+import { technicianDeletion } from "./deleteTechnician.js";
 
 function technicianWork({ associationCandidates: _operatorCandidates, ...work }) {
   return work;
@@ -109,7 +110,7 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
     for (const [c, meta] of sockets) {
       const u = auth.resolve(meta.cookie);
       if (!u) {
-        c.close(1008, "Sessão expirada");
+        c.close(auth.revokedIds.has(meta.userId) ? 4001 : 1008, "Sessão expirada ou revogada");
         continue;
       }
       if (c.readyState === WebSocket.OPEN && (type !== "ttn-diagnostics" || u.role === "operator"))
@@ -168,7 +169,7 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
       return;
     }
     wss.handleUpgrade(q, socket, head, (c) => {
-      sockets.set(c, { cookie: q.headers.cookie });
+      sockets.set(c, { cookie: q.headers.cookie, userId: auth.resolve(q.headers.cookie)?.id });
       c.on("close", () => sockets.delete(c));
       const u = auth.resolve(q.headers.cookie);
       c.send(
@@ -272,6 +273,7 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
       }
       let work;
       await change(() => {
+        if (!auth.resolve(q.headers.cookie)) throw Object.assign(new Error("Sessão revogada."), { status: 401 });
         work = engine.startSession(u.technicianId, data);
         engine.tickWearables();
       });
@@ -290,6 +292,7 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
       const data = sessionActionSchema.parse(q.body);
       let work;
       await change(() => {
+        if (!auth.resolve(q.headers.cookie)) throw Object.assign(new Error("Sessão revogada."), { status: 401 });
         const now = Date.now();
         engine.checkWorkDeadlines(now);
         work = engine.updateSession(u.technicianId, String(q.params.id), data, now);
@@ -335,6 +338,26 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
     } catch (error) {
       if (error.status === 409) return next(error);
       r.status(503).json({ error: "Não foi possível criar a conta. Tenta novamente." });
+    }
+  });
+  app.delete("/api/technicians/:id", async (q, r, next) => {
+    try {
+      let deletion;
+      await change(async () => {
+        const id = String(q.params.id);
+        deletion = technicianDeletion(engine, id);
+        if (missionExecution.locked && deletion.alertIds.includes(missionExecution.current?.incidentId))
+          throw Object.assign(new Error("Termina a execução do drone associada ao técnico antes de o apagar."), { status: 409 });
+        await store.save(engine.snapshot(), [], [], deletion);
+        auth.revokeTechnician(id);
+        for (const [missionId, mission] of droneMissions.missions) if (deletion.alertIds.includes(mission.incidentId)) droneMissions.missions.delete(missionId);
+        if (deletion.alertIds.includes(missionExecution.current?.incidentId)) missionExecution.current = null;
+      }, { persistSnapshot: false });
+      r.json({ ok: true, removed: deletion.summary, state: snapshotForUser(users.get(q)) });
+    } catch (error) {
+      if (error.status) return next(error);
+      console.error("Eliminação do técnico falhou:", error.message);
+      r.status(503).json({ error: "Não foi possível apagar o técnico. Nenhuma alteração foi guardada. Tenta novamente." });
     }
   });
   app.post("/api/simulation/start", async (q, r, next) => {
