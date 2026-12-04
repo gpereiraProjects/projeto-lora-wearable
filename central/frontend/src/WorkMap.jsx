@@ -2,10 +2,11 @@ import { useEffect, useRef } from "react";
 import * as L from "leaflet";
 import { enableMapWheelZoom } from "./mapWheelZoom.js";
 
-export function WorkMap({ point, label, description, onSelect, candidates }) {
+export function WorkMap({ point, label, description, onSelect, candidates, focusRevision = 0 }) {
   const element = useRef(null);
   const map = useRef(null);
   const marker = useRef(null);
+  const lastFocusRevision = useRef(0);
   const latitude = point?.latitude;
   const longitude = point?.longitude;
 
@@ -40,14 +41,17 @@ export function WorkMap({ point, label, description, onSelect, candidates }) {
     const position = [latitude, longitude];
     if (marker.current) {
       marker.current.setLatLng(position);
-      if (!onSelect) map.current.panInside(position, { padding: [28, 28], animate: false });
+      if (focusRevision !== lastFocusRevision.current) map.current.setView(position, 16, { animate: false });
+      else if (!onSelect) map.current.panInside(position, { padding: [28, 28], animate: false });
+      lastFocusRevision.current = focusRevision;
       return;
     }
     marker.current = L.circleMarker(position, {
       radius: 8, color: "#fff", weight: 2, fillColor: "#1368c4", fillOpacity: 1, interactive: false,
     }).addTo(map.current);
-    if (!onSelect) map.current.setView(position, 16, { animate: false });
-  }, [latitude, longitude, onSelect]);
+    if (!onSelect || focusRevision !== lastFocusRevision.current) map.current.setView(position, 16, { animate: false });
+    lastFocusRevision.current = focusRevision;
+  }, [latitude, longitude, onSelect, focusRevision]);
 
   useEffect(() => {
     if (!candidates?.length || !map.current) return;

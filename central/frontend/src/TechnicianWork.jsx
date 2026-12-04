@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Activity, Clock3, MapPin, Radio, Satellite } from "lucide-react";
 import { date } from "./client.js";
 import { WorkLocationPicker } from "./WorkLocationPicker.jsx";
@@ -13,10 +13,18 @@ function WorkFieldError({ id, message }) {
 
 export function WorkSetup({ tasks, pending, onStart }) {
   const [coordinates, setCoordinates] = useState({ latitude: "", longitude: "" });
+  const [focusRevision, setFocusRevision] = useState(0);
+  const [confirmedPoint, setConfirmedPoint] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [geoError, setGeoError] = useState("");
+  const [siteName, setSiteName] = useState("");
   const [errors, setErrors] = useState({});
   const location = useRef(null);
   const focusTarget = useRef(null);
+  const geoRequest = useRef(0);
   const point = parseWorkLocation(coordinates);
+
+  useEffect(() => () => { geoRequest.current += 1; }, []);
 
   useEffect(() => {
     focusTarget.current?.focus();
@@ -26,6 +34,50 @@ export function WorkSetup({ tasks, pending, onStart }) {
   function editField(event) {
     const { name } = event.target;
     if (errors[name]) setErrors((current) => ({ ...current, [name]: "" }));
+  }
+
+  const chooseCoordinates = useCallback((next, method) => {
+    if (method !== "current") { geoRequest.current += 1; setLocating(false); }
+    setCoordinates(next);
+    setConfirmedPoint(false);
+    setGeoError("");
+    if (method !== "map" && parseWorkLocation(next)) setFocusRevision((current) => current + 1);
+    setErrors((current) => current.location ? { ...current, location: "" } : current);
+  }, []);
+
+  function useCurrentLocation() {
+    setGeoError("");
+    if (!window.isSecureContext) {
+      setGeoError("O browser só permite obter a localização em HTTPS ou localhost.");
+      return;
+    }
+    if (!navigator.geolocation) {
+      setGeoError("Este browser não disponibiliza geolocalização.");
+      return;
+    }
+    setLocating(true);
+    const request = ++geoRequest.current;
+    try { navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        if (request !== geoRequest.current) return;
+        setLocating(false);
+        if (!Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude)) {
+          setGeoError("O browser não devolveu coordenadas válidas.");
+          return;
+        }
+        chooseCoordinates({ latitude: coords.latitude.toFixed(6), longitude: coords.longitude.toFixed(6) }, "current");
+      },
+      (error) => {
+        if (request !== geoRequest.current) return;
+        setLocating(false);
+        setGeoError(error.code === 1 ? "O acesso à localização foi bloqueado nas permissões do browser."
+          : error.code === 3 ? "A localização demorou demasiado a responder." : "Não foi possível obter a localização atual.");
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
+    ); } catch {
+      setLocating(false);
+      setGeoError("O browser impediu o acesso à localização. Verifica as permissões e tenta novamente.");
+    }
   }
 
   function start(event) {
@@ -47,10 +99,13 @@ export function WorkSetup({ tasks, pending, onStart }) {
     if (!site) problems.site = "Indica o local de trabalho.";
     if (deviceSource !== "real" && deviceSource !== "simulated") problems.deviceSource = "Seleciona a origem do wearable.";
     if (!point) problems.location = "Marca o local no mapa ou introduz coordenadas válidas.";
+    else if (!confirmedPoint) problems.location = "Confirma o marcador e as coordenadas antes de iniciar o trabalho.";
 
     const first = Object.keys(problems)[0];
     if (first) {
-      focusTarget.current = first === "location" ? location.current : form.elements.namedItem(first);
+      focusTarget.current = first === "location"
+        ? point ? location.current?.querySelector('input[type="checkbox"]') : location.current
+        : form.elements.namedItem(first);
       setErrors(problems);
       return;
     }
@@ -88,6 +143,7 @@ export function WorkSetup({ tasks, pending, onStart }) {
         <div className="technician-field">
           <label htmlFor="work-site">Local de trabalho</label>
           <input id="work-site" name="site" placeholder="Ex.: Poste 12, zona industrial" maxLength={160} required
+            onChange={(event) => { setSiteName(event.target.value); setConfirmedPoint(false); }}
             aria-invalid={!!errors.site} aria-describedby={errors.site ? "work-site-error" : undefined} />
           <WorkFieldError id="work-site-error" message={errors.site} />
         </div>
@@ -102,9 +158,12 @@ export function WorkSetup({ tasks, pending, onStart }) {
           <WorkFieldError id="work-source-error" message={errors.deviceSource} />
         </div>
         <div ref={location} tabIndex={-1} role="group" aria-label="Localização do trabalho"
-          aria-describedby={!point && errors.location ? "work-location-error" : undefined}>
-          <WorkLocationPicker coordinates={coordinates} point={point} onChange={setCoordinates} />
-          <WorkFieldError id="work-location-error" message={!point && errors.location} />
+          aria-describedby={errors.location ? "work-location-error" : undefined}>
+          <WorkLocationPicker coordinates={coordinates} point={point} onChange={chooseCoordinates} focusRevision={focusRevision}
+            onCurrentLocation={useCurrentLocation} locating={locating} geoError={geoError} site={siteName}
+            confirmed={confirmedPoint} confirmationError={Boolean(point && errors.location)}
+            onConfirm={(value) => { setConfirmedPoint(value); if (value) setErrors((current) => ({ ...current, location: "" })); }} />
+          <WorkFieldError id="work-location-error" message={errors.location} />
         </div>
         <button className="primary technician-submit" disabled={pending || !tasks.length}>Iniciar trabalho</button>
       </form>
