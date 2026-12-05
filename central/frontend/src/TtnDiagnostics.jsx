@@ -37,14 +37,13 @@ const rejectionReason = {
 };
 
 function UplinkTime({ uplink }) {
-  const identity = [
-    uplink.devEui && `DevEUI ${uplink.devEui}`,
-    uplink.fPort != null && `FPort ${uplink.fPort}`,
-  ].filter(Boolean).join(" · ");
-
   return <>
     <time dateTime={uplink.at}>{date(uplink.at)}</time>
-    {identity && <small>{identity}</small>}
+    {(uplink.devEui || uplink.fPort != null) && <small>
+      {uplink.devEui && <>DevEUI <span className="operator-identifier">{uplink.devEui}</span></>}
+      {uplink.devEui && uplink.fPort != null && " · "}
+      {uplink.fPort != null && <>FPort {uplink.fPort}</>}
+    </small>}
   </>;
 }
 
@@ -58,7 +57,7 @@ export function TtnDiagnostics({ diagnostics, devices = [], onIdentityAction }) 
   return <section className="panel wearable-panel" aria-labelledby="ttn-diagnostics-title">
     <div className="operator-panel-heading">
       <h2 id="ttn-diagnostics-title">Diagnóstico TTN</h2>
-      <span className={connection === "subscribed" ? "badge good" : "badge"}>
+      <span className="badge" data-connection={connection}>
         {connectionLabel[connection] ?? "Diagnóstico indisponível"}
       </span>
     </div>
@@ -103,7 +102,7 @@ const countLabels = {
   duplicate: "Duplicadas",
 };
 
-const statusClass = { accepted: "badge good", rejected: "badge danger" };
+const statusClass = { accepted: "badge good", rejected: "badge work-badge-warning" };
 const formatCount = new Intl.NumberFormat("pt-PT");
 
 export function TtnMqttLog({ diagnostics, devices = [], onIdentityAction }) {
@@ -154,8 +153,8 @@ export function TtnMqttLog({ diagnostics, devices = [], onIdentityAction }) {
           <tbody>
             {visible.map((entry) => <tr key={entry.sequence}>
               <td><time dateTime={entry.at}>{date(entry.at)}</time></td>
-              <td>{entry.ttnDeviceId ?? "—"}</td>
-              <td>{entry.devEui ? <code>{entry.devEui}</code> : "—"}</td>
+              <td>{entry.ttnDeviceId ? <span className="operator-identifier">{entry.ttnDeviceId}</span> : "—"}</td>
+              <td>{entry.devEui ? <code className="operator-identifier">{entry.devEui}</code> : "—"}</td>
               <td>{entry.fPort ?? "—"}</td>
               <td><span className={statusClass[entry.status] ?? "badge"}>{uplinkStatus[entry.status]}</span></td>
               <td>{rejectionReason[entry.reason] ?? "—"}

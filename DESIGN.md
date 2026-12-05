@@ -1,6 +1,6 @@
 ---
 name: LoRa Guardian — Telemetria de Engenharia
-description: Direção neutra v2 refinada; shell, Login e Visão Geral; dezembro de 2026.
+description: Direção neutra v2 refinada; Login, shell, Visão Geral e Fase 2 operacional; dezembro de 2026.
 colors:
   light-canvas: "#F4F3EF"
   light-panel: "#FFFFFF"
@@ -72,7 +72,7 @@ spacing:
 
 O tema claro continua a referência principal: papel técnico quente, painéis brancos e texto de tinta. O escuro usa grafite e carvão sem subtom azul. Mantêm-se o logótipo existente e as preferências de tema guardadas. Não introduzir acentos luminosos, superfícies pastel ou sombras decorativas.
 
-Âmbito desta evolução: tokens v2, shell do operador e Visão Geral; o Login recebe a tipografia e a geometria de controlos partilhadas. As outras secções conservam os seus tokens e comportamentos. A prancha histórica em `docs/design-proposal.html` documenta a proposta inicial; o presente ficheiro e o código da aplicação definem o refinamento atual.
+Âmbito aprovado: tokens v2, Login, shell do operador e Visão Geral (Fase 1); Incidentes, Dispositivos com diagnósticos/Log MQTT e Monitorização (Fase 2). Trabalhos, Técnicos, Histórico, Drone, Simulador e Área do Técnico conservam os seus tokens e comportamentos. A prancha histórica em `docs/design-proposal.html` documenta a proposta inicial; o presente ficheiro e o código da aplicação definem o refinamento atual.
 
 Os dados visíveis nesta área são exclusivamente operacionais: incidente e respetivo estado, técnico, local, posição GPS, validade e idade do fix, contacto, DevEUI e origem. Não acrescentar campos que não chegam pelo protocolo, nem valores demonstrativos à aplicação.
 
@@ -186,6 +186,18 @@ Heartbeats com as mesmas coordenadas não desfazem a navegação manual. Novas c
 ### Atividade recente
 
 Etiquetas de origem leves, sem moldura em torno de Real. Separadores de lista discretos, texto legível e datas na fonte principal. A lista tem altura limitada, scroll interno discreto e uma região focável pelo teclado. O detalhe de eventos mantém o acesso à monitorização.
+
+### Fase 2 — Incidentes, Dispositivos/TTN e Monitorização
+
+O âmbito `operator-phase2-page` aplica a linguagem aprovada apenas nestas três páginas. Os componentes partilhados herdam os tokens v2 através de aliases locais, sem redefinir a paleta global nem os estilos das páginas ainda não migradas. Os diálogos de dispositivos herdam o mesmo âmbito, incluindo quando estão na camada superior do navegador.
+
+- **Base:** Plus Jakarta Sans com números tabulares, painéis de 8px, controlos de 6px, separação habitual de 20px e padding de 24px (16–20px no móvel). Mono apenas em DevEUI, GPS e identificadores técnicos de dispositivo/evento; datas, contadores, FPort e durações ficam na fonte principal.
+- **Incidentes:** filtros num painel próprio; cartões neutros separados por 16px, com prioridade, tempo decorrido, técnico/local e ação seguinte antes dos detalhes expansíveis. Emergências ativas usam vermelho; atrasos, falhas de comandos e validação usam aviso âmbar. Confirmação, estados e regras de envio de RESET_NORMAL mantêm-se.
+- **Dispositivos:** grelha com `align-items: start`; cada cartão empilha o conteúdo no topo com gap fixo. Abrir a identidade TTN não altera a altura dos cartões vizinhos. Criação, configuração e eliminação usam as mesmas superfícies; vermelho apenas nas ações destrutivas. A validação de DevEUI e os avisos de associações permanecem.
+- **Diagnósticos e Log MQTT:** origem neutra, subscrição/aceitação confirmada em verde e rejeição/falha em âmbar. Contadores tabulares, identificadores mono, filtros e tabela com scroll próprio e cabeçalho visível. Todos os atalhos para corrigir/registar identidades continuam disponíveis.
+- **Monitorização:** seletor num painel próprio, contacto e GPS em dois painéis e eventos filtrados/limitados num painel separado. Sem HDOP, gráfico de BPM ou valores de sinais vitais nesta vista; o Histórico mantém os seus detalhes anteriores. Coordenadas e idade do fix só aparecem quando disponíveis e válidas; a idade inclui o tempo desde a receção.
+
+No móvel, os painéis de contacto/GPS empilham. Formulários, filtros e ações dos diálogos adaptam-se à largura disponível; a tabela MQTT conserva scroll horizontal e foco visível.
 
 ## Do's and Don'ts
 

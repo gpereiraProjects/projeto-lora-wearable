@@ -1,4 +1,4 @@
-/* Phase 1: additive tokens. Legacy --bg/--panel/--accent remain unchanged. */
+/* Additive tokens. Legacy pages retain their original palette and components. */
 @font-face { font-family: "Plus Jakarta Sans"; src: url("/fonts/PlusJakartaSans-Variable.ttf") format("truetype"); font-weight: 200 800; font-style: normal; font-display: swap; }
 @font-face { font-family: "IBM Plex Mono"; src: url("/fonts/IBMPlexMono-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
 @font-face { font-family: "IBM Plex Mono"; src: url("/fonts/IBMPlexMono-Medium.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
@@ -59,3 +59,174 @@
 :is(.lg-scope, .lg-chrome) .lg-button:hover:not(:disabled) { background: var(--lg-raised); filter: none; }
 :is(.lg-scope, .lg-chrome) .lg-button.primary { background: var(--lg-action); color: var(--lg-on-action); border-color: var(--lg-action); }
 :is(.lg-scope, .lg-chrome) .lg-button.primary:hover:not(:disabled) { background: var(--lg-action); text-decoration: underline; text-underline-offset: 4px; }
+
+/* Phase 2 is opt-in: Incidents, Devices/TTN and Monitoring only.
+   Local aliases let incumbent shared components inherit v2 without changing other pages. */
+.operator-shell.operator-v2-shell .wearable-content.operator-phase2-page {
+  --bg: var(--lg-canvas);
+  --panel: var(--lg-panel);
+  --soft: var(--lg-raised);
+  --line: var(--lg-divider);
+  --text: var(--lg-ink);
+  --sub: var(--lg-secondary);
+  --accent: var(--lg-ink);
+  --operator-danger: var(--lg-emergency);
+  --operator-warning: var(--lg-warning);
+  --operator-active: var(--lg-raised);
+  background: var(--lg-canvas);
+  color: var(--lg-ink);
+  font-family: var(--lg-font-ui);
+  font-variant-numeric: tabular-nums;
+  gap: var(--lg-block-gap);
+  color-scheme: dark;
+}
+:root[data-theme="light"] .operator-shell.operator-v2-shell .wearable-content.operator-phase2-page { color-scheme: light; }
+.operator-v2-shell .operator-phase2-page :is(.panel, .wearable-card) {
+  background: var(--lg-panel); color: var(--lg-ink);
+  border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-panel);
+  box-shadow: none; min-width: 0; margin: 0; padding: 24px;
+}
+.operator-v2-shell .operator-phase2-page :is(h2, h3) { font-family: var(--lg-font-ui); font-weight: 600; letter-spacing: -.015em; text-wrap: balance; }
+.operator-v2-shell .operator-phase2-page h2 { font-size: 17px; line-height: 1.4; margin: 0 0 16px; }
+.operator-v2-shell .operator-phase2-page h3 { font-size: 15px; line-height: 1.4; }
+.operator-v2-shell .operator-phase2-page :is(p, dd) { font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.operator-v2-shell .operator-phase2-page :is(small, dt, .operator-term-help) { color: var(--lg-secondary); font-size: 12px; line-height: 1.6; }
+.operator-v2-shell .operator-phase2-page .operator-panel-heading { align-items: flex-start; flex-wrap: wrap; gap: 16px 24px; }
+.operator-v2-shell .operator-phase2-page .operator-panel-heading h2 { margin: 0; }
+.operator-v2-shell .operator-phase2-page .operator-panel-heading p { color: var(--lg-secondary); margin-top: 6px; }
+.operator-v2-shell .operator-phase2-page :is(button, input, select, textarea) {
+  font-family: var(--lg-font-ui); font-variant-numeric: tabular-nums;
+  min-height: 44px; border: 1px solid var(--lg-secondary); border-radius: var(--lg-radius-control);
+  background: var(--lg-panel); color: var(--lg-ink); font-size: 14px;
+}
+.operator-v2-shell .operator-phase2-page button { font-weight: 500; box-shadow: none; }
+.operator-v2-shell .operator-phase2-page button:hover:not(:disabled) { background: var(--lg-raised); filter: none; }
+.operator-v2-shell .operator-phase2-page button.primary { background: var(--lg-action); border-color: var(--lg-action); color: var(--lg-on-action); }
+.operator-v2-shell .operator-phase2-page button.primary:hover:not(:disabled) { background: var(--lg-action); text-decoration: underline; text-underline-offset: 4px; }
+.operator-v2-shell .operator-phase2-page :is(input, select, textarea) { caret-color: var(--lg-ink); max-width: 100%; }
+.operator-v2-shell .operator-phase2-page input::placeholder { color: var(--lg-secondary); opacity: 1; }
+.operator-v2-shell .operator-phase2-page :is(input, select)[aria-invalid="true"] { border-color: var(--lg-warning); }
+.operator-v2-shell .operator-phase2-page :is(button, input, select, textarea, summary, a):focus-visible,
+.operator-v2-shell .operator-phase2-page [tabindex]:focus-visible { outline: 2px solid var(--lg-ink); outline-offset: 3px; }
+.operator-v2-shell .operator-phase2-page :is(.operator-identifier, input.operator-identifier) {
+  font-family: var(--lg-font-data); font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1, "liga" 0; overflow-wrap: anywhere;
+}
+.operator-v2-shell .operator-phase2-page span.operator-identifier { display: inline; }
+.operator-v2-shell .operator-phase2-page .operator-notice {
+  background: var(--lg-panel); border-color: var(--lg-divider); border-radius: var(--lg-radius-panel); padding: 16px 20px; color: var(--lg-ink);
+}
+.operator-v2-shell .operator-phase2-page .operator-notice svg { color: var(--lg-ink); }
+.operator-v2-shell .operator-phase2-page .operator-assignment-notice { border-color: var(--lg-warning); }
+.operator-v2-shell .operator-phase2-page .operator-notice[data-error="true"] { border-color: var(--lg-warning); }
+.operator-v2-shell .operator-phase2-page .operator-action-feedback { color: var(--lg-ink); font-size: 12px; }
+.operator-v2-shell .operator-phase2-page :is(.operator-field-error, .error-text),
+.operator-v2-shell .operator-phase2-page .operator-action-feedback[data-error="true"] { color: var(--lg-warning); }
+.operator-v2-shell .operator-phase2-page .good-text { color: var(--lg-confirmed); }
+.operator-v2-shell .operator-phase2-page .badge {
+  min-height: 26px; padding: 3px 8px; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control);
+  background: var(--lg-panel); color: var(--lg-secondary); font: 400 12px/1.5 var(--lg-font-ui);
+}
+.operator-v2-shell .operator-phase2-page .badge::before { content: none; }
+.operator-v2-shell .operator-phase2-page .badge.good,
+.operator-v2-shell .operator-phase2-page .badge[data-connection="subscribed"] { color: var(--lg-confirmed); border-color: currentColor; }
+.operator-v2-shell .operator-phase2-page .badge.danger { color: var(--lg-emergency); border-color: currentColor; }
+.operator-v2-shell .operator-phase2-page .badge.work-badge-warning,
+.operator-v2-shell .operator-phase2-page .badge:is([data-connection="connecting"], [data-connection="subscribing"], [data-connection="disconnected"], [data-connection="reconnecting"], [data-connection="subscription-failed"]) { color: var(--lg-warning); border-color: currentColor; }
+.operator-v2-shell .operator-phase2-page .operator-origin[data-source] {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 20px; padding: 0; border: 0;
+  background: transparent; color: var(--lg-secondary); flex-shrink: 0;
+}
+.operator-v2-shell .operator-phase2-page .operator-origin[data-source="real"]::before {
+  content: ""; width: 8px; height: 8px; border: 1px solid currentColor; border-radius: 50%; flex-shrink: 0;
+}
+.operator-v2-shell .operator-phase2-page .operator-origin[data-source="simulated"]::before {
+  content: ""; width: 8px; height: 8px; border: 1px solid currentColor; transform: rotate(45deg); flex-shrink: 0;
+}
+.operator-v2-shell .operator-phase2-page .operator-mode { overflow: hidden; }
+.operator-v2-shell .operator-phase2-page .operator-mode button { border: 0; border-radius: 0; background: transparent; }
+.operator-v2-shell .operator-phase2-page .operator-mode button + button { border-left: 1px solid var(--lg-secondary); }
+.operator-v2-shell .operator-phase2-page .operator-mode button[aria-pressed="true"] { background: var(--lg-action); color: var(--lg-on-action); }
+
+/* Incidents: the operational summary leads; technical context stays collapsible. */
+.operator-v2-shell .operator-phase2-page .lg-incident-group { display: grid; gap: 16px; padding: 0; background: transparent; border: 0; }
+.operator-v2-shell .operator-phase2-page .lg-incident-group > h2 { margin: 4px 0 0; }
+.operator-v2-shell .operator-phase2-page .wearable-incident { display: grid; gap: 20px; }
+.operator-v2-shell .operator-phase2-page .wearable-incident[data-tone="danger"] { border-color: var(--lg-emergency); }
+.operator-v2-shell .operator-phase2-page .wearable-incident[data-tone="warning"] { border-color: var(--lg-warning); }
+.operator-v2-shell .operator-phase2-page .wearable-incident:focus { outline-color: var(--lg-ink); }
+.operator-v2-shell .operator-phase2-page .wearable-card-heading > strong { min-width: 0; font-size: 16px; font-weight: 600; line-height: 1.5; }
+.operator-v2-shell .operator-phase2-page .operator-incident-summary { gap: 20px; }
+.operator-v2-shell .operator-phase2-page .operator-incident-summary > span { gap: 6px; }
+.operator-v2-shell .operator-phase2-page .operator-incident-summary strong { font-weight: 500; color: var(--lg-secondary); }
+.operator-v2-shell .operator-phase2-page .operator-incident-next { margin: 0; font-weight: 600; }
+.operator-v2-shell .operator-phase2-page .operator-incident-controls { width: 100%; padding-top: 20px; gap: 20px; border-color: var(--lg-divider); }
+.operator-v2-shell .operator-phase2-page .operator-incident-controls > div { width: 100%; }
+.operator-v2-shell .operator-phase2-page .operator-incident-outcome { gap: 12px 16px; }
+.operator-v2-shell .operator-phase2-page .operator-incident-outcome button { margin-top: 24px; }
+.operator-v2-shell .operator-phase2-page .operator-details { padding-top: 16px; border-color: var(--lg-divider); margin-top: 4px; }
+.operator-v2-shell .operator-phase2-page .operator-details summary { display: list-item; width: auto; min-height: 44px; align-content: center; padding-block: 10px; color: var(--lg-ink); font-size: 14px; }
+.operator-v2-shell .operator-phase2-page .operator-details summary:hover { text-decoration: underline; text-underline-offset: 4px; }
+.operator-v2-shell .operator-phase2-page .operator-incident-technical-content { padding: 16px; gap: 12px; border-radius: var(--lg-radius-control); background: var(--lg-raised); }
+.operator-v2-shell .operator-phase2-page .operator-reset-confirmation { background: var(--lg-raised); border-color: var(--lg-warning); border-radius: var(--lg-radius-control); padding: 16px; }
+.operator-v2-shell .operator-phase2-page .operator-reset-confirmation p { margin-bottom: 12px; }
+.operator-v2-shell .operator-phase2-page .operator-contact { margin: 0; padding: 0; border: 0; }
+.operator-v2-shell .operator-phase2-page .operator-empty { margin: 0; padding: 20px; background: var(--lg-panel); color: var(--lg-secondary); border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-panel); }
+
+/* Devices: expansion is local to one card. Never stretch its neighbours. */
+.operator-v2-shell .operator-phase2-page .operator-device-grid { align-items: start; gap: var(--lg-block-gap); }
+.operator-v2-shell .operator-phase2-page .operator-device-grid > .operator-device-card { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 12px; }
+.operator-v2-shell .operator-phase2-page .operator-device-card > * { flex: 0 0 auto; }
+.operator-v2-shell .operator-phase2-page .operator-device-card > .wearable-card-heading { align-items: center; justify-content: flex-start; flex-wrap: nowrap; gap: 12px; }
+.operator-v2-shell .operator-phase2-page .operator-device-card .operator-origin { margin-left: auto; }
+.operator-v2-shell .operator-phase2-page .operator-device-card p { margin: 0; }
+.operator-v2-shell .operator-phase2-page .operator-device-card .operator-form { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; margin-top: 12px; }
+.operator-v2-shell .operator-phase2-page .operator-form label { gap: 8px; }
+.operator-v2-shell .operator-phase2-page .operator-form button { justify-self: start; }
+.operator-v2-shell .operator-phase2-page .operator-destruction { color: var(--lg-emergency); border-color: currentColor; background: var(--lg-panel); }
+.operator-v2-shell .operator-phase2-page .operator-destruction:hover:not(:disabled) { background: var(--lg-panel); text-decoration: underline; text-underline-offset: 4px; }
+.operator-v2-shell .operator-phase2-page .operator-delete-warning { color: var(--lg-warning); }
+.operator-v2-shell .operator-phase2-page .operator-device-dialog { border-color: var(--lg-divider); border-radius: var(--lg-radius-panel); background: var(--lg-panel); color: var(--lg-ink); box-shadow: none; overscroll-behavior: contain; }
+.operator-v2-shell .operator-phase2-page .operator-device-dialog::backdrop { background: #000a; }
+.operator-v2-shell .operator-phase2-page :is(.operator-device-dialog-heading, .operator-device-dialog-form) { padding: 24px; }
+.operator-v2-shell .operator-phase2-page .operator-device-dialog-heading { border-color: var(--lg-divider); }
+.operator-v2-shell .operator-phase2-page .operator-device-dialog-heading h2 { margin: 0; font-size: 20px; }
+.operator-v2-shell .operator-phase2-page .operator-device-dialog-form { gap: 20px; }
+.operator-v2-shell .operator-phase2-page .operator-device-dialog-form p { margin: 0; }
+.operator-v2-shell .operator-phase2-page .operator-device-dialog-form label { gap: 8px; }
+
+/* TTN: counts and timestamps use UI numerals; only identities use mono. */
+.operator-v2-shell .operator-phase2-page .operator-monitor-status { gap: 16px; margin-top: 20px; }
+.operator-v2-shell .operator-phase2-page .operator-monitor-status > div { padding: 16px; border-color: var(--lg-divider); border-radius: var(--lg-radius-control); background: var(--lg-panel); }
+.operator-v2-shell .operator-phase2-page .operator-monitor-status dd { margin-top: 8px; }
+.operator-v2-shell .operator-phase2-page .operator-monitor-status dd strong { font-weight: 500; }
+.operator-v2-shell .operator-phase2-page .operator-mqtt-counts dd { font-size: 28px; }
+.operator-v2-shell .operator-phase2-page .operator-mqtt-filters { gap: 16px; margin-block: 24px; }
+.operator-v2-shell .operator-phase2-page .operator-mqtt-filters label { gap: 8px; }
+.operator-v2-shell .operator-phase2-page .operator-identity-link { display: block; min-height: 44px; padding: 8px 0; text-align: left; border: 0; border-radius: 0; color: var(--lg-ink); background: transparent; text-decoration: underline; text-underline-offset: 4px; }
+.operator-v2-shell .operator-phase2-page .operator-mqtt-table { max-height: 70dvh; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--lg-divider) transparent; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control); }
+.operator-v2-shell .operator-phase2-page .operator-mqtt-table table { font-size: 13px; }
+.operator-v2-shell .operator-phase2-page .operator-mqtt-table :is(th, td) { padding: 14px 16px; border-color: var(--lg-divider); }
+.operator-v2-shell .operator-phase2-page .operator-mqtt-table th { position: sticky; top: 0; z-index: 1; background: var(--lg-raised); color: var(--lg-secondary); font-size: 12px; letter-spacing: 0; }
+.operator-v2-shell .operator-phase2-page .operator-mqtt-table tbody tr:hover { background: var(--lg-raised); }
+
+/* Monitoring: selection, contact/GPS and event history are separate panels. */
+.operator-v2-shell .operator-phase2-page .lg-monitor-identity { margin: 16px 0 0; color: var(--lg-secondary); font-size: 12px; }
+.operator-v2-shell .operator-phase2-page .lg-monitor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lg-block-gap); }
+.operator-v2-shell .operator-phase2-page .lg-monitor-grid p { margin: 8px 0; }
+.operator-v2-shell .operator-phase2-page .operator-record-controls { gap: 16px; padding-bottom: 20px; margin: 0 0 4px; }
+.operator-v2-shell .operator-phase2-page .operator-record-controls label { gap: 8px; }
+.operator-v2-shell .operator-phase2-page .wearable-row { padding-block: 20px; gap: 8px; border-color: var(--lg-divider); }
+.operator-v2-shell .operator-phase2-page .lg-event-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
+.operator-v2-shell .operator-phase2-page .lg-event-heading strong { font-size: 14px; font-weight: 600; }
+.operator-v2-shell .operator-phase2-page .lg-event-heading > span { color: var(--lg-secondary); font-size: 12px; }
+.operator-v2-shell .operator-phase2-page .operator-device-select { min-width: min(100%, 240px); gap: 8px; }
+@media (max-width: 620px) {
+  .operator-v2-shell .operator-phase2-page :is(.panel, .wearable-card, .operator-device-dialog-heading, .operator-device-dialog-form) { padding: 20px 16px; }
+  .operator-v2-shell .operator-phase2-page .lg-incident-group { padding: 0; }
+  .operator-v2-shell .operator-phase2-page .lg-monitor-grid { grid-template-columns: minmax(0, 1fr); }
+  .operator-v2-shell .operator-phase2-page .operator-incident-outcome button { margin-top: 0; }
+  .operator-v2-shell .operator-phase2-page .operator-device-dialog-actions { align-items: stretch; }
+  .operator-v2-shell .operator-phase2-page .operator-device-dialog-actions button { flex: 1 1 140px; }
+  .operator-v2-shell .operator-phase2-page :is(.operator-device-select, .operator-record-controls label, .operator-mqtt-filters label) { width: 100%; }
+}

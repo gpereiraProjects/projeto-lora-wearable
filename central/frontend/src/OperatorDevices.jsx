@@ -171,26 +171,26 @@ export function OperatorDevices({
         {devices.map((device) => (
           <article className="wearable-card operator-device-card" key={device.id}>
             <div className="wearable-card-heading"><strong>{device.name}</strong><SourceBadge source={device.source} /></div>
-            <small>{device.id}</small>
+            <small><span className="operator-identifier">{device.id}</span></small>
             <p>{contactStatus(device)}<br /><small>Último contacto · {date(lastFor(device.id))}</small></p>
             {device.source === "real" && <>
-              <small>DevEUI · {device.devEui ?? "Por associar"}</small>
+              <small>DevEUI · {device.devEui ? <span className="operator-identifier">{device.devEui}</span> : "Por associar"}</small>
               <details className="operator-details" data-identity-device={device.id}>
                 <summary>Configurar identidade na TTN</summary>
                 <form className="operator-form" onSubmit={(event) => saveIdentity(event, device.id)}>
-                  <label>DevEUI <input name="devEui" placeholder="16 dígitos hexadecimais"
+                  <label>DevEUI <input className="operator-identifier" name="devEui" spellCheck={false} autoComplete="off" placeholder="16 dígitos hexadecimais"
                     aria-invalid={Boolean(identityErrors[device.id])} aria-describedby={`${identityHelpId}-${device.id}${identityErrors[device.id] ? ` ${titleId}-identity-${device.id}` : ""}`}
                     onChange={() => setIdentityErrors((current) => ({ ...current, [device.id]: "" }))} />
                     <small id={`${identityHelpId}-${device.id}`} className="operator-term-help">Identificador único do wearable na TTN. Encontra-o nos dados do dispositivo; aceita espaços e hífens.</small>
                   </label>
-                  <label>ID do dispositivo na TTN <input name="ttnDeviceId" defaultValue={device.ttnDeviceId ?? ""} placeholder="Ex. wearable-01" pattern="[a-z0-9][a-z0-9-]{1,34}[a-z0-9]" /></label>
+                  <label>ID do dispositivo na TTN <input className="operator-identifier" name="ttnDeviceId" spellCheck={false} autoComplete="off" defaultValue={device.ttnDeviceId ?? ""} placeholder="Ex. wearable-01" pattern="[a-z0-9][a-z0-9-]{1,34}[a-z0-9]" /></label>
                   <button disabled={busyFor(`devices/${device.id}/identity`)}>{busyFor(`devices/${device.id}/identity`) ? "A guardar…" : "Guardar identidade"}</button>
                 </form>
                 {identityErrors[device.id] && <small id={`${titleId}-identity-${device.id}`} className="operator-field-error" role="alert">{identityErrors[device.id]}</small>}
                 <OperatorActionFeedback status={statusFor(`devices/${device.id}/identity`)} />
               </details>
             </>}
-            <button type="button" className="operator-device-delete" aria-haspopup="dialog" aria-label={`Eliminar wearable ${device.name}`}
+            <button type="button" className="operator-device-delete operator-destruction" aria-haspopup="dialog" aria-label={`Eliminar wearable ${device.name}`}
               disabled={busyFor(`devices/${device.id}`)} onClick={() => { setDeleteError(""); setDeleteTarget(device); }}>
               {busyFor(`devices/${device.id}`) && statusFor(`devices/${device.id}`)?.path === `devices/${device.id}` ? "A eliminar…" : "Eliminar"}
             </button>
@@ -202,7 +202,7 @@ export function OperatorDevices({
       onCancel={(event) => { if (deleteBusy) event.preventDefault(); else setDeleteTarget(null); }}>
       <div className="operator-device-dialog-heading"><h2 id={deleteTitleId}>Eliminar wearable {deleteTarget?.name}?</h2></div>
       <div className="operator-device-dialog-form">
-        <p>DevEUI: {deleteTarget?.devEui ?? "Não disponível (dispositivo simulado ou sem identidade)"}</p>
+        <p>DevEUI: {deleteTarget?.devEui ? <span className="operator-identifier">{deleteTarget.devEui}</span> : "Não disponível (dispositivo simulado ou sem identidade)"}</p>
         <p id={deleteDescriptionId}>Esta ação é irreversível. Vai eliminar o wearable, a telemetria, a identidade TTN guardada na central e o estado de simulação. Os técnicos e trabalhos são preservados e ficam desassociados. Incidentes sem trabalho associado serão eliminados.</p>
         {(assigned || activeWork || openIncident) && <p className="operator-delete-warning" role="status">
           {assigned && "Este wearable está atribuído a um técnico. "}{activeWork && "Tem um trabalho ativo que ficará sem wearable. "}{openIncident && "Tem incidentes abertos; os ligados a trabalhos serão preservados sem associação ao wearable."}
@@ -211,7 +211,7 @@ export function OperatorDevices({
         {deleteBusy && <p role="status">A eliminar o wearable e os dados dependentes…</p>}
         <div className="operator-buttons operator-device-dialog-actions">
           <button ref={cancelDelete} type="button" disabled={deleteBusy} onClick={() => { deleteDialog.current.close(); setDeleteTarget(null); }}>Cancelar</button>
-          <button type="button" disabled={deleteBusy} onClick={removeDevice}>{deleteBusy ? "A eliminar…" : "Eliminar permanentemente"}</button>
+          <button type="button" className="operator-destruction" disabled={deleteBusy} onClick={removeDevice}>{deleteBusy ? "A eliminar…" : "Eliminar permanentemente"}</button>
         </div>
       </div>
     </dialog>
@@ -240,9 +240,9 @@ export function OperatorDevices({
                 <option value="simulated">Simulação</option>
               </select>
             </label>}
-            <label>ID interno <input name="id" pattern="[a-zA-Z0-9\-]{1,64}" required /></label>
+            <label>ID interno <input className="operator-identifier" name="id" spellCheck={false} autoComplete="off" pattern="[a-zA-Z0-9\-]{1,64}" required /></label>
             <label>Nome do dispositivo <input name="name" required maxLength={80} /></label>
-            {registeringReal && <label>DevEUI <input ref={identityField} name="devEui" placeholder="16 dígitos hexadecimais"
+            {registeringReal && <label>DevEUI <input className="operator-identifier" ref={identityField} name="devEui" spellCheck={false} autoComplete="off" placeholder="16 dígitos hexadecimais"
               aria-invalid={Boolean(modalDevEuiError)} aria-describedby={`${registrationHelpId}${modalDevEuiError ? ` ${titleId}-dev-eui-error` : ""}`}
               onChange={() => setModalDevEuiError("")} />
               <small id={registrationHelpId} className="operator-term-help">Identificador único do wearable na TTN: 16 dígitos hexadecimais. Podes usar espaços e hífens.</small>
