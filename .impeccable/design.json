@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-05T00:00:00Z",
+  "title": "LoRa Guardian — Telemetria de Engenharia — Fase 1 refinada",
+  "extensions": {
+    "shadows": [],
+    "motion": [],
+    "breakpoints": [
+      {
+        "name": "operator-navigation",
+        "value": "1000px"
+      },
+      {
+        "name": "overview-stack",
+        "value": "1100px"
+      },
+      {
+        "name": "metrics-two-columns",
+        "value": "800px"
+      },
+      {
+        "name": "compact",
+        "value": "620px"
+      },
+      {
+        "name": "login-stack",
+        "value": "760px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Ação primária",
+      "kind": "button",
+      "refersTo": "action-light",
+      "description": "Ação neutra da Fase 1; não representa gravidade.",
+      "html": "<button class=\"ds-action\">Abrir incidente</button>",
+      "css": ".ds-action{font:500 14px \"Plus Jakarta Sans\",Arial,sans-serif;min-height:44px;padding:8px 16px;border:1px solid var(--lg-action,#121212);border-radius:6px;background:var(--lg-action,#121212);color:var(--lg-on-action,#fff)}.ds-action:hover{text-decoration:underline;text-underline-offset:4px}.ds-action:focus-visible{outline:2px solid var(--lg-ink,#121212);outline-offset:3px}"
+    },
+    {
+      "name": "Campo de autenticação",
+      "kind": "input",
+      "description": "Contorno neutro e label persistente; formulário de Login.",
+      "html": "<label class=\"ds-field\">Email<input type=\"email\" autocomplete=\"username\"></label>",
+      "css": ".ds-field{display:grid;gap:8px;font:400 14px \"Plus Jakarta Sans\",Arial,sans-serif;color:var(--lg-ink,#121212)}.ds-field input{font:400 16px \"Plus Jakarta Sans\",Arial,sans-serif;min-height:48px;padding:10px 12px;border:1px solid var(--lg-secondary,#52524e);border-radius:6px;background:var(--lg-panel,#fff);color:inherit}.ds-field input:focus-visible{outline:2px solid var(--lg-ink,#121212);outline-offset:3px}"
+    },
+    {
+      "name": "Origem dos dados",
+      "kind": "chip",
+      "description": "Origem neutra; losango identifica Simulação, independente da gravidade.",
+      "html": "<span class=\"ds-origin\"><svg viewBox=\"0 0 20 20\" aria-hidden=\"true\"><path d=\"m10 3 7 7-7 7-7-7Z\"/></svg>Simulação</span>",
+      "css": ".ds-origin{display:inline-flex;align-items:center;gap:6px;min-height:20px;padding:0;border:0;color:var(--lg-secondary,#52524e);font:400 12px \"Plus Jakarta Sans\",Arial,sans-serif}.ds-origin svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.6}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Precisão Suíça / Telemetria de Engenharia",
+    "overview": "Direção neutra v2 refinada após revisão visual da Fase 1. Base, Login, shell do operador e Visão Geral usam a tipografia e geometria atuais. DESIGN.md e o código definem o refinamento; docs/design-proposal.html conserva a proposta inicial. Os tokens legados das restantes secções permanecem intactos.",
+    "keyCharacteristics": [
+      "Painéis independentes com raio de 8px, controlos de 6px e separação de 16-20px.",
+      "Plus Jakarta Sans local para a interface e números tabulares; IBM Plex Mono local apenas para DevEUI e coordenadas GPS.",
+      "Superfícies neutras e sem sombras.",
+      "Origem, gravidade e atualidade são atributos independentes.",
+      "Mapa sempre visível, com vista de Portugal Continental sem fix e navegação manual preservada em heartbeats idênticos.",
+      "Atividade recente com scroll interno e inspeção sem timestamps repetidos."
+    ],
+    "rules": [
+      {
+        "name": "Âmbito da Fase 1",
+        "body": "Conteúdo migrado apresenta apenas telemetria operacional de campo; funcionalidades das restantes secções mantêm-se.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Preservar os tokens legados nas páginas ainda não migradas.",
+      "Usar dados reais da central e identificar a origem."
+    ],
+    "donts": [
+      "Inventar HDOP, contacto ou coordenadas.",
+      "Confundir último heartbeat com último contacto."
+    ]
+  }
+}

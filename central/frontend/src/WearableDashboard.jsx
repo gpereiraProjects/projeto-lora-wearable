@@ -259,7 +259,7 @@ function Simulator({ devices, onAction, busyFor, statusFor }) {
   </section>;
 }
 
-export function WearableDashboard({ user, onLogout }) {
+export function WearableDashboard({ user, onLogout, themeControl }) {
   const { state, connected, ready, applySnapshot } = useRealtime();
   const [mode, setMode] = useState(initialMode);
   const [view, setView] = useState(() => {
@@ -437,23 +437,24 @@ export function WearableDashboard({ user, onLogout }) {
     navigate("Incidentes");
   }
 
-  return <div className="wearable-shell operator-shell">
+  return <div className="wearable-shell operator-shell operator-v2-shell">
     <a className="operator-skip-link" href="#operator-main">Saltar para o conteúdo</a>
-    <header className="wearable-header">
+    <header className="wearable-header lg-chrome">
       <div className="guardian-wordmark">
         <BrandMark size={44} />
         <div><strong>LoRa Guardian</strong><small>Área do operador</small></div>
       </div>
       <div className="operator-header-actions">
         <span className="operator-connection" data-connected={connected} role="status">
-          <span aria-hidden="true" />{connected ? "Ligação em tempo real" : ready ? "A restabelecer ligação" : "A ligar à central"}
+          <span aria-hidden="true" />{connected ? "Ligação à central ativa" : ready ? "A restabelecer ligação" : "A ligar à central"}
         </span>
         <span className="operator-user">{user.name}</span>
+        {themeControl}
         <button type="button" onClick={onLogout}><LogOut size={16} aria-hidden="true" /> Sair</button>
       </div>
     </header>
     <div className="operator-layout">
-      <nav className="operator-nav" aria-label="Secções do operador">
+      <nav className="operator-nav lg-chrome" aria-label="Secções do operador">
         {navigationGroups.map(({ label, pages }) => (
           <div className="operator-nav-group" role="group" aria-labelledby={`operator-nav-${label}`} key={label}>
             <h2 id={`operator-nav-${label}`}>{label}</h2>
@@ -477,17 +478,23 @@ export function WearableDashboard({ user, onLogout }) {
           </div>
         ))}
       </nav>
-      <main id="operator-main" tabIndex={-1} className="wearable-content">
-        <div className="operator-page-heading">
+      <main id="operator-main" tabIndex={-1} className={`wearable-content${page === "Visão geral" ? " operator-overview-page lg-scope" : ""}`}>
+        <div className="operator-page-heading lg-chrome">
           <div>
             <h1 ref={pageHeading} tabIndex={-1}>{page}</h1>
             <p>{section.description}</p>
           </div>
+          <div className="operator-heading-actions">
+          {page === "Visão geral" && state.lastSimulationReportId && <div className="operator-report-control">
+            <button type="button" className="lg-button operator-report-button" disabled={busyFor("simulation-report")} onClick={downloadLastReport}>Descarregar último relatório Excel</button>
+            <OperatorActionFeedback status={statusFor("simulation-report")} />
+          </div>}
           {showSourceFilter && <div className="operator-mode" role="group" aria-label="Origem dos dados">
             <button type="button" aria-pressed={mode === "real"} onClick={() => changeMode("real")}><Radio size={16} aria-hidden="true" />Real</button>
             <button type="button" aria-pressed={mode === "simulated"} onClick={() => changeMode("simulated")}><FlaskConical size={16} aria-hidden="true" />Simulação</button>
             <button type="button" aria-pressed={mode === "both"} onClick={() => changeMode("both")}><Layers size={16} aria-hidden="true" />Ambos</button>
           </div>}
+          </div>
         </div>
         {leadingEmergency && (() => {
           const work = sessionsById.get(leadingEmergency.sessionId);
@@ -495,14 +502,14 @@ export function WearableDashboard({ user, onLogout }) {
           const technician = techniciansById.get(technicianId);
           const site = leadingEmergency.site ?? work?.site;
           const source = incidentSource(leadingEmergency);
-          return <div className="operator-emergency-notice" role="alert" aria-label="Emergência aberta">
+          return <div className="operator-emergency-notice lg-chrome" role="alert" aria-label="Emergência aberta">
             <Bell size={20} aria-hidden="true" />
             <div className="operator-emergency-notice-copy">
-              <strong>{allOpenEmergencies.length === 1 ? "Emergência aberta" : `${allOpenEmergencies.length} emergências abertas`}</strong>
-              <span>{technician?.name ?? technicianId ?? leadingEmergency.deviceId ?? "Técnico não associado"} · {site ?? "Local de trabalho indisponível"} · {date(leadingEmergency.createdAt)}</span>
+              <strong>{allOpenEmergencies.length === 1 ? "Emergência aberta" : `${allOpenEmergencies.length} emergências abertas`} · {leadingEmergency.kind === "manual_sos" ? "SOS manual" : leadingEmergency.fall_detected ? "Queda detetada" : "Emergência automática"}</strong>
+              <span>{technician?.name ?? technicianId ?? leadingEmergency.deviceId ?? "Técnico não associado"} · {site ?? "Local de trabalho indisponível"} · <time className="lg-number" dateTime={leadingEmergency.createdAt}>{date(leadingEmergency.createdAt)}</time></span>
             </div>
             <SourceBadge source={source} />
-            <button type="button" className="primary" onClick={() => openIncident(leadingEmergency)}>Ver incidente</button>
+            <button type="button" className="primary lg-button" onClick={() => openIncident(leadingEmergency)}>Abrir incidente</button>
           </div>;
         })()}
         {showSourceFilter && mode === "simulated" && <p className="operator-notice"><FlaskConical size={17} aria-hidden="true" />Os valores e as ocorrências deste modo são simulados.</p>}
@@ -516,19 +523,15 @@ export function WearableDashboard({ user, onLogout }) {
               navigate("Trabalhos");
             }}>Ver atribuições pendentes</button>}
           </div>}
-        {page === "Visão geral" && state.lastSimulationReportId && <div className="operator-notice">
-          <button type="button" disabled={busyFor("simulation-report")} onClick={downloadLastReport}>Descarregar último relatório Excel</button>
-          <OperatorActionFeedback status={statusFor("simulation-report")} />
-        </div>}
         {!connected && ready && <p className="operator-notice" role="status">A mostrar os últimos dados recebidos. Podem estar desatualizados.</p>}
         {isDronePage ? <>
           <DronePanel />
           <GpsDronePanel drones={state.gpsDrones} connected={connected} />
-        </> : !ready ? <p className="panel operator-empty" role="status">A aguardar os primeiros dados da central…</p> : <>
+        </> : !ready && page !== "Visão geral" ? <p className="panel operator-empty" role="status">A aguardar os primeiros dados da central…</p> : <>
           {page === "Visão geral" && <OperatorOverview
             sourceFilter={mode}
             devices={devices} events={events} open={open} openOverdue={openOverdue}
-             allOpen={allOpenEmergencies} sessions={sessionsById} technicians={techniciansById}
+             sessions={sessionsById} technicians={techniciansById} now={now} contactStatus={contactStatus}
              missingCount={missingCount} labels={labels} onNavigate={navigate} onSelectDevice={selectDevice} onOpenIncident={openIncident}
           />}
           {page === "Dispositivos" && <OperatorDevices

@@ -60,7 +60,7 @@ function Badge({ children, danger = false }) {
 }
 function Theme() {
   const [light, setLight] = useState(
-    localStorage.getItem("guardian-theme") === "light",
+    localStorage.getItem("guardian-theme") !== "dark",
   );
   useEffect(() => {
     document.documentElement.dataset.theme = light ? "light" : "dark";
@@ -1168,7 +1168,7 @@ function Application() {
   }
   if (!user) return <Login onLogin={setUser} sessionStatus={sessionStatus} themeControl={<Theme />} />;
   return user.role === "operator" ? (
-    <WearableDashboard key={user.id} user={user} onLogout={logout} />
+    <WearableDashboard key={user.id} user={user} onLogout={logout} themeControl={<Theme />} />
   ) : (
     <Mobile key={user.id} user={user} onLogout={logout} />
   );

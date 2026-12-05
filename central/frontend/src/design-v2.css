@@ -1,0 +1,61 @@
+/* Phase 1: additive tokens. Legacy --bg/--panel/--accent remain unchanged. */
+@font-face { font-family: "Plus Jakarta Sans"; src: url("/fonts/PlusJakartaSans-Variable.ttf") format("truetype"); font-weight: 200 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url("/fonts/IBMPlexMono-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url("/fonts/IBMPlexMono-Medium.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+
+:root {
+  --lg-font-ui: "Plus Jakarta Sans", Arial, sans-serif;
+  --lg-font-data: "IBM Plex Mono", Consolas, monospace;
+  --lg-canvas: #111112;
+  --lg-panel: #18181a;
+  --lg-raised: #222225;
+  --lg-divider: #2e2e32;
+  --lg-structure: #4a4a50;
+  --lg-ink: #f2f2f0;
+  --lg-secondary: #b0b0aa;
+  --lg-action: #f2f2f0;
+  --lg-on-action: #111112;
+  --lg-emergency: #f04438;
+  --lg-warning: #f79009;
+  --lg-confirmed: #32d583;
+  --lg-radius-control: 6px;
+  --lg-radius-panel: 8px;
+  --lg-block-gap: 20px;
+  --lg-space-1: 4px;
+  --lg-space-2: 8px;
+  --lg-space-3: 12px;
+  --lg-space-4: 16px;
+  --lg-space-6: 24px;
+  --lg-space-8: 32px;
+  --lg-space-12: 48px;
+}
+:root[data-theme="light"] {
+  --lg-canvas: #f4f3ef;
+  --lg-panel: #fff;
+  --lg-raised: #eae8e1;
+  --lg-divider: #d5d4ce;
+  --lg-structure: #121212;
+  --lg-ink: #121212;
+  --lg-secondary: #52524e;
+  --lg-action: #121212;
+  --lg-on-action: #fff;
+  --lg-emergency: #d92d20;
+  --lg-warning: #b54708;
+  --lg-confirmed: #067647;
+}
+.lg-scope, .lg-chrome { font-family: var(--lg-font-ui); color: var(--lg-ink); }
+.lg-scope { font-size: 14px; line-height: 1.5; }
+.lg-scope ::selection, .lg-chrome ::selection { background: var(--lg-ink); color: var(--lg-canvas); }
+.lg-number { font-family: var(--lg-font-ui); font-variant-numeric: tabular-nums; }
+.lg-data { font-family: var(--lg-font-data); font-variant-numeric: tabular-nums lining-nums; font-feature-settings: "tnum" 1, "lnum" 1, "liga" 0; }
+.lg-scope :is(button, input, select, summary, a):focus-visible,
+.lg-chrome :is(button, input, select, summary, a):focus-visible { outline: 2px solid var(--lg-ink); outline-offset: 3px; }
+:is(.lg-scope, .lg-chrome) .lg-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 8px 16px; border: 1px solid var(--lg-secondary);
+  border-radius: var(--lg-radius-control); background: var(--lg-panel); color: var(--lg-ink);
+  font: 500 14px/1.4 var(--lg-font-ui); text-decoration: none; box-shadow: none;
+}
+:is(.lg-scope, .lg-chrome) .lg-button:hover:not(:disabled) { background: var(--lg-raised); filter: none; }
+:is(.lg-scope, .lg-chrome) .lg-button.primary { background: var(--lg-action); color: var(--lg-on-action); border-color: var(--lg-action); }
+:is(.lg-scope, .lg-chrome) .lg-button.primary:hover:not(:disabled) { background: var(--lg-action); text-decoration: underline; text-underline-offset: 4px; }

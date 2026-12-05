@@ -70,13 +70,25 @@ export function Login({ onLogin, sessionStatus, themeControl }) {
   const checking = sessionStatus === "checking";
 
   return (
-    <main className="login-page">
+    <main className="login-page lg-scope">
+      <section className="login-editorial" aria-labelledby="login-editorial-title">
+        <div className="guardian-wordmark login-wordmark">
+          <BrandMark size={60} />
+          <span>LoRa Guardian</span>
+        </div>
+        <div className="login-editorial-copy">
+          <h2 id="login-editorial-title">Cada ocorrência.<br />No seu contexto.</h2>
+          <p>Técnicos, posições e contacto.<br />Informação organizada para coordenar a resposta.</p>
+        </div>
+        <dl className="login-register">
+          <div><dt>Ocorrência</dt><dd>Tipo e estado do incidente</dd></div>
+          <div><dt>Posição</dt><dd>GPS, fix e idade da leitura</dd></div>
+          <div><dt>Contacto</dt><dd>Último heartbeat recebido</dd></div>
+        </dl>
+      </section>
       <section className="login-card" aria-labelledby="login-heading">
         <div className="login-header">
-          <div className="guardian-wordmark login-wordmark">
-            <BrandMark size={54} />
-            <span>LoRa Guardian</span>
-          </div>
+          <span>Central de operação</span>
           {themeControl}
         </div>
 
@@ -147,7 +159,7 @@ export function Login({ onLogin, sessionStatus, themeControl }) {
                 </div>
               )}
 
-              <button className="primary login-submit" type="submit" aria-disabled={busy}>
+              <button className="primary lg-button login-submit" type="submit" aria-disabled={busy}>
                 <span>{busy ? "A entrar…" : "Entrar"}</span>
                 {busy ? <LoaderCircle className="login-spinner" size={18} aria-hidden="true" /> : <ArrowRight size={18} aria-hidden="true" />}
               </button>
