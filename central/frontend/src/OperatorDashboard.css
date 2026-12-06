@@ -550,13 +550,29 @@
 .operator-triage-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .operator-triage-footer p { margin: 0; color: var(--lg-secondary); }
 .operator-triage-footer button { min-height: 40px; }
-.tello-mission-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
-.tello-video-placeholder { min-height: 300px; display: grid; place-content: center; padding: 24px; text-align: center; border: 1px dashed var(--line); border-radius: 10px; background: var(--soft); }
-.tello-video-placeholder p { max-width: 330px; color: var(--sub); }
-.tello-mission-map { min-height: 300px; border-radius: 10px; overflow: hidden; }
-.tello-map-key { display: flex; gap: 14px; margin: 8px 0 0; color: var(--sub); font-size: 13px; }
-.tello-map-key span::before { content: "●"; margin-right: 5px; color: #149b7b; }.tello-map-key span + span::before { color: #d54d4d; }
-.tello-mission-controls { display: grid; gap: 14px; margin-top: 16px; }
-.tello-mission-controls label { display: grid; gap: 5px; max-width: 480px; font-size: 13px; }.tello-mission-controls select { width: 100%; }
-.tello-mission-controls dl { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; }.tello-mission-controls dl div { min-width: 150px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }.tello-mission-controls dt { color: var(--sub); font-size: 12px; }.tello-mission-controls dd { margin: 4px 0 0; }
-@media (max-width: 760px) { .tello-mission-grid { grid-template-columns: minmax(0, 1fr); }.tello-video-placeholder, .tello-mission-map { min-height: 220px; } }
+.tello-mission-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lg-space-4); margin-top: var(--lg-space-4); }
+.tello-mission-grid > *, .tello-map-panel, .tello-mission-controls { min-width: 0; }
+.tello-video-placeholder { min-height: 300px; display: grid; place-content: center; padding: var(--lg-space-6); text-align: center; border: 1px dashed var(--lg-divider); border-radius: var(--lg-radius-panel); background: var(--lg-raised); }
+.tello-video-placeholder p { max-width: 330px; color: var(--lg-secondary); }
+.tello-mission-map { min-height: 300px; border-radius: var(--lg-radius-panel); overflow: hidden; }
+.tello-map-key { display: flex; flex-wrap: wrap; gap: var(--lg-space-2) var(--lg-space-4); margin: var(--lg-space-2) 0; color: var(--lg-secondary); font-size: 13px; }
+.tello-map-key span::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: var(--lg-space-2); border: 2px solid currentColor; border-radius: 50%; }
+.tello-map-key [data-gps="fresh"] { color: var(--lg-confirmed); }
+.tello-map-key [data-gps="stale"] { color: var(--lg-warning); }
+.tello-map-key [data-gps="stale"]::before { border-style: dashed; }
+.tello-mission-controls { display: grid; gap: var(--lg-space-4); margin-top: var(--lg-space-4); }
+.tello-mission-controls > .lg-field { max-width: 480px; }
+.tello-gateway-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: var(--lg-space-4); margin: 0; }
+.tello-gateway-values > div { min-width: 0; padding: var(--lg-space-3); border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-panel); }
+.tello-gateway-values dt { color: var(--lg-secondary); font-size: 12px; }
+.tello-gateway-values dd { margin: var(--lg-space-1) 0 0; overflow-wrap: anywhere; }
+.tello-command-actions { gap: var(--lg-space-2); }
+.tello-command-actions button { min-width: 0; white-space: normal; }
+.tello-mission-panel .tello-coordinates { margin: var(--lg-space-2) 0; color: var(--lg-secondary); }
+.tello-feedback { margin: 0; }
+.tello-feedback:empty { display: none; }
+@media (max-width: 760px) {
+  .tello-mission-grid { grid-template-columns: minmax(0, 1fr); }
+  .tello-video-placeholder, .tello-mission-map { min-height: 220px; }
+  .tello-command-actions button { flex: 1 1 140px; }
+}

@@ -606,7 +606,7 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
         {isDronePage ? <>
           <DronePanel />
           <GpsDronePanel drones={state.gpsDrones} connected={connected} />
-          <TelloMissionPanel drones={state.gpsDrones} incidents={open} />
+          <TelloMissionPanel drones={state.gpsDrones} incidents={open} connected={connected} />
         </> : !ready && page !== "Visão geral" ? <p className="panel operator-empty" role="status">A aguardar os primeiros dados da central…</p> : <>
           {page === "Visão geral" && <OperatorOverview
             sourceFilter={mode}

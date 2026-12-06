@@ -1,0 +1,105 @@
+import { gpsDroneView } from "./gpsDrone.js";
+
+export const telloCommands = [
+  ["takeoff", "Descolar"], ["land", "Aterrar"], ["stop", "Parar movimento"],
+  ["forward_20", "Frente 20 cm"], ["back_20", "Trás 20 cm"],
+  ["left_20", "Esquerda 20 cm"], ["right_20", "Direita 20 cm"],
+  ["up_20", "Subir 20 cm"], ["down_20", "Descer 20 cm"],
+];
+
+export function validMissionLocation(location) {
+  return Number.isFinite(location?.latitude) && Math.abs(location.latitude) <= 90 &&
+    Number.isFinite(location?.longitude) && Math.abs(location.longitude) <= 180;
+}
+
+export function telloGpsView(drone, elapsed, connected) {
+  const position = validMissionLocation(drone?.lastPosition) ? drone.lastPosition : null;
+  return { position, fresh: Boolean(position && drone && gpsDroneView(drone, elapsed, connected).fresh) };
+}
+
+export const initialTelloState = {
+  status: null, phase: "loading", updatedAt: null, pending: null, updating: false, error: "", feedback: "",
+};
+
+export function telloAvailability(view, now = Date.now()) {
+  const fresh = view.phase === "fresh" && view.updatedAt !== null && now - view.updatedAt >= 0 && now - view.updatedAt <= 6000;
+  const connected = Boolean(fresh && view.status?.connected && !view.status?.lastError);
+  return { fresh, connected, enabled: Boolean(connected && view.status?.flightEnabled && !view.pending) };
+}
+
+const keys = {
+  w: "forward_20", s: "back_20", a: "left_20", d: "right_20",
+  ArrowUp: "up_20", ArrowDown: "down_20", " ": "stop", l: "land",
+};
+
+export function telloShortcut(event, { inConsole, enabled, busy, modalOpen }) {
+  if (!inConsole || !enabled || busy || modalOpen || event.defaultPrevented || event.repeat || event.isComposing ||
+      event.ctrlKey || event.altKey || event.metaKey) return null;
+  if (event.target?.isContentEditable || event.target?.closest?.(
+    'input, select, textarea, button, a, summary, .leaflet-container, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"], [role="listbox"], [role="option"], dialog, [role="dialog"]',
+  )) return null;
+  return keys[event.key] ?? null;
+}
+
+// Owns the request lock independently of React renders. Commands are never retried.
+export function createTelloController({ request, onChange, clock = Date.now, schedule = setTimeout, cancel = clearTimeout, timeoutMs = 10000 }) {
+  let view = { ...initialTelloState }, active = true, sequence = 0, poll = null, operation = null, timer = null;
+  const publish = (patch) => { if (active) { view = { ...view, ...patch }; onChange(view); } };
+  const schedulePoll = () => {
+    cancel(timer);
+    if (active) timer = schedule(() => { void refresh(); }, 3000);
+  };
+  async function send(path, body, controller) {
+    let abort;
+    const interrupted = new Promise((_, reject) => {
+      abort = () => reject(controller.signal.reason ?? new Error("Pedido cancelado."));
+      controller.signal.addEventListener("abort", abort, { once: true });
+    });
+    const deadline = schedule(() => controller.abort(new Error("A central não respondeu a tempo. O resultado do pedido não foi confirmado.")), timeoutMs);
+    try { return await Promise.race([request(path, body, { signal: controller.signal }), interrupted]); }
+    finally { cancel(deadline); controller.signal.removeEventListener("abort", abort); }
+  }
+  async function refresh() {
+    if (!active || poll || operation) return false;
+    cancel(timer);
+    const controller = new AbortController(), ticket = ++sequence;
+    poll = controller;
+    publish({ updating: true });
+    try {
+      const status = await send("tello/status", undefined, controller);
+      if (active && ticket === sequence) publish({ status, phase: "fresh", updatedAt: clock(), error: "" });
+    } catch (error) {
+      if (active && ticket === sequence) publish({ phase: "error", error: error.message });
+    } finally {
+      if (active && ticket === sequence) { poll = null; publish({ updating: false }); schedulePoll(); }
+    }
+    return true;
+  }
+  async function execute(action) {
+    if (!active || operation || (action !== "probe" &&
+        (!telloCommands.some(([key]) => key === action) || !telloAvailability(view, clock()).enabled))) return false;
+    const ticket = ++sequence, controller = new AbortController();
+    operation = controller;
+    poll?.abort(); poll = null; cancel(timer);
+    publish({ pending: action, updating: false, feedback: "", error: "" });
+    try {
+      const body = action === "probe" ? {} : { action, confirmation: `COMANDAR TELLO ${action}` };
+      const status = await send(action === "probe" ? "tello/probe" : "tello/command", body, controller);
+      if (!active || ticket !== sequence) return false;
+      publish({ status, phase: "fresh", updatedAt: clock(), feedback: status.lastError ? "O diagnóstico não confirmou a ligação ao Tello." :
+        action === "probe" ? "Diagnóstico concluído." : "Comando aceite pelo gateway." });
+      return !status.lastError;
+    } catch (error) {
+      if (active && ticket === sequence) publish({ phase: "error", error: error.message,
+        feedback: action === "probe" ? "Não foi possível concluir o diagnóstico." : "Resultado do comando não confirmado. Verifica o Tello antes de voltar a comandar." });
+      return false;
+    } finally {
+      if (active && ticket === sequence) { operation = null; publish({ pending: null }); schedulePoll(); }
+    }
+  }
+  return {
+    refresh, execute, getSnapshot: () => view,
+    clearFeedback: () => publish({ feedback: "" }),
+    dispose() { active = false; sequence++; cancel(timer); poll?.abort(); operation?.abort(); },
+  };
+}
