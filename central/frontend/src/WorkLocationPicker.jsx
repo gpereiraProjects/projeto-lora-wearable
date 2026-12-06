@@ -13,7 +13,7 @@ export function WorkLocationPicker({ coordinates, point, onChange, focusRevision
       <p id="work-location-help">Clica ou toca no mapa, usa a localização atual ou introduz as coordenadas. Roda para cima para aproximar e para baixo para afastar.</p>
       <button type="button" className="work-use-location" disabled={locating} onClick={onCurrentLocation}>{locating ? "A obter localização…" : "Usar a minha localização atual"}</button>
       {geoError && <p className="technician-error" role="alert">{geoError} Podes marcar o ponto no mapa ou introduzir coordenadas abaixo.</p>}
-      <WorkMap variant="engineering" point={point} onSelect={select} focusRevision={focusRevision} label="Mapa para selecionar o local de trabalho" description="work-location-help" />
+      <WorkMap point={point} onSelect={select} focusRevision={focusRevision} label="Mapa para selecionar o local de trabalho" description="work-location-help" />
       <fieldset className="work-coordinate-entry">
         <legend>Ou introduzir coordenadas manualmente</legend>
         <div className="work-coordinate-fields">

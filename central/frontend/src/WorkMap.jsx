@@ -2,14 +2,13 @@ import { useEffect, useRef } from "react";
 import * as L from "leaflet";
 import { enableMapWheelZoom } from "./mapWheelZoom.js";
 
-export function WorkMap({ point, label, description, onSelect, candidates, focusRevision = 0, variant = "legacy" }) {
+export function WorkMap({ point, label, description, onSelect, candidates, focusRevision = 0 }) {
   const element = useRef(null);
   const map = useRef(null);
   const marker = useRef(null);
   const lastFocusRevision = useRef(0);
   const latitude = point?.latitude;
   const longitude = point?.longitude;
-  const engineering = variant === "engineering";
 
   useEffect(() => {
     const container = element.current;
@@ -40,7 +39,7 @@ export function WorkMap({ point, label, description, onSelect, candidates, focus
       return;
     }
     const position = [latitude, longitude];
-    const pointStyle = { color: engineering ? "#121212" : "#fff", fillColor: engineering ? "#fff" : "#1368c4" };
+    const pointStyle = { color: "var(--lg-map-ink)", fillColor: "var(--lg-map-surface)" };
     if (marker.current) {
       marker.current.setLatLng(position);
       marker.current.setStyle(pointStyle);
@@ -54,7 +53,7 @@ export function WorkMap({ point, label, description, onSelect, candidates, focus
     }).addTo(map.current);
     if (!onSelect || focusRevision !== lastFocusRevision.current) map.current.setView(position, 16, { animate: false });
     lastFocusRevision.current = focusRevision;
-  }, [latitude, longitude, onSelect, focusRevision, engineering]);
+  }, [latitude, longitude, onSelect, focusRevision]);
 
   useEffect(() => {
     if (!candidates?.length || !map.current) return;
@@ -66,13 +65,13 @@ export function WorkMap({ point, label, description, onSelect, candidates, focus
       const position = [latitude, longitude];
       const label = document.createElement("span");
       label.textContent = candidate.deviceId;
-      L.circleMarker(position, { radius: 9, color: engineering ? "#b54708" : "#b36b20", weight: 3, fillOpacity: engineering ? 1 : 0.1, ...(engineering ? { fillColor: "#fff" } : {}) })
+      L.circleMarker(position, { radius: 9, color: "var(--lg-map-warning)", weight: 3, fillOpacity: 1, fillColor: "var(--lg-map-surface)" })
         .bindTooltip(label).addTo(markers);
       bounds.extend(position);
     }
     map.current.fitBounds(bounds, { maxZoom: 18, padding: [30, 30], animate: false });
     return () => { markers.remove(); };
-  }, [candidates, latitude, longitude, engineering]);
+  }, [candidates, latitude, longitude]);
 
   return <div ref={element} className={`work-location-map${onSelect ? " is-selectable" : ""}`}
     role="region" aria-label={label} aria-describedby={description} />;

@@ -283,7 +283,7 @@ export function ActiveWork({ work, device, tasks, alerts, telemetry = [], pendin
           <>
             <p><span className="lg-data">{formatWorkLocation(point)}</span>{receivedAt ? ` · Recebida às ${date(receivedAt)}` : ""}</p>
             {lastKnown && <p>Última posição conhecida, sem confirmação de uma posição atual.</p>}
-            <WorkMap variant="engineering" point={point} label={label + " no mapa"} />
+            <WorkMap point={point} label={label + " no mapa"} />
           </>
         ) : <p>Este trabalho ainda está sem posição no mapa.</p>}
       </section>

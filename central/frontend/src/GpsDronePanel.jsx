@@ -22,7 +22,7 @@ function GpsMap({ position, fresh }) {
   }, []);
   useEffect(() => {
     const point = [position.latitude, position.longitude];
-    marker.current?.setLatLng(point).setStyle({ color: fresh ? "#149b7b" : "#d39638" })
+    marker.current?.setLatLng(point).setStyle({ color: fresh ? "var(--lg-map-confirmed)" : "var(--lg-map-warning)" })
       .bindTooltip(fresh ? "GPS do módulo ESP32" : "Última posição do ESP32 — desatualizada");
     map.current?.panTo(point, { animate: false });
   }, [position.latitude, position.longitude, fresh]);

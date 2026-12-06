@@ -22,7 +22,7 @@ function WearableAssignment({ work, technician, devices, tasks, onAssign, busy, 
       <summary>Ver posições no mapa</summary>
       {showMap && <>
         <p>O marcador de contorno escuro indica o ponto de trabalho. Os marcadores âmbar indicam os wearables candidatos.</p>
-        <WorkMap variant="engineering" point={work.plannedLocation} candidates={candidates} label={`Posições da tarefa de ${technicianName}`} />
+        <WorkMap point={work.plannedLocation} candidates={candidates} label={`Posições da tarefa de ${technicianName}`} />
       </>}
     </details>
     <form className="operator-assignment-form" onSubmit={(event) => {

@@ -30,7 +30,7 @@ O heartbeat nominal documentado é de cinco minutos. Os dados apresentados são 
 - Filtros de origem Real, Simulação e Ambos; a origem não é um estado de saúde.
 - Dispositivos, técnicos, trabalhos, incidentes, histórico, diagnóstico e percursos experimentais de drone fazem parte da aplicação existente.
 - A apresentação de emergência acompanha o estado real do backend. Resolver um incidente e confirmar o regresso do wearable ao normal não devem ser confundidos.
-- A Fase 1 foi autorizada após aprovação da v2: base de design, Login, shell do operador e Visão Geral. As outras secções conservam o conteúdo, tokens e regras existentes até à respetiva fase.
+- A Fase 1 foi autorizada após aprovação da v2: base de design, Login, shell do operador e Visão Geral. As Fases 2–5 migraram as restantes secções, preservando o conteúdo e os fluxos; a aplicação usa agora exclusivamente tokens v2.
 
 ## Brand Commitments
 
@@ -40,7 +40,7 @@ Nome LoRa Guardian; manter o ativo de marca existente em `central/frontend/publi
 
 Fontes inspecionadas nesta preparação: `README.md`, `central/README.md`, `central/frontend/package.json`, `src/style.css`, `src/Login.jsx`, `src/Login.css`, `src/OperatorOverview.jsx`, `src/OperatorDashboard.css`, `src/SourceBadge.jsx`, `src/WearableMap.jsx`, `src/client.js` e `src/BrandMark.jsx`, dentro de `central/frontend/` quando aplicável.
 
-As fontes legadas permanecem disponíveis. O refinamento da Fase 1 usa Plus Jakarta Sans variável 200–800 na interface e IBM Plex Mono 400/500 apenas no DevEUI e nas coordenadas GPS, alojadas localmente com licença SIL OFL. Os ativos IBM Plex Sans da proposta inicial permanecem disponíveis, sem utilização nos tokens v2. As amostras visuais de preparação usam dados ilustrativos, nunca medições ou alarmes de produção.
+As fontes legadas permanecem disponíveis. O refinamento da Fase 1 usa Plus Jakarta Sans variável 200–800 na interface e IBM Plex Mono 400/500 apenas no DevEUI e nas coordenadas GPS, alojadas localmente com licença SIL OFL. Os ativos antigos IBM Plex Sans e Inter foram removidos no fecho da Fase 5; conservam-se apenas as fontes ativas e as respetivas licenças. As amostras visuais de preparação usam dados ilustrativos, nunca medições ou alarmes de produção.
 
 ## Product Principles
 
@@ -52,4 +52,4 @@ As fontes legadas permanecem disponíveis. O refinamento da Fase 1 usa Plus Jaka
 
 ## Open Decisions
 
-A direção v2 «Precisão Suíça / Telemetria de Engenharia» foi aprovada em 2026-12-05. A Fase 1 cobre base de tokens, Login, shell do operador e Visão Geral. As restantes secções serão migradas por fases, preservando os seus tokens e comportamentos. A prancha usa valores ilustrativos; a aplicação usa exclusivamente os dados disponibilizados pela central.
+A direção v2 «Precisão Suíça / Telemetria de Engenharia» foi aprovada em 2026-12-05. A Fase 1 cobre base de tokens, Login, shell do operador e Visão Geral. As restantes secções foram migradas nas Fases 2–4 e o legado foi removido na Fase 5. A proposta HTML foi eliminada por autorização do utilizador; o histórico Git conserva o arquivo. A aplicação usa exclusivamente os dados disponibilizados pela central.

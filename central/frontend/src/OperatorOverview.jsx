@@ -74,7 +74,7 @@ export function OperatorOverview({
           <MapPin size={20} aria-hidden="true" />
         </div>
         <WearableMap key={sourceFilter} devices={devices} events={mapEvents} incidents={open}
-          variant="engineering" selectedId={selected?.id} focusId={selection.id || null} focusRequest={selection.revision} onSelect={inspect} />
+          selectedId={selected?.id} focusId={selection.id || null} focusRequest={selection.revision} onSelect={inspect} />
         <div className="lg-map-key">
           <span><Circle size={14} aria-hidden="true" />Real</span>
           <span><Diamond size={14} aria-hidden="true" />Simulação</span>
