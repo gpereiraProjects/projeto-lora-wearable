@@ -1,7 +1,8 @@
+import { CustomSelect } from "./CustomSelect.jsx";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Activity, Bell, ClipboardList, FlaskConical, History, Layers, LayoutDashboard, LogOut, Plane, Radio, Users } from "lucide-react";
+import { Activity, Bell, Check, ClipboardList, Copy, FlaskConical, History, Layers, LayoutDashboard, LogOut, Plane, Radio, Users } from "lucide-react";
 import { api, date, useRealtime } from "./client.js";
-import { OperatorOverview } from "./OperatorOverview.jsx";
+import { OperatorOverview, Origin } from "./OperatorOverview.jsx";
 import { OperatorDevices } from "./OperatorDevices.jsx";
 import { OperatorTechnicians } from "./OperatorTechnicians.jsx";
 import { DronePanel } from "./DronePanel.jsx";
@@ -16,7 +17,7 @@ import { filterIncidentQueue } from "./incidentTriage.js";
 import { defaultOperatorView, readOperatorView, saveOperatorView } from "./operatorView.js";
 import { operatorActionLabel, operatorEntityKey } from "./operatorActions.js";
 import { OperatorActionFeedback } from "./OperatorActionFeedback.jsx";
-import { RecordWindowControls } from "./RecordWindowControls.jsx";
+import { RecordPagination, RecordWindowControls } from "./RecordWindowControls.jsx";
 import { recordWindow } from "./recordWindow.js";
 import { duration, fieldPosition } from "./overviewTelemetry.js";
 import "./OperatorDashboard.css";
@@ -61,6 +62,30 @@ function deviceContact(device, last, minutes, now) {
   if (device.source === "simulated" && device.simulation?.paused) return "Contacto interrompido (simulado)";
   return contactLabel[wearableContact(last, minutes, now)];
 }
+function MonitorDeviceIdentity({ device }) {
+  const [copyState, setCopyState] = useState("");
+  async function copy() {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(device.devEui);
+      setCopyState("copied");
+    } catch { setCopyState("unavailable"); }
+  }
+  return <div className="lg-monitor-identity">
+    <span className="operator-identifier">{device.id}</span>
+    {device.devEui && <>
+      <span aria-hidden="true">·</span>
+      <span className="lg-monitor-deveui">DevEUI
+        <code className="operator-identifier">{device.devEui}</code>
+        <button type="button" className="lg-copy-button" onClick={copy} aria-label="Copiar DevEUI" title="Copiar DevEUI">
+          {copyState === "copied" ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+        </button>
+      </span>
+    </>}
+    {copyState && <span className="lg-monitor-copy-feedback" role="status">{copyState === "copied" ? "DevEUI copiado." : "Não foi possível copiar. Seleciona o identificador para o copiares."}</span>}
+  </div>;
+}
+
 function EventDetails({ event, operational = false, now }) {
   if (operational) {
     const position = fieldPosition(event, now);
@@ -85,14 +110,14 @@ function EventDetails({ event, operational = false, now }) {
     <span>{labels[event.event_type]}</span>
     <small>Recebido: {date(event.received_at)}</small>
     <small>Hora GPS do evento: {date(event.event_time_utc)}</small>
-    {event.event_id != null && <small>Evento #{event.event_id}</small>}
+    {event.event_id != null && <small>Evento <span className="operator-identifier">#{event.event_id}</span></small>}
     {event.event_type === "automatic_alarm" || event.event_type === "cancelled" ? <small>
       {event.fall_detected ? "Possível queda · " : ""}
       {event.cardiac_change_detected ? "Possível alteração cardíaca · " : ""}
       {event.event_type === "cancelled" ? `Cancelado após ${event.cancel_elapsed_s} s` : ""}
     </small> : null}
     <small>BPM: {event.bpm_valid ? `${event.bpm_mean} · referência ${event.bpm_reference}` : "indisponível"}</small>
-    <small>Localização: {event.gps_valid ? `${event.latitude.toFixed(6)}, ${event.longitude.toFixed(6)} · posição GPS confirmada há ${event.gps_age_s} s` : "localização indisponível"}</small>
+    <small>Localização: {event.gps_valid ? <><span className="operator-identifier">{event.latitude.toFixed(6)}, {event.longitude.toFixed(6)}</span> · posição GPS confirmada há {event.gps_age_s} s</> : "localização indisponível"}</small>
   </>;
 }
 function Incident({ incident, device, work, technician, workDevice, tasks, onAction, busy, status, now }) {
@@ -287,9 +312,15 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
   });
   const { page, deviceId } = view;
   const phase2 = ["Incidentes", "Dispositivos", "Monitorização"].includes(page);
+  const phase3 = ["Trabalhos", "Técnicos", "Histórico"].includes(page);
   const [triage, setTriage] = useState({ urgency: "all", device: "", status: "all" });
   const [monitorWindow, setMonitorWindow] = useState({ from: "", to: "", limit: 25 });
   const [historyWindow, setHistoryWindow] = useState({ from: "", to: "", limit: 25 });
+  const [historyPages, setHistoryPages] = useState({ events: 1, incidents: 1, works: 1 });
+  const changeHistoryWindow = (update) => {
+    setHistoryWindow(update);
+    setHistoryPages({ events: 1, incidents: 1, works: 1 });
+  };
   const [operationState, setOperationState] = useState({});
   const operationLocks = useRef(new Set());
   const [incidentToFocus, setIncidentToFocus] = useState(null);
@@ -376,11 +407,13 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
   const inspectedEvents = sourceEvents.filter((event) => event.event_type !== "heartbeat");
   const closedIncidents = [...incidents, ...overdue].filter((alert) => alert.resolvedAt)
     .sort((a, b) => Date.parse(b.resolvedAt) - Date.parse(a.resolvedAt));
-  const historyEvents = recordWindow(inspectedEvents, historyWindow, (event) => event.received_at);
-  const historyIncidents = recordWindow(closedIncidents, historyWindow, (alert) => alert.resolvedAt);
+  const historyEvents = recordWindow(inspectedEvents, historyWindow, (event) => event.received_at, historyPages.events);
+  const historyIncidents = recordWindow(closedIncidents, historyWindow, (alert) => alert.resolvedAt, historyPages.incidents);
   const endedWorks = modeSessions.filter((work) => work.endedAt)
     .sort((a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt));
-  const historyWorks = recordWindow(endedWorks, historyWindow, (work) => work.endedAt);
+  const historyWorks = recordWindow(endedWorks, historyWindow, (work) => work.endedAt, historyPages.works);
+  const historyPagination = (key, value, label) => <RecordPagination value={value} label={label}
+    onChange={(page) => setHistoryPages((current) => ({ ...current, [key]: page }))} />;
   const busyFor = (path) => Boolean(operationState[operatorEntityKey(path)]?.pending);
   const statusFor = (path) => operationState[operatorEntityKey(path)];
   async function runOperatorAction(path, request, onError, label = operatorActionLabel(path)) {
@@ -446,6 +479,7 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
   function changeMode(nextMode) {
     if (mode === nextMode) return;
     setMode(nextMode);
+    setHistoryPages({ events: 1, incidents: 1, works: 1 });
   }
 
   function openIncident(incident) {
@@ -497,7 +531,7 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
           </div>
         ))}
       </nav>
-      <main id="operator-main" tabIndex={-1} className={`wearable-content${page === "Visão geral" ? " operator-overview-page lg-scope" : phase2 ? " operator-phase2-page lg-scope" : ""}`}>
+      <main id="operator-main" tabIndex={-1} className={`wearable-content${page === "Visão geral" ? " operator-overview-page lg-scope" : phase2 ? " operator-data-page operator-phase2-page lg-scope" : phase3 ? ` operator-data-page operator-phase3-page lg-scope${page === "Histórico" ? " operator-history-page" : ""}` : ""}`}>
         <div className="operator-page-heading lg-chrome">
           <div>
             <h1 ref={pageHeading} tabIndex={-1}>{page}</h1>
@@ -561,28 +595,30 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
           {page === "Monitorização" && <>
             <section className="panel wearable-panel lg-monitor-heading">
               <div className="operator-panel-heading">
-                <h2>Dados do wearable {current && <SourceBadge source={current.source} />}</h2>
+                <div className="lg-monitor-heading-copy">
+                  <div className="lg-monitor-title-line"><h2>Dados do wearable</h2>{current && <Origin source={current.source} />}</div>
+                  {current && <MonitorDeviceIdentity key={`${current.id}:${current.devEui ?? ""}`} device={current} />}
+                </div>
                 {current && <label className="operator-device-select">Wearable
-                  <select value={current.id} onChange={(event) => setDeviceId(event.target.value)}>
+                  <CustomSelect value={current.id} onChange={(event) => setDeviceId(event.target.value)}>
                     {devices.map((device) => <option key={device.id} value={device.id}>{device.name} · {sourceLabel(device.source)}</option>)}
-                  </select>
+                  </CustomSelect>
                 </label>}
               </div>
-              {current ? <p className="lg-monitor-identity"><span className="operator-identifier">{current.id}</span>{current.devEui && <> · DevEUI <span className="operator-identifier">{current.devEui}</span></>}</p>
-                : <p className="operator-empty">Sem dispositivos registados neste modo.</p>}
+              {!current && <p className="operator-empty">Sem dispositivos registados neste modo.</p>}
             </section>
             {current && <>
               <div className="lg-monitor-grid">
-                <section className="panel wearable-panel" aria-labelledby="monitor-contact-title">
+                <section className="panel wearable-panel lg-monitor-reading" aria-labelledby="monitor-contact-title">
                   <h2 id="monitor-contact-title">Último contacto</h2>
-                  <p>{contactStatus(current)}</p>
-                  <p className="lg-number">{date(lastFor(current.id))}</p>
+                  <p className="lg-monitor-value">{contactStatus(current)}</p>
+                  {lastFor(current.id) && <small className="lg-number">{date(lastFor(current.id))}</small>}
                 </section>
-                <section className="panel wearable-panel" aria-labelledby="monitor-gps-title">
+                <section className="panel wearable-panel lg-monitor-reading" aria-labelledby="monitor-gps-title">
                   <h2 id="monitor-gps-title">Localização da última mensagem</h2>
-                  <p>{monitorPosition.fix}</p>
-                  {monitorPosition.valid && <p className="operator-identifier">{monitorPosition.coordinates}</p>}
-                  {latestEvent && <small>Recebida em {date(latestEvent.received_at)}{monitorPosition.age != null && <> · idade do fix: {duration(monitorPosition.age)}</>}</small>}
+                  <p className={`lg-monitor-value${monitorPosition.valid ? " operator-identifier" : ""}`}>{monitorPosition.valid ? monitorPosition.coordinates : monitorPosition.fix}</p>
+                  {monitorPosition.valid && <small>{monitorPosition.fix}</small>}
+                  {latestEvent?.received_at && <small>Recebida em {date(latestEvent.received_at)}{monitorPosition.age != null && <> · idade do fix: {duration(monitorPosition.age)}</>}</small>}
                 </section>
               </div>
               <section className="panel wearable-panel lg-monitor-events" aria-labelledby="monitor-events-title">
@@ -594,13 +630,19 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
               </section>
             </>}
           </>}
-          {page === "Trabalhos" && <>
-            {visibleAssignments.length > 0 && <WearableAssignmentPanel sessions={visibleAssignments}
-              technicians={techniciansById} devices={devicesById} tasks={state.tasks} busyFor={busyFor} statusFor={statusFor}
-              onAssign={(workId, deviceId) => action(`work/${workId}/assign-wearable`, { deviceId })} />}
-            <WearableWorkPanel sessions={modeSessions} technicians={techniciansById} devices={devicesById} tasks={state.tasks} now={now} />
-            <TaskCatalog tasks={state.tasks} busy={busyFor("tasks")} status={statusFor("tasks")} onAdd={(name) => action("tasks", { name })} />
-          </>}
+          {page === "Trabalhos" && <div className="operator-work-sections">
+            <section className="operator-work-operation" aria-labelledby="work-operation-title">
+              <div className="operator-work-heading"><h2 id="work-operation-title">Acompanhamento operacional</h2><p>Trabalhos em curso e associações de wearable por confirmar.</p></div>
+              {visibleAssignments.length > 0 && <WearableAssignmentPanel sessions={visibleAssignments} headingLevel={3}
+                technicians={techniciansById} devices={devicesById} tasks={state.tasks} busyFor={busyFor} statusFor={statusFor}
+                onAssign={(workId, deviceId) => action(`work/${workId}/assign-wearable`, { deviceId })} />}
+              <WearableWorkPanel sessions={modeSessions} technicians={techniciansById} devices={devicesById} tasks={state.tasks} now={now} headingLevel={3} />
+            </section>
+            <section className="operator-work-administration" aria-labelledby="work-administration-title">
+              <div className="operator-work-heading"><h2 id="work-administration-title">Configuração</h2><p>Catálogo de tipos de trabalho disponíveis para os técnicos.</p></div>
+              <TaskCatalog tasks={state.tasks} busy={busyFor("tasks")} status={statusFor("tasks")} onAdd={(name) => action("tasks", { name })} headingLevel={3} />
+            </section>
+          </div>}
           {isTechniciansPage && <OperatorTechnicians technicians={state.technicians} sessions={state.sessions} alerts={state.alerts} onDeleted={applySnapshot} />}
           {page === "Incidentes" && <>
             <section className="panel wearable-panel operator-triage" aria-labelledby="incident-triage-title">
@@ -609,31 +651,31 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
               </div>
               <div className="operator-triage-fields">
                 <label>Urgência
-                  <select value={triage.urgency} onChange={(event) => setTriage((current) => ({ ...current, urgency: event.target.value }))}>
+                  <CustomSelect value={triage.urgency} onChange={(event) => setTriage((current) => ({ ...current, urgency: event.target.value }))}>
                     <option value="all">Todas</option>
                     <option value="emergency">Imediata · emergências</option>
                     <option value="overdue">Acompanhar · atrasos</option>
-                  </select>
+                  </CustomSelect>
                 </label>
                 <label>Origem
-                  <select value={mode} onChange={(event) => changeMode(event.target.value)}>
+                  <CustomSelect value={mode} onChange={(event) => changeMode(event.target.value)}>
                     <option value="both">Real e simulação</option>
                     <option value="real">Real</option>
                     <option value="simulated">Simulação</option>
-                  </select>
+                  </CustomSelect>
                 </label>
                 <label>Dispositivo
-                  <select value={triage.device} onChange={(event) => setTriage((current) => ({ ...current, device: event.target.value }))}>
+                  <CustomSelect value={triage.device} onChange={(event) => setTriage((current) => ({ ...current, device: event.target.value }))}>
                     <option value="">Todos</option>
                     {incidentDeviceOptions.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-                  </select>
+                  </CustomSelect>
                 </label>
                 <label>Estado
-                  <select value={triage.status} onChange={(event) => setTriage((current) => ({ ...current, status: event.target.value }))}>
+                  <CustomSelect value={triage.status} onChange={(event) => setTriage((current) => ({ ...current, status: event.target.value }))}>
                     <option value="all">Todos</option>
                     <option value="unacknowledged">Por assumir</option>
                     <option value="acknowledged">Em acompanhamento</option>
-                  </select>
+                  </CustomSelect>
                 </label>
               </div>
               <div className="operator-triage-footer">
@@ -663,21 +705,24 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
           {page === "Histórico" && <>
             <section className="panel wearable-panel" aria-label="Filtrar histórico">
               <h2>Filtrar histórico</h2>
-              <RecordWindowControls value={historyWindow} onChange={setHistoryWindow}
+              <RecordWindowControls value={historyWindow} onChange={changeHistoryWindow} paginated
                 counts={[`${historyEvents.items.length} de ${historyEvents.total} ocorrências`, `${historyIncidents.items.length} de ${historyIncidents.total} incidentes`, `${historyWorks.items.length} de ${historyWorks.total} trabalhos`]} />
             </section>
             <section className="panel wearable-panel">
               <h2>Ocorrências recebidas</h2>
               <p>As suspeitas canceladas ficam registadas apenas no histórico.</p>
-              {historyEvents.items.map((event) => <div className="wearable-row" key={event.id}><div className="wearable-card-heading"><strong>{devicesById.get(event.deviceId)?.name ?? event.deviceId}</strong><SourceBadge source={event.source} /></div><EventDetails event={event} /></div>)}
+              {historyEvents.items.map((event) => <div className="wearable-row operator-history-event" key={event.id}><div className="wearable-card-heading"><strong>{devicesById.get(event.deviceId)?.name ?? event.deviceId}</strong><SourceBadge source={event.source} /></div><EventDetails event={event} /></div>)}
               {!historyEvents.total && <p className="operator-empty">{inspectedEvents.length ? "Sem ocorrências neste intervalo." : "Sem ocorrências para apresentar neste modo."}</p>}
+              {historyPagination("events", historyEvents, "ocorrências")}
             </section>
-            <section className="panel wearable-panel">
+            <section className="panel wearable-panel operator-history-incidents">
               <h2>Incidentes encerrados</h2>
               {historyIncidents.items.map(renderIncident)}
               {!historyIncidents.total && <p className="operator-empty">{closedIncidents.length ? "Sem incidentes encerrados neste intervalo." : "Sem incidentes encerrados neste modo."}</p>}
+              {historyPagination("incidents", historyIncidents, "incidentes encerrados")}
             </section>
-            <WearableWorkPanel sessions={historyWorks.items} technicians={techniciansById} devices={devicesById} tasks={state.tasks} now={now} ended />
+            <WearableWorkPanel sessions={historyWorks.items} technicians={techniciansById} devices={devicesById} tasks={state.tasks} now={now} ended
+              footer={historyPagination("works", historyWorks, "trabalhos terminados")} />
           </>}
           {isSimulatorPage && simulationActive && <Simulator key={simulation.id} devices={simulationDevices} onAction={action} busyFor={busyFor} statusFor={statusFor} />}
         </>}

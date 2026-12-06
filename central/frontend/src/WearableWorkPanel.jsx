@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { date } from "./client.js";
 import { formatWorkLocation, taskName, wearableAssociation } from "./work.js";
 import { SourceBadge } from "./SourceBadge.jsx";
@@ -12,7 +12,7 @@ function WearableAssignment({ work, technician, devices, tasks, onAssign, busy, 
   const selected = candidates.find(candidate => candidate.deviceId === selectedId);
   const technicianName = technician?.name ?? work.technicianId;
 
-  return <article className="wearable-card">
+  return <article className="wearable-card operator-assignment-card">
     <div className="wearable-card-heading">
       <strong>{technicianName}</strong>
       <SourceBadge source={work.deviceSource} />
@@ -21,8 +21,8 @@ function WearableAssignment({ work, technician, devices, tasks, onAssign, busy, 
     <details className="operator-details" onToggle={(event) => setShowMap(event.currentTarget.open)}>
       <summary>Ver posições no mapa</summary>
       {showMap && <>
-        <p>O marcador azul indica o ponto de trabalho. Os marcadores âmbar indicam os wearables candidatos.</p>
-        <WorkMap point={work.plannedLocation} candidates={candidates} label={`Posições da tarefa de ${technicianName}`} />
+        <p>O marcador de contorno escuro indica o ponto de trabalho. Os marcadores âmbar indicam os wearables candidatos.</p>
+        <WorkMap variant="engineering" point={work.plannedLocation} candidates={candidates} label={`Posições da tarefa de ${technicianName}`} />
       </>}
     </details>
     <form className="operator-assignment-form" onSubmit={(event) => {
@@ -38,7 +38,7 @@ function WearableAssignment({ work, technician, devices, tasks, onAssign, busy, 
               onChange={() => setSelectedId(candidate.deviceId)} />
             <span>
               <strong>{device?.name ?? candidate.deviceId}</strong>
-              <small>{candidate.deviceId} · {candidate.distanceMetres} m do ponto marcado</small>
+              <small><span className="operator-identifier">{candidate.deviceId}</span> · {candidate.distanceMetres} m do ponto marcado</small>
               <small>Heartbeat usado · {date(candidate.position.received_at)}</small>
             </span>
           </label>;
@@ -50,9 +50,13 @@ function WearableAssignment({ work, technician, devices, tasks, onAssign, busy, 
   </article>;
 }
 
-export function WearableAssignmentPanel({ sessions, technicians, devices, tasks, onAssign, busyFor, statusFor }) {
-  return <section className="panel wearable-panel" aria-labelledby="wearable-assignments-title">
-    <h2 id="wearable-assignments-title">Atribuições a confirmar</h2>
+export function WearableAssignmentPanel({ sessions, technicians, devices, tasks, onAssign, busyFor, statusFor, headingLevel = 2 }) {
+  const Heading = `h${headingLevel}`;
+  return <section className="panel wearable-panel operator-assignments-panel" aria-labelledby="wearable-assignments-title">
+    <div className="operator-panel-heading">
+      <Heading id="wearable-assignments-title">Atribuições a confirmar</Heading>
+      {sessions.length > 0 && <span className="badge work-badge-warning">{sessions.length} por confirmar</span>}
+    </div>
     <p>As distâncias deram empate. Confirma qual dos wearables está com cada técnico.</p>
     <div className="wearable-grid">
       {sessions.map(work => <WearableAssignment key={work.id} work={work} technician={technicians.get(work.technicianId)}
@@ -62,35 +66,37 @@ export function WearableAssignmentPanel({ sessions, technicians, devices, tasks,
   </section>;
 }
 
-export function WearableWorkPanel({ sessions, technicians, devices, tasks, now, ended = false }) {
+export function WearableWorkPanel({ sessions, technicians, devices, tasks, now, ended = false, headingLevel = 2, footer }) {
+  const headingId = useId();
+  const Heading = `h${headingLevel}`;
   const visible = sessions.filter((work) => Boolean(work.endedAt) === ended)
     .sort((a, b) => ended ? Date.parse(b.endedAt) - Date.parse(a.endedAt) : Date.parse(a.expectedEndAt) - Date.parse(b.expectedEndAt));
 
   return (
-    <section className="panel wearable-panel">
-      <h2>{ended ? "Trabalhos terminados" : "Trabalhos em curso"}</h2>
+    <section className="panel wearable-panel operator-work-panel" aria-labelledby={headingId}>
+      <Heading id={headingId}>{ended ? "Trabalhos terminados" : "Trabalhos em curso"}</Heading>
       {!visible.length && <p>{ended ? "Sem trabalhos terminados para este filtro." : "Sem trabalhos em curso para este filtro."}</p>}
       {visible.length > 0 && (
-        <div className="wearable-grid">
+        <div className="wearable-grid operator-work-grid">
           {visible.map((work) => {
             const technician = technicians.get(work.technicianId);
             const device = devices.get(work.deviceId);
             const association = wearableAssociation(work, device);
             const assignment = work.events?.findLast(event => event.kind === "device-associated");
             return (
-              <article className="wearable-card" key={work.id}>
+              <article className="wearable-card operator-work-card" key={work.id} data-overdue={!ended && Date.parse(work.expectedEndAt) <= now || undefined}>
                 <div className="wearable-card-heading">
                   <strong>{technician?.name ?? work.technicianId}</strong>
                   <SourceBadge source={work.deviceSource ?? device?.source} />
                   {!ended && Date.parse(work.expectedEndAt) <= now && <span className="badge work-badge-warning">Em atraso</span>}
                 </div>
                 <small>{taskName(tasks, work.task)} · {work.site}</small>
-                {work.plannedLocation && <small>Ponto marcado: {formatWorkLocation(work.plannedLocation)}</small>}
+                {work.plannedLocation && <small>Ponto marcado: <span className="operator-identifier">{formatWorkLocation(work.plannedLocation)}</span></small>}
                 <small>Início: {date(work.startedAt)} · Fim previsto: {date(work.expectedEndAt)}</small>
                 {ended && <small>Fim: {date(work.endedAt)}</small>}
                 <div>
-                  <span className={`badge ${work.deviceId ? "good" : "work-badge-neutral"}`}>{association.label}</span>
-                  <small>{association.detail}{work.deviceId && device?.name && device.name !== work.deviceId ? ` · ${work.deviceId}` : ""}</small>
+                  <span className={`badge ${ended ? "work-badge-neutral" : work.deviceId ? "good" : "work-badge-warning"}`}>{association.label}</span>
+                  <small>{association.detail}{work.deviceId && device?.name && device.name !== work.deviceId ? <> · <span className="operator-identifier">{work.deviceId}</span></> : ""}</small>
                 </div>
                 {assignment && <details className="operator-details">
                   <summary>Registo da atribuição</summary>
@@ -101,15 +107,17 @@ export function WearableWorkPanel({ sessions, technicians, devices, tasks, now, 
           })}
         </div>
       )}
+      {footer}
     </section>
   );
 }
 
-export function TaskCatalog({ tasks, busy, status, onAdd }) {
+export function TaskCatalog({ tasks, busy, status, onAdd, headingLevel = 2 }) {
   const [message, setMessage] = useState("");
+  const Heading = `h${headingLevel}`;
   return (
-    <section className="panel wearable-panel">
-      <h2>Tipos de trabalho</h2>
+    <section className="panel wearable-panel operator-task-catalog">
+      <Heading>Tipos de trabalho</Heading>
       <form className="task-catalog-form" onSubmit={async (event) => {
         event.preventDefault();
         if (busy) return;

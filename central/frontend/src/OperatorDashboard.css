@@ -614,6 +614,26 @@
 .lg-device-state[data-tone="confirmed"] { color: var(--lg-confirmed); }
 .lg-overview .lg-device-state-list button[aria-pressed="true"] { background: var(--lg-raised); box-shadow: inset 3px 0 0 var(--lg-ink); text-decoration: none; }
 .lg-empty, .lg-column-action { margin: 0; padding: 24px; font-size: 14px; color: var(--lg-secondary); }
+
+/* Monitoring readings: compact identity header and a label/value hierarchy. */
+.operator-v2-shell .operator-data-page .lg-monitor-heading > .operator-panel-heading { align-items: center; }
+.operator-v2-shell .operator-data-page .lg-monitor-heading-copy { display: flex; flex: 1 1 320px; flex-direction: column; justify-content: center; align-items: flex-start; gap: 6px; min-width: 0; }
+.operator-v2-shell .operator-data-page .lg-monitor-title-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.operator-v2-shell .operator-data-page .lg-monitor-title-line h2 { margin: 0; }
+.operator-v2-shell .operator-data-page .lg-monitor-heading .lg-monitor-identity { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin: 0; color: var(--lg-secondary); font-size: 12px; line-height: 1.5; }
+.operator-v2-shell .operator-data-page .lg-monitor-deveui { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.operator-v2-shell .operator-data-page .lg-monitor-identity code { user-select: all; font-size: 13px; }
+.operator-v2-shell .operator-data-page .lg-monitor-heading .lg-copy-button { display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 8px; color: var(--lg-secondary); background: transparent; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control); }
+.operator-v2-shell .operator-data-page .lg-monitor-heading .lg-copy-button:hover { color: var(--lg-ink); background: var(--lg-raised); filter: none; }
+.operator-v2-shell .operator-data-page .lg-monitor-copy-feedback { flex-basis: 100%; color: var(--lg-secondary); font-size: 12px; }
+.operator-v2-shell .operator-data-page .lg-monitor-heading .operator-device-select { flex: 0 1 260px; min-width: 0; }
+.operator-v2-shell .operator-data-page .lg-monitor-grid > .lg-monitor-reading { display: flex; flex-direction: column; justify-content: flex-start; gap: 8px; min-height: 0; padding-block: 20px; }
+.operator-v2-shell .operator-data-page .lg-monitor-reading h2 { margin: 0; color: var(--lg-secondary); font-size: 12px; font-weight: 500; line-height: 1.5; letter-spacing: 0; }
+.operator-v2-shell .operator-data-page .lg-monitor-reading .lg-monitor-value { margin: 0; color: var(--lg-ink); font-size: 17px; font-weight: 600; line-height: 1.5; }
+.operator-v2-shell .operator-data-page .lg-monitor-reading small { margin: 0; font-size: 12px; line-height: 1.5; }
+@media (max-width: 620px) {
+  .operator-v2-shell .operator-data-page .lg-monitor-heading .operator-device-select { flex-basis: 100%; }
+}
 @media (max-width: 1100px) {
   .lg-operations { grid-template-columns: minmax(0, 1fr); grid-template-areas: "map" "inspection" "devices" "activity"; }
   .lg-activity-column { contain: none; height: min(600px, 75dvh); min-height: 320px; }

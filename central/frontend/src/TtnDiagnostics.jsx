@@ -1,3 +1,4 @@
+import { CustomSelect } from "./CustomSelect.jsx";
 import { useState } from "react";
 import { date } from "./client.js";
 import { identityAction } from "./ttnIdentity.js";
@@ -134,10 +135,10 @@ export function TtnMqttLog({ diagnostics, devices = [], onIdentityAction }) {
           <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
         </label>
         <label>Resultado
-          <select value={result} onChange={(event) => setResult(event.target.value)}>
+          <CustomSelect value={result} onChange={(event) => setResult(event.target.value)}>
             <option value="">Todos os resultados</option>
             {Object.entries(uplinkStatus).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select>
+          </CustomSelect>
         </label>
       </div>
       {visible.length ? <div className="operator-mqtt-table" role="region" aria-label="Mensagens MQTT" tabIndex={0}>

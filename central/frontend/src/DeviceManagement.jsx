@@ -1,3 +1,4 @@
+import { CustomSelect } from "./CustomSelect.jsx";
 import { useState } from "react";
 export function DeviceRegistration({ send, busy }) {
   const [source, setSource] = useState("real");
@@ -32,14 +33,14 @@ export function DeviceRegistration({ send, busy }) {
         required
         maxLength={80}
       />
-      <select
+      <CustomSelect
         aria-label="Origem"
         value={source}
         onChange={(e) => setSource(e.target.value)}
       >
         <option value="real">Real · LoRaWAN</option>
         <option value="simulated">Simulado</option>
-      </select>
+      </CustomSelect>
       {source === "real" && (
         <input
           name="devEui"
@@ -132,7 +133,7 @@ export function TechnicianDevice({
         });
       }}
     >
-      <select
+      <CustomSelect
         key={technician.deviceId ?? "none"}
         name="deviceId"
         aria-label={"Dispositivo de " + technician.name}
@@ -150,7 +151,7 @@ export function TechnicianDevice({
             {d.id} · {d.name}
           </option>
         ))}
-      </select>
+      </CustomSelect>
       <button disabled={busy}>Guardar associação</button>
     </form>
   );

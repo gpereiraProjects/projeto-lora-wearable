@@ -1,3 +1,4 @@
+import { CustomSelect } from "./CustomSelect.jsx";
 import { useCallback, useMemo, useState } from "react";
 import { ArrowRight, BellRing, Check, Circle, ClockAlert, Copy, Diamond, MapPin, RadioTower } from "lucide-react";
 import { date } from "./client.js";
@@ -5,7 +6,7 @@ import { WearableMap } from "./WearableMap.jsx";
 import { sourceLabel } from "./SourceBadge.jsx";
 import { duration, elapsedSeconds, fieldPosition, overviewIndex, overviewStatus } from "./overviewTelemetry.js";
 
-function Origin({ source }) {
+export function Origin({ source }) {
   return <span className="lg-origin">
     {source === "simulated" ? <Diamond size={13} aria-hidden="true" /> : source === "real" ? <Circle size={13} aria-hidden="true" /> : null}
     {sourceLabel(source)}
@@ -87,9 +88,9 @@ export function OperatorOverview({
             <p>{selected ? `${technician?.name ?? "Técnico não associado"} · ${selectedIncident?.site ?? work?.site ?? "Local de trabalho indisponível"}` : "Sem wearables nesta origem."}</p>
           </div>
           {selected && <label className="lg-inspection-selector"><span className="sr-only">Wearable</span>
-            <select value={selected.id} onChange={(event) => inspect(event.target.value)}>
+            <CustomSelect value={selected.id} onChange={(event) => inspect(event.target.value)}>
               {devices.map((device) => <option key={device.id} value={device.id}>{device.name} · {sourceLabel(device.source)}</option>)}
-            </select>
+            </CustomSelect>
           </label>}
         </div>
         {selected ? <>

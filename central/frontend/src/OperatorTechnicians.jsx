@@ -106,16 +106,18 @@ export function OperatorTechnicians({ technicians, sessions = [], alerts = [], o
   }
 
   return <>
-    <section className="panel wearable-panel">
+    <section className="panel wearable-panel operator-technicians-panel">
       <div className="operator-panel-heading">
         <h2>Técnicos registados</h2>
         <button ref={addButton} type="button" className="primary" aria-haspopup="dialog" onClick={openForm}>+ Técnico</button>
       </div>
       {notice && <p className="operator-notice" role="status">{notice}</p>}
       {accounts.length ? <ul className="operator-technician-list" role="list">
-        {accounts.map((technician) => <li className="wearable-row" key={technician.id}>
-          <strong>{technician.name}</strong>
-          <small>{technician.email}</small>
+        {accounts.map((technician) => <li className="wearable-row" key={technician.id} aria-busy={Boolean(deleting[technician.id])}>
+          <div className="operator-technician-identity">
+            <strong>{technician.name}</strong>
+            <small>{technician.email}</small>
+          </div>
           <button type="button" className="operator-technician-delete" aria-haspopup="dialog" aria-label={`Apagar técnico ${technician.name}`}
             disabled={Boolean(deleting[technician.id])} onClick={() => { setDeleteError(""); setDeleteTarget(technician); }}>
             {deleting[technician.id] ? "A apagar…" : "Apagar"}
@@ -128,12 +130,12 @@ export function OperatorTechnicians({ technicians, sessions = [], alerts = [], o
       <div className="operator-device-dialog-heading"><h2 id={deleteTitleId}>Apagar técnico {deleteTarget?.name}?</h2></div>
       <div className="operator-device-dialog-form">
         <p id={deleteDescriptionId}>Esta ação é irreversível. Vai eliminar permanentemente a conta, os trabalhos, os incidentes, a telemetria e o histórico associados. Os wearables ficam livres e são preservados.</p>
-        <p role="status">{targetWorks.some((work) => !work.endedAt) ? "Tem trabalho ativo neste momento." : "Sem trabalho ativo."} {openIncidents.length ? `${openIncidents.length} incidentes abertos neste momento.` : "Sem incidentes abertos."}</p>
+        <p className="operator-technician-impact" role="status">{targetWorks.some((work) => !work.endedAt) ? "Tem trabalho ativo neste momento." : "Sem trabalho ativo."} {openIncidents.length ? `${openIncidents.length} incidentes abertos neste momento.` : "Sem incidentes abertos."}</p>
         {deleteError && <p role="alert" className="operator-field-error">{deleteError}</p>}
         {deleting[deleteTarget?.id] && <p role="status">A apagar a conta e os dados associados…</p>}
         <div className="operator-buttons operator-device-dialog-actions">
           <button ref={cancelDelete} type="button" disabled={Boolean(deleting[deleteTarget?.id])} onClick={() => { deleteDialog.current.close(); setDeleteTarget(null); }}>Cancelar</button>
-          <button type="button" disabled={Boolean(deleting[deleteTarget?.id])} onClick={removeTechnician}>{deleting[deleteTarget?.id] ? "A apagar…" : "Apagar permanentemente"}</button>
+          <button type="button" className="operator-destruction" disabled={Boolean(deleting[deleteTarget?.id])} onClick={removeTechnician}>{deleting[deleteTarget?.id] ? "A apagar…" : "Apagar permanentemente"}</button>
         </div>
       </div>
     </dialog>
@@ -145,7 +147,7 @@ export function OperatorTechnicians({ technicians, sessions = [], alerts = [], o
       onClose={(event) => event.currentTarget.querySelector("form").reset()}
     >
       <div className="operator-device-dialog-heading"><h2 id={titleId}>Criar conta de técnico</h2></div>
-      <form className="operator-device-dialog-form" noValidate onSubmit={createTechnician} onInput={(event) => {
+      <form className="operator-device-dialog-form" aria-busy={saving} noValidate onSubmit={createTechnician} onInput={(event) => {
         const name = event.target.name;
         if (fieldErrors[name]) setFieldErrors((current) => ({ ...current, [name]: "" }));
       }}>

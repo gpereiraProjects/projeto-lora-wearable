@@ -1,12 +1,7 @@
-import { ChevronDown } from "lucide-react";
+import { CustomSelect } from "./CustomSelect.jsx";
 
 export function WorkSelect({ children, ...props }) {
-  return (
-    <span className="work-select">
-      <select {...props}>{children}</select>
-      <ChevronDown className="work-select-chevron" size={17} aria-hidden="true" />
-    </span>
-  );
+  return <CustomSelect {...props}>{children}</CustomSelect>;
 }
 
 export function TaskSelect({ tasks, value, onChange, ...props }) {

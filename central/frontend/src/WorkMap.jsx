@@ -2,13 +2,14 @@ import { useEffect, useRef } from "react";
 import * as L from "leaflet";
 import { enableMapWheelZoom } from "./mapWheelZoom.js";
 
-export function WorkMap({ point, label, description, onSelect, candidates, focusRevision = 0 }) {
+export function WorkMap({ point, label, description, onSelect, candidates, focusRevision = 0, variant = "legacy" }) {
   const element = useRef(null);
   const map = useRef(null);
   const marker = useRef(null);
   const lastFocusRevision = useRef(0);
   const latitude = point?.latitude;
   const longitude = point?.longitude;
+  const engineering = variant === "engineering";
 
   useEffect(() => {
     const container = element.current;
@@ -39,19 +40,21 @@ export function WorkMap({ point, label, description, onSelect, candidates, focus
       return;
     }
     const position = [latitude, longitude];
+    const pointStyle = { color: engineering ? "#121212" : "#fff", fillColor: engineering ? "#fff" : "#1368c4" };
     if (marker.current) {
       marker.current.setLatLng(position);
+      marker.current.setStyle(pointStyle);
       if (focusRevision !== lastFocusRevision.current) map.current.setView(position, 16, { animate: false });
       else if (!onSelect) map.current.panInside(position, { padding: [28, 28], animate: false });
       lastFocusRevision.current = focusRevision;
       return;
     }
     marker.current = L.circleMarker(position, {
-      radius: 8, color: "#fff", weight: 2, fillColor: "#1368c4", fillOpacity: 1, interactive: false,
+      radius: 8, ...pointStyle, weight: 2, fillOpacity: 1, interactive: false,
     }).addTo(map.current);
     if (!onSelect || focusRevision !== lastFocusRevision.current) map.current.setView(position, 16, { animate: false });
     lastFocusRevision.current = focusRevision;
-  }, [latitude, longitude, onSelect, focusRevision]);
+  }, [latitude, longitude, onSelect, focusRevision, engineering]);
 
   useEffect(() => {
     if (!candidates?.length || !map.current) return;
@@ -63,13 +66,13 @@ export function WorkMap({ point, label, description, onSelect, candidates, focus
       const position = [latitude, longitude];
       const label = document.createElement("span");
       label.textContent = candidate.deviceId;
-      L.circleMarker(position, { radius: 9, color: "#b36b20", weight: 3, fillOpacity: 0.1 })
+      L.circleMarker(position, { radius: 9, color: engineering ? "#b54708" : "#b36b20", weight: 3, fillOpacity: engineering ? 1 : 0.1, ...(engineering ? { fillColor: "#fff" } : {}) })
         .bindTooltip(label).addTo(markers);
       bounds.extend(position);
     }
     map.current.fitBounds(bounds, { maxZoom: 18, padding: [30, 30], animate: false });
     return () => { markers.remove(); };
-  }, [candidates, latitude, longitude]);
+  }, [candidates, latitude, longitude, engineering]);
 
   return <div ref={element} className={`work-location-map${onSelect ? " is-selectable" : ""}`}
     role="region" aria-label={label} aria-describedby={description} />;

@@ -1,6 +1,6 @@
 ---
 name: LoRa Guardian — Telemetria de Engenharia
-description: Direção neutra v2 refinada; Login, shell, Visão Geral e Fase 2 operacional; dezembro de 2026.
+description: Direção neutra v2 refinada; Login, shell, Visão Geral e Fases 2–3 do operador; dezembro de 2026.
 colors:
   light-canvas: "#F4F3EF"
   light-panel: "#FFFFFF"
@@ -72,7 +72,7 @@ spacing:
 
 O tema claro continua a referência principal: papel técnico quente, painéis brancos e texto de tinta. O escuro usa grafite e carvão sem subtom azul. Mantêm-se o logótipo existente e as preferências de tema guardadas. Não introduzir acentos luminosos, superfícies pastel ou sombras decorativas.
 
-Âmbito aprovado: tokens v2, Login, shell do operador e Visão Geral (Fase 1); Incidentes, Dispositivos com diagnósticos/Log MQTT e Monitorização (Fase 2). Trabalhos, Técnicos, Histórico, Drone, Simulador e Área do Técnico conservam os seus tokens e comportamentos. A prancha histórica em `docs/design-proposal.html` documenta a proposta inicial; o presente ficheiro e o código da aplicação definem o refinamento atual.
+Âmbito aprovado: tokens v2, Login, shell do operador e Visão Geral (Fase 1); Incidentes, Dispositivos com diagnósticos/Log MQTT e Monitorização (Fase 2); Trabalhos, Técnicos e Histórico (Fase 3). Drone, Simulador e Área do Técnico conservam os seus tokens e comportamentos. A prancha histórica em `docs/design-proposal.html` documenta a proposta inicial; o presente ficheiro e o código da aplicação definem o refinamento atual.
 
 Os dados visíveis nesta área são exclusivamente operacionais: incidente e respetivo estado, técnico, local, posição GPS, validade e idade do fix, contacto, DevEUI e origem. Não acrescentar campos que não chegam pelo protocolo, nem valores demonstrativos à aplicação.
 
@@ -153,6 +153,19 @@ Painéis: raio de **8px**. Botões, campos e controlos: raio de **6px**. As form
 
 ## Components
 
+### Dropdowns e calendários partilhados
+
+`CustomSelect.jsx` e `DatePickerField.jsx` substituem os controlos nativos em toda a aplicação, incluindo os consumidores de `WorkSelect` na Área do Técnico. A mudança restringe-se aos campos; não migra o restante conteúdo das páginas ainda legadas. Não acrescentam dependências: usam React, React DOM e os ícones Lucide já instalados.
+
+Os dois campos usam exclusivamente tokens `--lg-*`: Plus Jakarta Sans com números tabulares, painel neutro no campo, superfície elevada no popover, divisória subtil, raio de 6px no controlo e 8px no menu. O foco tem contorno de alto contraste. Não usam o azul de seleção nem o calendário do sistema operativo.
+
+- **CustomSelect:** aceita `value`/`defaultValue`, `onChange`, `name`, `id`, `label`, `required`, `disabled`, `form` e atributos ARIA. As opções podem continuar a ser declaradas como filhos `<option>`; são convertidas em itens de listbox, sem gerar um select nativo. ArrowUp/ArrowDown, Home/End e pesquisa por letras percorrem opções válidas; Enter/Space confirmam, Tab confirma e avança, Escape cancela. Clique fora fecha. Itens desativados não são selecionáveis. O selecionado usa fundo neutro e um visto, sem sublinhado.
+- **DatePickerField:** apresenta `dd/mm/aaaa`, conservando `YYYY-MM-DD` no estado, callbacks e formulário. Calendário mensal em `pt-PT`, de segunda a domingo, com navegação entre meses, dia atual, dia escolhido, Hoje e Limpar. Respeita `min` e `max`, inclusive nos limites. ArrowLeft/Right e ArrowUp/Down avançam dias/semanas; Home/End navegam na semana e PageUp/PageDown no mês (com Shift, no ano). Escape fecha e devolve foco ao campo. Com `type="datetime-local"`, usa `YYYY-MM-DDTHH:mm`, mostra hora local e inclui um campo de hora e confirmação; não converte para UTC.
+- **Formulários e foco:** preservam valores de `name`, `FormData`, campos obrigatórios, estado controlado ou não controlado, `form.reset()` e callbacks com `event.target.value`/`name`. Um proxy de texto invisível mantém a validação HTML; não é `readonly` nem `type="hidden"`. Focar esse campo através de `form.elements.namedItem(...)` encaminha o foco para o controlo visível. Os erros de domínio existentes continuam a ser geridos pelos formulários.
+- **Popover:** largura e altura limitadas à janela, abertura para cima quando necessário, scroll interno e reposicionamento ao deslocar/redimensionar. É colocado no diálogo que contém o campo, quando existe, e usa a camada superior do navegador quando disponível, evitando ficar cortado pelos painéis ou atrás de um diálogo modal.
+
+Preferir `label="Desde"`/`label="Origem"`, ou um `<label htmlFor>` ligado ao `id`. Preservar `aria-describedby` para ajuda/erro. Os valores dos dropdowns são strings, tal como num select HTML; converter para número no callback quando o estado o exige. Na Fase 4, reutilizar estes componentes em vez de reintroduzir selects ou calendários nativos. A utilização atual de datas está em `RecordWindowControls`; não existem campos datetime-local em produção nesta fase.
+
 ### Resumo e relatório
 
 Cartões KPI com label clara, valor de 30px na fonte principal e números tabulares. O valor pode receber cor de estado; o cartão mantém fundo neutro. Os cliques continuam a abrir as secções correspondentes.
@@ -189,7 +202,7 @@ Etiquetas de origem leves, sem moldura em torno de Real. Separadores de lista di
 
 ### Fase 2 — Incidentes, Dispositivos/TTN e Monitorização
 
-O âmbito `operator-phase2-page` aplica a linguagem aprovada apenas nestas três páginas. Os componentes partilhados herdam os tokens v2 através de aliases locais, sem redefinir a paleta global nem os estilos das páginas ainda não migradas. Os diálogos de dispositivos herdam o mesmo âmbito, incluindo quando estão na camada superior do navegador.
+A Fase 2 identifica estas três páginas com `operator-phase2-page` e ativa a base partilhada `operator-data-page`. Os componentes partilhados herdam os tokens v2 através de aliases locais, sem redefinir a paleta global nem os estilos das páginas ainda não migradas. Os diálogos de dispositivos herdam o mesmo âmbito, incluindo quando estão na camada superior do navegador.
 
 - **Base:** Plus Jakarta Sans com números tabulares, painéis de 8px, controlos de 6px, separação habitual de 20px e padding de 24px (16–20px no móvel). Mono apenas em DevEUI, GPS e identificadores técnicos de dispositivo/evento; datas, contadores, FPort e durações ficam na fonte principal.
 - **Incidentes:** filtros num painel próprio; cartões neutros separados por 16px, com prioridade, tempo decorrido, técnico/local e ação seguinte antes dos detalhes expansíveis. Emergências ativas usam vermelho; atrasos, falhas de comandos e validação usam aviso âmbar. Confirmação, estados e regras de envio de RESET_NORMAL mantêm-se.
@@ -198,6 +211,17 @@ O âmbito `operator-phase2-page` aplica a linguagem aprovada apenas nestas três
 - **Monitorização:** seletor num painel próprio, contacto e GPS em dois painéis e eventos filtrados/limitados num painel separado. Sem HDOP, gráfico de BPM ou valores de sinais vitais nesta vista; o Histórico mantém os seus detalhes anteriores. Coordenadas e idade do fix só aparecem quando disponíveis e válidas; a idade inclui o tempo desde a receção.
 
 No móvel, os painéis de contacto/GPS empilham. Formulários, filtros e ações dos diálogos adaptam-se à largura disponível; a tabela MQTT conserva scroll horizontal e foco visível.
+
+### Fase 3 — Trabalhos, Técnicos e Histórico
+
+Estas páginas ativam a mesma base `operator-data-page`, com o âmbito adicional `operator-phase3-page`. A tipografia, os números tabulares, as superfícies e os raios são os aprovados nas fases anteriores. Os tokens legados continuam disponíveis para as páginas não migradas.
+
+- **Trabalhos:** duas áreas claramente identificadas: acompanhamento operacional (atribuições a confirmar e trabalhos em curso) e configuração (catálogo de tipos de trabalho). No desktop, a configuração ocupa uma coluna independente; abaixo de 1200px, surge depois do acompanhamento. Os painéis têm gap de 20px e os cartões empilham no topo. Âmbar apenas para atrasos ou associações pendentes; uma atribuição confirmada pode usar verde. O mapa de confirmação usa um ponto neutro para o trabalho e âmbar para os candidatos pendentes, sem alterar os mapas da Área do Técnico.
+- **Técnicos:** lista com identidade e ação por linha; criação e confirmação de eliminação usam os diálogos v2. Erros por campo, foco no primeiro erro, bloqueios e loading por ação mantêm-se. A ação na lista é neutra; só o botão final «Apagar permanentemente» recebe vermelho. O aviso irreversível completo e a indicação de trabalhos/incidentes associados permanecem visíveis.
+- **Histórico:** filtros de datas e tamanho de página num painel próprio; ocorrências, incidentes encerrados e trabalhos terminados em painéis separados. Dentro das listas, divisórias subtis substituem caixas pesadas por registo. O texto e os estados arquivados são neutros; origem Real/Simulação usa apenas rótulo e símbolo discretos. Uma emergência ativa no aviso global continua prioritária, mas não empresta vermelho aos registos concluídos.
+- **Paginação do Histórico:** navegação independente para cada uma das três listas, com contagem de página, Anterior e Seguinte. Alterar datas, limite ou origem repõe a primeira página. A janela temporal é aplicada antes da paginação e uma página fora dos limites é ajustada ao total disponível. A Monitorização mantém os seus controlos e limite anteriores.
+
+DevEUI, coordenadas e identificadores técnicos usam mono; nomes, emails, datas, distâncias, contagens e durações usam a fonte de interface. Os percursos de confirmação, criação e eliminação continuam a usar os mesmos endpoints e validações.
 
 ## Do's and Don'ts
 

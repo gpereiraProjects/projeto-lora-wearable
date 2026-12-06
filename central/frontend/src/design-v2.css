@@ -60,9 +60,86 @@
 :is(.lg-scope, .lg-chrome) .lg-button.primary { background: var(--lg-action); color: var(--lg-on-action); border-color: var(--lg-action); }
 :is(.lg-scope, .lg-chrome) .lg-button.primary:hover:not(:disabled) { background: var(--lg-action); text-decoration: underline; text-underline-offset: 4px; }
 
-/* Phase 2 is opt-in: Incidents, Devices/TTN and Monitoring only.
+/* Reusable fields own their v2 surface, including on pages awaiting migration. */
+:root .lg-field { position: relative; display: inline-grid; gap: var(--lg-space-2); min-width: 0; width: 100%; color: var(--lg-ink); font: 400 14px/1.5 var(--lg-font-ui); font-variant-numeric: tabular-nums; text-align: left; }
+:root .lg-field .lg-field-label { color: var(--lg-secondary); font: 500 13px/1.5 var(--lg-font-ui); }
+:root .lg-field .lg-field-trigger {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--lg-space-3);
+  width: 100%; min-width: 0; min-height: 44px; margin: 0; padding: 10px 12px;
+  border: 1px solid var(--lg-secondary); border-radius: var(--lg-radius-control);
+  color: var(--lg-ink); background: var(--lg-panel); box-shadow: none;
+  font: 400 14px/1.5 var(--lg-font-ui); font-variant-numeric: tabular-nums; text-align: left;
+  text-decoration: none; cursor: pointer; touch-action: manipulation;
+}
+:root .lg-field .lg-field-trigger > svg { flex: 0 0 auto; color: var(--lg-secondary); }
+:root .lg-field .lg-field-trigger:hover:not(:disabled) { filter: none; background: var(--lg-raised); text-decoration: none; }
+:root .lg-field .lg-field-trigger:disabled { opacity: .5; cursor: default; }
+:root .lg-field .lg-field-trigger[aria-invalid="true"] { border-color: var(--lg-warning); }
+:root .lg-field .lg-field-value { display: block; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+:root .lg-field ::selection { color: var(--lg-on-action); background: var(--lg-action); }
+:root .lg-field [data-placeholder="true"] { color: var(--lg-secondary); }
+:root .lg-field > input.lg-field-proxy {
+  position: absolute; inset: 0 auto auto 0; width: 1px; min-width: 0; max-width: 1px;
+  height: 1px; min-height: 0; max-height: 1px; padding: 0; margin: 0; border: 0;
+  opacity: 0; pointer-events: none; clip-path: inset(50%);
+}
+:root .lg-field-sr { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; white-space: nowrap; clip-path: inset(50%); }
+:root .lg-field-popover {
+  position: fixed; inset: auto; z-index: 2000; box-sizing: border-box; margin: 0;
+  padding: var(--lg-space-1); overflow: auto; overscroll-behavior: contain;
+  border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-panel);
+  color: var(--lg-ink); background: var(--lg-raised); box-shadow: none;
+  font: 400 14px/1.5 var(--lg-font-ui); font-variant-numeric: tabular-nums;
+  scrollbar-width: thin; scrollbar-color: var(--lg-divider) var(--lg-raised);
+}
+:root .lg-field-popover ::selection { color: var(--lg-on-action); background: var(--lg-action); }
+:root .lg-field .lg-field-trigger:focus-visible,
+:root .lg-field-popover :is(button, input):focus-visible { outline: 2px solid var(--lg-ink); outline-offset: -3px; }
+:root .lg-field .lg-field-trigger:focus-visible { outline-offset: 3px; }
+:root .lg-select-menu .lg-select-option {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--lg-space-3);
+  min-height: 44px; padding: 10px 12px; border: 1px solid transparent; border-radius: var(--lg-radius-control);
+  color: var(--lg-ink); background: transparent; cursor: pointer; overflow-wrap: anywhere;
+}
+:root .lg-select-menu .lg-select-option > span { min-width: 0; }
+:root .lg-select-menu .lg-select-option > svg { flex-shrink: 0; }
+:root .lg-select-menu .lg-select-option[aria-selected="true"] { background: var(--lg-panel); font-weight: 600; }
+:root .lg-select-menu .lg-select-option[data-active="true"] { border-color: var(--lg-ink); background: var(--lg-panel); }
+:root .lg-select-menu .lg-select-option[aria-disabled="true"] { color: var(--lg-secondary); opacity: .6; cursor: default; }
+:root .lg-select-menu .lg-select-empty { padding: var(--lg-space-3); color: var(--lg-secondary); }
+:root .lg-calendar { padding: var(--lg-space-3); }
+:root .lg-calendar .lg-calendar-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--lg-space-2); margin-bottom: var(--lg-space-2); }
+:root .lg-calendar .lg-calendar-heading h2 { margin: 0; color: var(--lg-ink); font: 600 14px/1.4 var(--lg-font-ui); text-align: center; letter-spacing: 0; }
+:root .lg-calendar :is(.lg-calendar-navigation, .lg-calendar-action, .lg-calendar-day) {
+  display: inline-flex; align-items: center; justify-content: center; margin: 0; box-shadow: none;
+  border: 1px solid transparent; border-radius: var(--lg-radius-control);
+  background: transparent; color: var(--lg-ink); font: 400 14px/1.5 var(--lg-font-ui);
+  font-variant-numeric: tabular-nums; text-decoration: none; touch-action: manipulation;
+}
+:root .lg-calendar .lg-calendar-navigation { flex: 0 0 40px; min-width: 40px; min-height: 44px; padding: var(--lg-space-2); }
+:root .lg-calendar .lg-calendar-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+:root .lg-calendar [role="columnheader"] { padding-block: var(--lg-space-2); color: var(--lg-secondary); font-size: 12px; font-weight: 500; text-align: center; }
+:root .lg-calendar [role="gridcell"] { display: block; min-width: 0; }
+:root .lg-calendar .lg-calendar-day { width: 100%; min-height: 36px; padding: var(--lg-space-1); }
+:root .lg-calendar .lg-calendar-day[data-outside="true"] { color: var(--lg-secondary); }
+:root .lg-calendar .lg-calendar-day[aria-current="date"] { border-color: var(--lg-ink); }
+:root .lg-calendar [aria-selected="true"] > .lg-calendar-day { background: var(--lg-action); color: var(--lg-on-action); font-weight: 600; }
+:root .lg-calendar :is(.lg-calendar-day, .lg-calendar-navigation, .lg-calendar-action):hover:not(:disabled) { filter: none; border-color: var(--lg-ink); background: var(--lg-panel); color: var(--lg-ink); text-decoration: none; }
+:root .lg-calendar [aria-selected="true"] > .lg-calendar-day:hover:not(:disabled) { background: var(--lg-action); color: var(--lg-on-action); }
+:root .lg-calendar :is(.lg-calendar-day, .lg-calendar-navigation, .lg-calendar-action):disabled { opacity: .35; cursor: default; }
+:root .lg-calendar .lg-calendar-footer { display: flex; justify-content: space-between; gap: var(--lg-space-2); margin-top: var(--lg-space-3); padding-top: var(--lg-space-2); border-top: 1px solid var(--lg-divider); }
+:root .lg-calendar .lg-calendar-action { min-height: 44px; padding: var(--lg-space-2) var(--lg-space-3); }
+:root .lg-calendar .lg-calendar-time { display: grid; gap: var(--lg-space-2); margin-top: var(--lg-space-3); font: 400 12px/1.5 var(--lg-font-ui); color: var(--lg-secondary); }
+:root .lg-calendar .lg-calendar-time input { min-width: 0; width: 100%; min-height: 44px; padding: var(--lg-space-2) var(--lg-space-3); border: 1px solid var(--lg-secondary); border-radius: var(--lg-radius-control); background: var(--lg-panel); color: var(--lg-ink); font: 400 14px/1.5 var(--lg-font-ui); font-variant-numeric: tabular-nums; caret-color: var(--lg-ink); }
+:root .lg-calendar .lg-calendar-time input[aria-invalid="true"] { border-color: var(--lg-warning); }
+:root .operator-record-controls > .lg-date-field { width: auto; min-width: min(100%, 150px); flex: 0 1 190px; }
+@media (max-width: 620px) {
+  :root .operator-record-controls > .lg-date-field { width: 100%; flex-basis: 100%; }
+}
+
+/* Shared v2 base, opt-in on migrated operator data pages only.
    Local aliases let incumbent shared components inherit v2 without changing other pages. */
-.operator-shell.operator-v2-shell .wearable-content.operator-phase2-page {
+.operator-shell.operator-v2-shell .wearable-content.operator-data-page {
   --bg: var(--lg-canvas);
   --panel: var(--lg-panel);
   --soft: var(--lg-raised);
@@ -80,153 +157,223 @@
   gap: var(--lg-block-gap);
   color-scheme: dark;
 }
-:root[data-theme="light"] .operator-shell.operator-v2-shell .wearable-content.operator-phase2-page { color-scheme: light; }
-.operator-v2-shell .operator-phase2-page :is(.panel, .wearable-card) {
+:root[data-theme="light"] .operator-shell.operator-v2-shell .wearable-content.operator-data-page { color-scheme: light; }
+.operator-v2-shell .operator-data-page :is(.panel, .wearable-card) {
   background: var(--lg-panel); color: var(--lg-ink);
   border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-panel);
   box-shadow: none; min-width: 0; margin: 0; padding: 24px;
 }
-.operator-v2-shell .operator-phase2-page :is(h2, h3) { font-family: var(--lg-font-ui); font-weight: 600; letter-spacing: -.015em; text-wrap: balance; }
-.operator-v2-shell .operator-phase2-page h2 { font-size: 17px; line-height: 1.4; margin: 0 0 16px; }
-.operator-v2-shell .operator-phase2-page h3 { font-size: 15px; line-height: 1.4; }
-.operator-v2-shell .operator-phase2-page :is(p, dd) { font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
-.operator-v2-shell .operator-phase2-page :is(small, dt, .operator-term-help) { color: var(--lg-secondary); font-size: 12px; line-height: 1.6; }
-.operator-v2-shell .operator-phase2-page .operator-panel-heading { align-items: flex-start; flex-wrap: wrap; gap: 16px 24px; }
-.operator-v2-shell .operator-phase2-page .operator-panel-heading h2 { margin: 0; }
-.operator-v2-shell .operator-phase2-page .operator-panel-heading p { color: var(--lg-secondary); margin-top: 6px; }
-.operator-v2-shell .operator-phase2-page :is(button, input, select, textarea) {
+.operator-v2-shell .operator-data-page :is(h2, h3) { font-family: var(--lg-font-ui); font-weight: 600; letter-spacing: -.015em; text-wrap: balance; }
+.operator-v2-shell .operator-data-page h2 { font-size: 17px; line-height: 1.4; margin: 0 0 16px; }
+.operator-v2-shell .operator-data-page h3 { font-size: 15px; line-height: 1.4; }
+.operator-v2-shell .operator-data-page :is(p, dd) { font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.operator-v2-shell .operator-data-page :is(small, dt, .operator-term-help) { color: var(--lg-secondary); font-size: 12px; line-height: 1.6; }
+.operator-v2-shell .operator-data-page .operator-panel-heading { align-items: flex-start; flex-wrap: wrap; gap: 16px 24px; }
+.operator-v2-shell .operator-data-page .operator-panel-heading h2 { margin: 0; }
+.operator-v2-shell .operator-data-page .operator-panel-heading p { color: var(--lg-secondary); margin-top: 6px; }
+.operator-v2-shell .operator-data-page :is(button, input, select, textarea) {
   font-family: var(--lg-font-ui); font-variant-numeric: tabular-nums;
   min-height: 44px; border: 1px solid var(--lg-secondary); border-radius: var(--lg-radius-control);
   background: var(--lg-panel); color: var(--lg-ink); font-size: 14px;
 }
-.operator-v2-shell .operator-phase2-page button { font-weight: 500; box-shadow: none; }
-.operator-v2-shell .operator-phase2-page button:hover:not(:disabled) { background: var(--lg-raised); filter: none; }
-.operator-v2-shell .operator-phase2-page button.primary { background: var(--lg-action); border-color: var(--lg-action); color: var(--lg-on-action); }
-.operator-v2-shell .operator-phase2-page button.primary:hover:not(:disabled) { background: var(--lg-action); text-decoration: underline; text-underline-offset: 4px; }
-.operator-v2-shell .operator-phase2-page :is(input, select, textarea) { caret-color: var(--lg-ink); max-width: 100%; }
-.operator-v2-shell .operator-phase2-page input::placeholder { color: var(--lg-secondary); opacity: 1; }
-.operator-v2-shell .operator-phase2-page :is(input, select)[aria-invalid="true"] { border-color: var(--lg-warning); }
-.operator-v2-shell .operator-phase2-page :is(button, input, select, textarea, summary, a):focus-visible,
-.operator-v2-shell .operator-phase2-page [tabindex]:focus-visible { outline: 2px solid var(--lg-ink); outline-offset: 3px; }
-.operator-v2-shell .operator-phase2-page :is(.operator-identifier, input.operator-identifier) {
+.operator-v2-shell .operator-data-page button { font-weight: 500; box-shadow: none; }
+.operator-v2-shell .operator-data-page button:hover:not(:disabled) { background: var(--lg-raised); filter: none; }
+.operator-v2-shell .operator-data-page button.primary { background: var(--lg-action); border-color: var(--lg-action); color: var(--lg-on-action); }
+.operator-v2-shell .operator-data-page button.primary:hover:not(:disabled) { background: var(--lg-action); text-decoration: underline; text-underline-offset: 4px; }
+.operator-v2-shell .operator-data-page :is(input, select, textarea) { caret-color: var(--lg-ink); max-width: 100%; }
+.operator-v2-shell .operator-data-page input::placeholder { color: var(--lg-secondary); opacity: 1; }
+.operator-v2-shell .operator-data-page :is(input, select)[aria-invalid="true"] { border-color: var(--lg-warning); }
+.operator-v2-shell .operator-data-page :is(button, input, select, textarea, summary, a):focus-visible,
+.operator-v2-shell .operator-data-page [tabindex]:focus-visible { outline: 2px solid var(--lg-ink); outline-offset: 3px; }
+.operator-v2-shell .operator-data-page :is(.operator-identifier, input.operator-identifier) {
   font-family: var(--lg-font-data); font-variant-numeric: tabular-nums lining-nums;
   font-feature-settings: "tnum" 1, "lnum" 1, "liga" 0; overflow-wrap: anywhere;
 }
-.operator-v2-shell .operator-phase2-page span.operator-identifier { display: inline; }
-.operator-v2-shell .operator-phase2-page .operator-notice {
+.operator-v2-shell .operator-data-page span.operator-identifier { display: inline; }
+.operator-v2-shell .operator-data-page .operator-notice {
   background: var(--lg-panel); border-color: var(--lg-divider); border-radius: var(--lg-radius-panel); padding: 16px 20px; color: var(--lg-ink);
 }
-.operator-v2-shell .operator-phase2-page .operator-notice svg { color: var(--lg-ink); }
-.operator-v2-shell .operator-phase2-page .operator-assignment-notice { border-color: var(--lg-warning); }
-.operator-v2-shell .operator-phase2-page .operator-notice[data-error="true"] { border-color: var(--lg-warning); }
-.operator-v2-shell .operator-phase2-page .operator-action-feedback { color: var(--lg-ink); font-size: 12px; }
-.operator-v2-shell .operator-phase2-page :is(.operator-field-error, .error-text),
-.operator-v2-shell .operator-phase2-page .operator-action-feedback[data-error="true"] { color: var(--lg-warning); }
-.operator-v2-shell .operator-phase2-page .good-text { color: var(--lg-confirmed); }
-.operator-v2-shell .operator-phase2-page .badge {
+.operator-v2-shell .operator-data-page .operator-notice svg { color: var(--lg-ink); }
+.operator-v2-shell .operator-data-page .operator-assignment-notice { border-color: var(--lg-warning); }
+.operator-v2-shell .operator-data-page .operator-notice[data-error="true"] { border-color: var(--lg-warning); }
+.operator-v2-shell .operator-data-page .operator-action-feedback { color: var(--lg-ink); font-size: 12px; }
+.operator-v2-shell .operator-data-page :is(.operator-field-error, .error-text),
+.operator-v2-shell .operator-data-page .operator-action-feedback[data-error="true"] { color: var(--lg-warning); }
+.operator-v2-shell .operator-data-page .good-text { color: var(--lg-confirmed); }
+.operator-v2-shell .operator-data-page .badge {
   min-height: 26px; padding: 3px 8px; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control);
   background: var(--lg-panel); color: var(--lg-secondary); font: 400 12px/1.5 var(--lg-font-ui);
 }
-.operator-v2-shell .operator-phase2-page .badge::before { content: none; }
-.operator-v2-shell .operator-phase2-page .badge.good,
-.operator-v2-shell .operator-phase2-page .badge[data-connection="subscribed"] { color: var(--lg-confirmed); border-color: currentColor; }
-.operator-v2-shell .operator-phase2-page .badge.danger { color: var(--lg-emergency); border-color: currentColor; }
-.operator-v2-shell .operator-phase2-page .badge.work-badge-warning,
-.operator-v2-shell .operator-phase2-page .badge:is([data-connection="connecting"], [data-connection="subscribing"], [data-connection="disconnected"], [data-connection="reconnecting"], [data-connection="subscription-failed"]) { color: var(--lg-warning); border-color: currentColor; }
-.operator-v2-shell .operator-phase2-page .operator-origin[data-source] {
+.operator-v2-shell .operator-data-page .badge::before { content: none; }
+.operator-v2-shell .operator-data-page .badge.good,
+.operator-v2-shell .operator-data-page .badge[data-connection="subscribed"] { color: var(--lg-confirmed); border-color: currentColor; }
+.operator-v2-shell .operator-data-page .badge.danger { color: var(--lg-emergency); border-color: currentColor; }
+.operator-v2-shell .operator-data-page .badge.work-badge-warning,
+.operator-v2-shell .operator-data-page .badge:is([data-connection="connecting"], [data-connection="subscribing"], [data-connection="disconnected"], [data-connection="reconnecting"], [data-connection="subscription-failed"]) { color: var(--lg-warning); border-color: currentColor; }
+.operator-v2-shell .operator-data-page .operator-origin[data-source] {
   display: inline-flex; align-items: center; gap: 6px; min-height: 20px; padding: 0; border: 0;
   background: transparent; color: var(--lg-secondary); flex-shrink: 0;
 }
-.operator-v2-shell .operator-phase2-page .operator-origin[data-source="real"]::before {
+.operator-v2-shell .operator-data-page .operator-origin[data-source="real"]::before {
   content: ""; width: 8px; height: 8px; border: 1px solid currentColor; border-radius: 50%; flex-shrink: 0;
 }
-.operator-v2-shell .operator-phase2-page .operator-origin[data-source="simulated"]::before {
+.operator-v2-shell .operator-data-page .operator-origin[data-source="simulated"]::before {
   content: ""; width: 8px; height: 8px; border: 1px solid currentColor; transform: rotate(45deg); flex-shrink: 0;
 }
-.operator-v2-shell .operator-phase2-page .operator-mode { overflow: hidden; }
-.operator-v2-shell .operator-phase2-page .operator-mode button { border: 0; border-radius: 0; background: transparent; }
-.operator-v2-shell .operator-phase2-page .operator-mode button + button { border-left: 1px solid var(--lg-secondary); }
-.operator-v2-shell .operator-phase2-page .operator-mode button[aria-pressed="true"] { background: var(--lg-action); color: var(--lg-on-action); }
+.operator-v2-shell .operator-data-page .operator-mode { overflow: hidden; }
+.operator-v2-shell .operator-data-page .operator-mode button { border: 0; border-radius: 0; background: transparent; }
+.operator-v2-shell .operator-data-page .operator-mode button + button { border-left: 1px solid var(--lg-secondary); }
+.operator-v2-shell .operator-data-page .operator-mode button[aria-pressed="true"] { background: var(--lg-action); color: var(--lg-on-action); }
 
 /* Incidents: the operational summary leads; technical context stays collapsible. */
-.operator-v2-shell .operator-phase2-page .lg-incident-group { display: grid; gap: 16px; padding: 0; background: transparent; border: 0; }
-.operator-v2-shell .operator-phase2-page .lg-incident-group > h2 { margin: 4px 0 0; }
-.operator-v2-shell .operator-phase2-page .wearable-incident { display: grid; gap: 20px; }
-.operator-v2-shell .operator-phase2-page .wearable-incident[data-tone="danger"] { border-color: var(--lg-emergency); }
-.operator-v2-shell .operator-phase2-page .wearable-incident[data-tone="warning"] { border-color: var(--lg-warning); }
-.operator-v2-shell .operator-phase2-page .wearable-incident:focus { outline-color: var(--lg-ink); }
-.operator-v2-shell .operator-phase2-page .wearable-card-heading > strong { min-width: 0; font-size: 16px; font-weight: 600; line-height: 1.5; }
-.operator-v2-shell .operator-phase2-page .operator-incident-summary { gap: 20px; }
-.operator-v2-shell .operator-phase2-page .operator-incident-summary > span { gap: 6px; }
-.operator-v2-shell .operator-phase2-page .operator-incident-summary strong { font-weight: 500; color: var(--lg-secondary); }
-.operator-v2-shell .operator-phase2-page .operator-incident-next { margin: 0; font-weight: 600; }
-.operator-v2-shell .operator-phase2-page .operator-incident-controls { width: 100%; padding-top: 20px; gap: 20px; border-color: var(--lg-divider); }
-.operator-v2-shell .operator-phase2-page .operator-incident-controls > div { width: 100%; }
-.operator-v2-shell .operator-phase2-page .operator-incident-outcome { gap: 12px 16px; }
-.operator-v2-shell .operator-phase2-page .operator-incident-outcome button { margin-top: 24px; }
-.operator-v2-shell .operator-phase2-page .operator-details { padding-top: 16px; border-color: var(--lg-divider); margin-top: 4px; }
-.operator-v2-shell .operator-phase2-page .operator-details summary { display: list-item; width: auto; min-height: 44px; align-content: center; padding-block: 10px; color: var(--lg-ink); font-size: 14px; }
-.operator-v2-shell .operator-phase2-page .operator-details summary:hover { text-decoration: underline; text-underline-offset: 4px; }
-.operator-v2-shell .operator-phase2-page .operator-incident-technical-content { padding: 16px; gap: 12px; border-radius: var(--lg-radius-control); background: var(--lg-raised); }
-.operator-v2-shell .operator-phase2-page .operator-reset-confirmation { background: var(--lg-raised); border-color: var(--lg-warning); border-radius: var(--lg-radius-control); padding: 16px; }
-.operator-v2-shell .operator-phase2-page .operator-reset-confirmation p { margin-bottom: 12px; }
-.operator-v2-shell .operator-phase2-page .operator-contact { margin: 0; padding: 0; border: 0; }
-.operator-v2-shell .operator-phase2-page .operator-empty { margin: 0; padding: 20px; background: var(--lg-panel); color: var(--lg-secondary); border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-panel); }
+.operator-v2-shell .operator-data-page .lg-incident-group { display: grid; gap: 16px; padding: 0; background: transparent; border: 0; }
+.operator-v2-shell .operator-data-page .lg-incident-group > h2 { margin: 4px 0 0; }
+.operator-v2-shell .operator-data-page .wearable-incident { display: grid; gap: 20px; }
+.operator-v2-shell .operator-data-page .wearable-incident[data-tone="danger"] { border-color: var(--lg-emergency); }
+.operator-v2-shell .operator-data-page .wearable-incident[data-tone="warning"] { border-color: var(--lg-warning); }
+.operator-v2-shell .operator-data-page .wearable-incident:focus { outline-color: var(--lg-ink); }
+.operator-v2-shell .operator-data-page .wearable-card-heading > strong { min-width: 0; font-size: 16px; font-weight: 600; line-height: 1.5; }
+.operator-v2-shell .operator-data-page .operator-incident-summary { gap: 20px; }
+.operator-v2-shell .operator-data-page .operator-incident-summary > span { gap: 6px; }
+.operator-v2-shell .operator-data-page .operator-incident-summary strong { font-weight: 500; color: var(--lg-secondary); }
+.operator-v2-shell .operator-data-page .operator-incident-next { margin: 0; font-weight: 600; }
+.operator-v2-shell .operator-data-page .operator-incident-controls { width: 100%; padding-top: 20px; gap: 20px; border-color: var(--lg-divider); }
+.operator-v2-shell .operator-data-page .operator-incident-controls > div { width: 100%; }
+.operator-v2-shell .operator-data-page .operator-incident-outcome { gap: 12px 16px; }
+.operator-v2-shell .operator-data-page .operator-incident-outcome button { margin-top: 24px; }
+.operator-v2-shell .operator-data-page .operator-details { padding-top: 16px; border-color: var(--lg-divider); margin-top: 4px; }
+.operator-v2-shell .operator-data-page .operator-details summary { display: list-item; width: auto; min-height: 44px; align-content: center; padding-block: 10px; color: var(--lg-ink); font-size: 14px; }
+.operator-v2-shell .operator-data-page .operator-details summary:hover { text-decoration: underline; text-underline-offset: 4px; }
+.operator-v2-shell .operator-data-page .operator-incident-technical-content { padding: 16px; gap: 12px; border-radius: var(--lg-radius-control); background: var(--lg-raised); }
+.operator-v2-shell .operator-data-page .operator-reset-confirmation { background: var(--lg-raised); border-color: var(--lg-warning); border-radius: var(--lg-radius-control); padding: 16px; }
+.operator-v2-shell .operator-data-page .operator-reset-confirmation p { margin-bottom: 12px; }
+.operator-v2-shell .operator-data-page .operator-contact { margin: 0; padding: 0; border: 0; }
+.operator-v2-shell .operator-data-page .operator-empty { margin: 0; padding: 20px; background: var(--lg-panel); color: var(--lg-secondary); border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-panel); }
 
 /* Devices: expansion is local to one card. Never stretch its neighbours. */
-.operator-v2-shell .operator-phase2-page .operator-device-grid { align-items: start; gap: var(--lg-block-gap); }
-.operator-v2-shell .operator-phase2-page .operator-device-grid > .operator-device-card { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 12px; }
-.operator-v2-shell .operator-phase2-page .operator-device-card > * { flex: 0 0 auto; }
-.operator-v2-shell .operator-phase2-page .operator-device-card > .wearable-card-heading { align-items: center; justify-content: flex-start; flex-wrap: nowrap; gap: 12px; }
-.operator-v2-shell .operator-phase2-page .operator-device-card .operator-origin { margin-left: auto; }
-.operator-v2-shell .operator-phase2-page .operator-device-card p { margin: 0; }
-.operator-v2-shell .operator-phase2-page .operator-device-card .operator-form { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; margin-top: 12px; }
-.operator-v2-shell .operator-phase2-page .operator-form label { gap: 8px; }
-.operator-v2-shell .operator-phase2-page .operator-form button { justify-self: start; }
-.operator-v2-shell .operator-phase2-page .operator-destruction { color: var(--lg-emergency); border-color: currentColor; background: var(--lg-panel); }
-.operator-v2-shell .operator-phase2-page .operator-destruction:hover:not(:disabled) { background: var(--lg-panel); text-decoration: underline; text-underline-offset: 4px; }
-.operator-v2-shell .operator-phase2-page .operator-delete-warning { color: var(--lg-warning); }
-.operator-v2-shell .operator-phase2-page .operator-device-dialog { border-color: var(--lg-divider); border-radius: var(--lg-radius-panel); background: var(--lg-panel); color: var(--lg-ink); box-shadow: none; overscroll-behavior: contain; }
-.operator-v2-shell .operator-phase2-page .operator-device-dialog::backdrop { background: #000a; }
-.operator-v2-shell .operator-phase2-page :is(.operator-device-dialog-heading, .operator-device-dialog-form) { padding: 24px; }
-.operator-v2-shell .operator-phase2-page .operator-device-dialog-heading { border-color: var(--lg-divider); }
-.operator-v2-shell .operator-phase2-page .operator-device-dialog-heading h2 { margin: 0; font-size: 20px; }
-.operator-v2-shell .operator-phase2-page .operator-device-dialog-form { gap: 20px; }
-.operator-v2-shell .operator-phase2-page .operator-device-dialog-form p { margin: 0; }
-.operator-v2-shell .operator-phase2-page .operator-device-dialog-form label { gap: 8px; }
+.operator-v2-shell .operator-data-page .operator-device-grid { align-items: start; gap: var(--lg-block-gap); }
+.operator-v2-shell .operator-data-page .operator-device-grid > .operator-device-card { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 12px; }
+.operator-v2-shell .operator-data-page .operator-device-card > * { flex: 0 0 auto; }
+.operator-v2-shell .operator-data-page .operator-device-card > .wearable-card-heading { align-items: center; justify-content: flex-start; flex-wrap: nowrap; gap: 12px; }
+.operator-v2-shell .operator-data-page .operator-device-card .operator-origin { margin-left: auto; }
+.operator-v2-shell .operator-data-page .operator-device-card p { margin: 0; }
+.operator-v2-shell .operator-data-page .operator-device-card .operator-form { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; margin-top: 12px; }
+.operator-v2-shell .operator-data-page .operator-form label { gap: 8px; }
+.operator-v2-shell .operator-data-page .operator-form button { justify-self: start; }
+.operator-v2-shell .operator-data-page .operator-destruction { color: var(--lg-emergency); border-color: currentColor; background: var(--lg-panel); }
+.operator-v2-shell .operator-data-page .operator-destruction:hover:not(:disabled) { background: var(--lg-panel); text-decoration: underline; text-underline-offset: 4px; }
+.operator-v2-shell .operator-data-page .operator-delete-warning { color: var(--lg-warning); }
+.operator-v2-shell .operator-data-page .operator-device-dialog { border-color: var(--lg-divider); border-radius: var(--lg-radius-panel); background: var(--lg-panel); color: var(--lg-ink); box-shadow: none; overscroll-behavior: contain; }
+.operator-v2-shell .operator-data-page .operator-device-dialog::backdrop { background: #000a; }
+.operator-v2-shell .operator-data-page :is(.operator-device-dialog-heading, .operator-device-dialog-form) { padding: 24px; }
+.operator-v2-shell .operator-data-page .operator-device-dialog-heading { border-color: var(--lg-divider); }
+.operator-v2-shell .operator-data-page .operator-device-dialog-heading h2 { margin: 0; font-size: 20px; }
+.operator-v2-shell .operator-data-page .operator-device-dialog-form { gap: 20px; }
+.operator-v2-shell .operator-data-page .operator-device-dialog-form p { margin: 0; }
+.operator-v2-shell .operator-data-page .operator-device-dialog-form label { gap: 8px; }
 
 /* TTN: counts and timestamps use UI numerals; only identities use mono. */
-.operator-v2-shell .operator-phase2-page .operator-monitor-status { gap: 16px; margin-top: 20px; }
-.operator-v2-shell .operator-phase2-page .operator-monitor-status > div { padding: 16px; border-color: var(--lg-divider); border-radius: var(--lg-radius-control); background: var(--lg-panel); }
-.operator-v2-shell .operator-phase2-page .operator-monitor-status dd { margin-top: 8px; }
-.operator-v2-shell .operator-phase2-page .operator-monitor-status dd strong { font-weight: 500; }
-.operator-v2-shell .operator-phase2-page .operator-mqtt-counts dd { font-size: 28px; }
-.operator-v2-shell .operator-phase2-page .operator-mqtt-filters { gap: 16px; margin-block: 24px; }
-.operator-v2-shell .operator-phase2-page .operator-mqtt-filters label { gap: 8px; }
-.operator-v2-shell .operator-phase2-page .operator-identity-link { display: block; min-height: 44px; padding: 8px 0; text-align: left; border: 0; border-radius: 0; color: var(--lg-ink); background: transparent; text-decoration: underline; text-underline-offset: 4px; }
-.operator-v2-shell .operator-phase2-page .operator-mqtt-table { max-height: 70dvh; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--lg-divider) transparent; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control); }
-.operator-v2-shell .operator-phase2-page .operator-mqtt-table table { font-size: 13px; }
-.operator-v2-shell .operator-phase2-page .operator-mqtt-table :is(th, td) { padding: 14px 16px; border-color: var(--lg-divider); }
-.operator-v2-shell .operator-phase2-page .operator-mqtt-table th { position: sticky; top: 0; z-index: 1; background: var(--lg-raised); color: var(--lg-secondary); font-size: 12px; letter-spacing: 0; }
-.operator-v2-shell .operator-phase2-page .operator-mqtt-table tbody tr:hover { background: var(--lg-raised); }
+.operator-v2-shell .operator-data-page .operator-monitor-status { gap: 16px; margin-top: 20px; }
+.operator-v2-shell .operator-data-page .operator-monitor-status > div { padding: 16px; border-color: var(--lg-divider); border-radius: var(--lg-radius-control); background: var(--lg-panel); }
+.operator-v2-shell .operator-data-page .operator-monitor-status dd { margin-top: 8px; }
+.operator-v2-shell .operator-data-page .operator-monitor-status dd strong { font-weight: 500; }
+.operator-v2-shell .operator-data-page .operator-mqtt-counts dd { font-size: 28px; }
+.operator-v2-shell .operator-data-page .operator-mqtt-filters { gap: 16px; margin-block: 24px; }
+.operator-v2-shell .operator-data-page .operator-mqtt-filters label { gap: 8px; }
+.operator-v2-shell .operator-data-page .operator-identity-link { display: block; min-height: 44px; padding: 8px 0; text-align: left; border: 0; border-radius: 0; color: var(--lg-ink); background: transparent; text-decoration: underline; text-underline-offset: 4px; }
+.operator-v2-shell .operator-data-page .operator-mqtt-table { max-height: 70dvh; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--lg-divider) transparent; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control); }
+.operator-v2-shell .operator-data-page .operator-mqtt-table table { font-size: 13px; }
+.operator-v2-shell .operator-data-page .operator-mqtt-table :is(th, td) { padding: 14px 16px; border-color: var(--lg-divider); }
+.operator-v2-shell .operator-data-page .operator-mqtt-table th { position: sticky; top: 0; z-index: 1; background: var(--lg-raised); color: var(--lg-secondary); font-size: 12px; letter-spacing: 0; }
+.operator-v2-shell .operator-data-page .operator-mqtt-table tbody tr:hover { background: var(--lg-raised); }
 
 /* Monitoring: selection, contact/GPS and event history are separate panels. */
-.operator-v2-shell .operator-phase2-page .lg-monitor-identity { margin: 16px 0 0; color: var(--lg-secondary); font-size: 12px; }
-.operator-v2-shell .operator-phase2-page .lg-monitor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lg-block-gap); }
-.operator-v2-shell .operator-phase2-page .lg-monitor-grid p { margin: 8px 0; }
-.operator-v2-shell .operator-phase2-page .operator-record-controls { gap: 16px; padding-bottom: 20px; margin: 0 0 4px; }
-.operator-v2-shell .operator-phase2-page .operator-record-controls label { gap: 8px; }
-.operator-v2-shell .operator-phase2-page .wearable-row { padding-block: 20px; gap: 8px; border-color: var(--lg-divider); }
-.operator-v2-shell .operator-phase2-page .lg-event-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
-.operator-v2-shell .operator-phase2-page .lg-event-heading strong { font-size: 14px; font-weight: 600; }
-.operator-v2-shell .operator-phase2-page .lg-event-heading > span { color: var(--lg-secondary); font-size: 12px; }
-.operator-v2-shell .operator-phase2-page .operator-device-select { min-width: min(100%, 240px); gap: 8px; }
+.operator-v2-shell .operator-data-page .lg-monitor-identity { margin: 16px 0 0; color: var(--lg-secondary); font-size: 12px; }
+.operator-v2-shell .operator-data-page .lg-monitor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lg-block-gap); }
+.operator-v2-shell .operator-data-page .lg-monitor-grid p { margin: 8px 0; }
+.operator-v2-shell .operator-data-page .operator-record-controls { gap: 16px; padding-bottom: 20px; margin: 0 0 4px; }
+.operator-v2-shell .operator-data-page .operator-record-controls label { gap: 8px; }
+.operator-v2-shell .operator-data-page .wearable-row { padding-block: 20px; gap: 8px; border-color: var(--lg-divider); }
+.operator-v2-shell .operator-data-page .lg-event-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
+.operator-v2-shell .operator-data-page .lg-event-heading strong { font-size: 14px; font-weight: 600; }
+.operator-v2-shell .operator-data-page .lg-event-heading > span { color: var(--lg-secondary); font-size: 12px; }
+.operator-v2-shell .operator-data-page .operator-device-select { min-width: min(100%, 240px); gap: 8px; }
 @media (max-width: 620px) {
-  .operator-v2-shell .operator-phase2-page :is(.panel, .wearable-card, .operator-device-dialog-heading, .operator-device-dialog-form) { padding: 20px 16px; }
-  .operator-v2-shell .operator-phase2-page .lg-incident-group { padding: 0; }
-  .operator-v2-shell .operator-phase2-page .lg-monitor-grid { grid-template-columns: minmax(0, 1fr); }
-  .operator-v2-shell .operator-phase2-page .operator-incident-outcome button { margin-top: 0; }
-  .operator-v2-shell .operator-phase2-page .operator-device-dialog-actions { align-items: stretch; }
-  .operator-v2-shell .operator-phase2-page .operator-device-dialog-actions button { flex: 1 1 140px; }
-  .operator-v2-shell .operator-phase2-page :is(.operator-device-select, .operator-record-controls label, .operator-mqtt-filters label) { width: 100%; }
+  .operator-v2-shell .operator-data-page :is(.panel, .wearable-card, .operator-device-dialog-heading, .operator-device-dialog-form) { padding: 20px 16px; }
+  .operator-v2-shell .operator-data-page .lg-incident-group { padding: 0; }
+  .operator-v2-shell .operator-data-page .lg-monitor-grid { grid-template-columns: minmax(0, 1fr); }
+  .operator-v2-shell .operator-data-page .operator-incident-outcome button { margin-top: 0; }
+  .operator-v2-shell .operator-data-page .operator-device-dialog-actions { align-items: stretch; }
+  .operator-v2-shell .operator-data-page .operator-device-dialog-actions button { flex: 1 1 140px; }
+  .operator-v2-shell .operator-data-page :is(.operator-device-select, .operator-record-controls label, .operator-mqtt-filters label) { width: 100%; }
+}
+
+/* Phase 3: work operations stay separate from the administrative catalogue. */
+.operator-v2-shell .operator-phase3-page .operator-work-sections {
+  display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(280px, 1fr);
+  align-items: start; gap: var(--lg-block-gap); min-width: 0;
+}
+.operator-v2-shell .operator-phase3-page :is(.operator-work-operation, .operator-work-administration) { display: grid; align-content: start; gap: var(--lg-block-gap); min-width: 0; }
+.operator-v2-shell .operator-phase3-page .operator-work-heading h2 { margin: 0; }
+.operator-v2-shell .operator-phase3-page .operator-work-heading p { margin: 8px 0 0; color: var(--lg-secondary); font-size: 13px; }
+.operator-v2-shell .operator-phase3-page :is(.operator-work-panel, .operator-task-catalog, .operator-assignments-panel) h3 { margin: 0 0 16px; font-size: 17px; }
+.operator-v2-shell .operator-phase3-page .operator-panel-heading h3 { margin: 0; }
+.operator-v2-shell .operator-phase3-page .wearable-grid { align-items: start; gap: 16px; }
+.operator-v2-shell .operator-phase3-page :is(.operator-work-card, .operator-assignment-card) { display: flex; flex-direction: column; justify-content: flex-start; gap: 12px; padding: 20px; }
+.operator-v2-shell .operator-phase3-page :is(.operator-work-card, .operator-assignment-card) > * { flex: 0 0 auto; }
+.operator-v2-shell .operator-phase3-page .operator-work-card[data-overdue="true"],
+.operator-v2-shell .operator-phase3-page .operator-assignment-card { border-color: var(--lg-warning); }
+.operator-v2-shell .operator-phase3-page .operator-assignment-form { width: 100%; gap: 16px; }
+.operator-v2-shell .operator-phase3-page .operator-assignment-form fieldset { gap: 12px; min-width: 0; }
+.operator-v2-shell .operator-phase3-page .operator-assignment-form legend { padding-bottom: 12px; font-size: 14px; font-weight: 500; }
+.operator-v2-shell .operator-phase3-page .operator-assignment-option {
+  align-items: flex-start; padding: 12px 16px; gap: 12px; border: 1px solid var(--lg-divider);
+  border-radius: var(--lg-radius-control); background: var(--lg-panel);
+}
+.operator-v2-shell .operator-phase3-page .operator-assignment-option > span { min-width: 0; overflow-wrap: anywhere; }
+.operator-v2-shell .operator-phase3-page .operator-assignment-option:has(input:checked) { border-color: var(--lg-ink); background: var(--lg-raised); }
+.operator-v2-shell .operator-phase3-page .operator-assignment-option input[type="radio"] {
+  min-height: 0; width: 18px; height: 18px; flex-shrink: 0; margin: 3px 0 0; padding: 0; accent-color: var(--lg-ink);
+}
+.operator-v2-shell .operator-phase3-page .work-location-map { border-color: var(--lg-divider); border-radius: var(--lg-radius-control); margin-block: 12px; }
+.operator-v2-shell .operator-phase3-page .work-location-map .leaflet-control-zoom { box-shadow: none; border: 1px solid #52524e; border-radius: 6px; overflow: hidden; }
+.operator-v2-shell .operator-phase3-page .work-location-map .leaflet-tooltip { font-family: var(--lg-font-data); color: #121212; background: #fff; border: 1px solid #d5d4ce; border-radius: 6px; box-shadow: none; }
+.operator-v2-shell .operator-phase3-page .task-catalog-form { display: grid; gap: 16px; }
+.operator-v2-shell .operator-phase3-page .task-catalog-form label { display: grid; gap: 8px; min-width: 0; font-size: 14px; }
+.operator-v2-shell .operator-phase3-page .task-catalog-form input { width: 100%; min-width: 0; }
+.operator-v2-shell .operator-phase3-page .task-catalog-form button { justify-self: start; max-width: 100%; }
+.operator-v2-shell .operator-phase3-page .operator-task-catalog ul { list-style: none; padding: 0; margin: 20px 0 0; }
+.operator-v2-shell .operator-phase3-page .operator-task-catalog .wearable-row { padding-block: 16px; font-size: 14px; }
+
+/* Technician account flows share v2 controls; only the final delete action is red. */
+.operator-v2-shell .operator-phase3-page .operator-technicians-panel > .operator-notice { margin-top: 20px; }
+.operator-v2-shell .operator-phase3-page .operator-technician-list { margin-top: 16px; }
+.operator-v2-shell .operator-phase3-page .operator-technician-list .wearable-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+.operator-v2-shell .operator-phase3-page .operator-technician-identity { display: grid; min-width: 0; gap: 6px; }
+.operator-v2-shell .operator-phase3-page .operator-technician-identity strong { font-size: 14px; font-weight: 600; }
+.operator-v2-shell .operator-phase3-page .operator-technician-delete { flex: 0 0 auto; }
+.operator-v2-shell .operator-phase3-page .operator-technician-impact { padding: 16px; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control); background: var(--lg-raised); }
+
+/* Archived occurrences describe the past; active emergency styling stays outside these lists. */
+.operator-v2-shell .operator-history-page .operator-work-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.operator-v2-shell .operator-history-page :is(.operator-work-card, .wearable-incident) {
+  margin: 0; padding: 20px 0; background: transparent; border: 0; border-top: 1px solid var(--lg-divider); border-radius: 0; gap: 16px;
+}
+.operator-v2-shell .operator-history-page .operator-work-card:first-child,
+.operator-v2-shell .operator-history-page .wearable-incident:first-of-type { border-top: 0; }
+.operator-v2-shell .operator-history-page .badge:is(.good, .danger, .work-badge-warning, .work-badge-neutral) { color: var(--lg-secondary); border: 0; background: transparent; padding-inline: 0; }
+.operator-v2-shell .operator-history-page .wearable-incident :is(.good-text, .error-text) { color: var(--lg-secondary); }
+.operator-v2-shell .operator-history-page .operator-incident-next { color: var(--lg-secondary); font-weight: 400; }
+.operator-v2-shell .operator-history-page .operator-history-event > .wearable-card-heading { margin-bottom: 4px; }
+.operator-v2-shell .operator-history-page .operator-record-controls { padding-bottom: 0; margin: 0; }
+.operator-v2-shell .operator-history-page .operator-record-pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; padding-top: 16px; margin-top: 20px; border-top: 1px solid var(--lg-divider); }
+.operator-v2-shell .operator-history-page .operator-record-pagination p { margin: 0; color: var(--lg-secondary); font-size: 12px; }
+@media (max-width: 1200px) {
+  .operator-v2-shell .operator-phase3-page .operator-work-sections { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 620px) {
+  .operator-v2-shell .operator-phase3-page :is(.operator-work-card, .operator-assignment-card) { padding: 20px 16px; }
+  .operator-v2-shell .operator-history-page :is(.operator-work-card, .wearable-incident) { padding: 20px 0; }
+  .operator-v2-shell .operator-history-page .operator-record-pagination .operator-buttons { width: 100%; }
+  .operator-v2-shell .operator-history-page .operator-record-pagination button { flex: 1; }
 }

@@ -1,3 +1,4 @@
+import { CustomSelect } from "./CustomSelect.jsx";
 import { useEffect, useId, useRef, useState } from "react";
 import { Settings } from "lucide-react";
 import { date } from "./client.js";
@@ -235,10 +236,10 @@ export function OperatorDevices({
         <form className="operator-device-dialog-form" onSubmit={saveModal}>
           {registering ? <>
             {mode === "both" && <label>Origem do dispositivo
-              <select value={registrationSource} onChange={(event) => { setRegistrationSource(event.target.value); setModalDevEuiError(""); }}>
+              <CustomSelect value={registrationSource} onChange={(event) => { setRegistrationSource(event.target.value); setModalDevEuiError(""); }}>
                 <option value="real">Real</option>
                 <option value="simulated">Simulação</option>
-              </select>
+              </CustomSelect>
             </label>}
             <label>ID interno <input className="operator-identifier" name="id" spellCheck={false} autoComplete="off" pattern="[a-zA-Z0-9\-]{1,64}" required /></label>
             <label>Nome do dispositivo <input name="name" required maxLength={80} /></label>

@@ -1,3 +1,4 @@
+import { CustomSelect } from "./CustomSelect.jsx";
 import { GpsDronePanel } from "./GpsDronePanel.jsx";
 import { DronePanel } from "./DronePanel.jsx";
 import { IncidentDroneDispatch } from "./IncidentDroneDispatch.jsx";
@@ -619,7 +620,7 @@ function Office({ user, onLogout }) {
               sem traçado ECG transmitido nesta versão
             </p>
           </div>
-          <select
+          <CustomSelect
             aria-label="Escolher dispositivo"
             value={current?.id ?? ""}
             onChange={(e) => setDeviceId(e.target.value)}
@@ -629,7 +630,7 @@ function Office({ user, onLogout }) {
                 {d.name}
               </option>
             ))}
-          </select>
+          </CustomSelect>
         </div>
         <div className="chart">
           {readings.length ? (
