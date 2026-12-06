@@ -44,3 +44,12 @@ export function overviewStatus(device, incident, contact) {
   if (contact === "Contacto recebido") return { tone: "confirmed", label: "Contacto confirmado" };
   return { tone: "neutral", label: contact ?? "A aguardar primeiro contacto" };
 }
+
+export function fieldHeartRate(device, event) {
+  if (!device?.lastSeen && !event?.received_at) return { valid: false, label: "A aguardar dados", note: null };
+  const validBpm = (value) => Number.isInteger(value) && value >= 1 && value <= 250;
+  if (event?.bpm_valid !== true || !validBpm(event.bpm_mean))
+    return { valid: false, label: "Sem leitura válida", note: null };
+  const reference = validBpm(event.bpm_reference) ? `Ref. ${event.bpm_reference} BPM · ` : "";
+  return { valid: true, label: `${event.bpm_mean} BPM`, note: `${reference}válido na mensagem` };
+}

@@ -12,6 +12,23 @@
   min-height: 44px;
 }
 
+.technician-v2-shell .technician-logout,
+.technician-v2-shell .technician-status .technician-connection {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.technician-v2-shell .technician-status .technician-connection { color: var(--lg-warning); }
+.technician-v2-shell .technician-status .technician-connection[data-connected="true"] { color: var(--lg-ink); }
+.technician-v2-shell .technician-connection > span {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.technician-v2-shell .technician-logout svg { flex: none; }
+
 .technician-main {
   display: grid;
   gap: var(--lg-space-4);
@@ -31,6 +48,41 @@
 .technician-status strong {
   font-size: 14px;
 }
+
+.technician-v2-shell .technician-active-heading { align-items: flex-start; }
+.technician-v2-shell .technician-active-heading > div:first-child { flex: 1 1 260px; min-width: 0; }
+.technician-v2-shell .technician-work-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-inline-start: auto;
+  padding-block: 4px;
+}
+:root .technician-v2-shell .technician-main .technician-card.technician-emergency { border-color: var(--lg-emergency); }
+.technician-v2-shell .technician-emergency .technician-emergency-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--lg-emergency);
+}
+.technician-emergency-title svg { flex: none; }
+.technician-v2-shell .technician-emergency-item + .technician-emergency-item {
+  padding-top: var(--lg-space-4);
+  border-top: 1px solid var(--lg-divider);
+}
+.technician-v2-shell .technician-emergency-item p { color: var(--lg-secondary); margin-top: 6px; }
+.technician-v2-shell .technician-form [aria-invalid="true"] { scroll-margin-block: var(--lg-space-6); }
+.technician-v2-shell .work-location-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  align-items: start;
+  gap: var(--lg-space-4);
+  min-width: 0;
+}
+.technician-v2-shell .work-location-details { display: grid; min-width: 0; gap: var(--lg-space-4); }
+.technician-v2-shell .work-location-details .work-coordinate-fields { grid-template-columns: minmax(0, 1fr); }
+.technician-v2-shell .work-location-map.is-selectable { height: clamp(400px, 65vh, 560px); }
 
 .technician-pending { overflow-wrap: anywhere; }
 .technician-pending > p { margin: 8px 0; }
@@ -231,10 +283,13 @@
   gap: 10px;
 }
 
-.technician-active-actions label {
-  flex: 1 1 260px;
-  min-width: 0;
+.technician-v2-shell .technician-task-change { width: min(100%, 400px); }
+.technician-v2-shell .technician-active-actions {
+  padding-top: var(--lg-space-4);
+  border-top: 1px solid var(--lg-divider);
+  gap: var(--lg-space-4);
 }
+.technician-v2-shell .technician-active-actions .technician-destructive { margin-inline-start: auto; }
 
 .technician-confirm {
   padding: 12px;
@@ -274,8 +329,12 @@
   .technician-submit { width: 100%; }
   .work-coordinate-fields { grid-template-columns: 1fr; }
   .work-use-location { width: 100%; }
+  .technician-v2-shell .technician-work-status { margin-inline-start: 0; }
+  .technician-v2-shell .technician-active-actions > button { width: 100%; }
+  .technician-v2-shell .technician-active-actions .technician-destructive { margin-inline-start: 0; }
 }
 
 @media (max-width: 720px) {
   .technician-checks-grid { grid-template-columns: 1fr; }
+  .technician-v2-shell .work-location-layout { grid-template-columns: minmax(0, 1fr); }
 }

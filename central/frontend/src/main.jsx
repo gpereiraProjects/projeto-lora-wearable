@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
-import { Sun, Moon } from "lucide-react";
+import { Sun, Moon, LogOut } from "lucide-react";
 import { api, useRealtime, date } from "./client.js";
 import { WearableDashboard } from "./WearableDashboard.jsx";
 import { BrandMark } from "./BrandMark.jsx";
@@ -196,13 +196,13 @@ function Mobile({ user, onLogout }) {
         </div>
         <div className="header-actions">
           <Theme />
-          <button onClick={onLogout}>Sair</button>
+          <button type="button" className="technician-logout" onClick={onLogout}><LogOut size={16} aria-hidden="true" /> Sair</button>
         </div>
       </header>
       <main id="technician-main" className="technician-main" ref={pendingHeading} tabIndex={-1}>
         <div className="technician-status">
           <strong>Bem-vindo, {user.name}!</strong>
-          <p role="status">{connected ? "Ligação em tempo real ativa" : "Ligação em tempo real indisponível"}</p>
+          <p className="technician-connection" data-connected={connected} role="status"><span aria-hidden="true" />{connected ? "Ligação em tempo real ativa" : "Ligação em tempo real indisponível"}</p>
         </div>
         {pending && <div className="notice technician-pending" aria-labelledby="pending-work-title">
           <strong id="pending-work-title" role="status">{syncing ? "A sincronizar" : checking ? "A consultar a central" : "Ação guardada neste navegador"}</strong>

@@ -2,6 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { startTtnMqtt } from "./ttnMqtt.js";
+import { createApplication, userSnapshot } from "./app.js";
+import { Engine } from "./engine.js";
+import { Auth } from "./auth.js";
+import { Store } from "./store.js";
 
 const env = {
   TTN_MQTT_ENABLED: "true",
@@ -9,6 +13,69 @@ const env = {
   TTN_APPLICATION_ID: "grupo4-pratica2",
   TTN_MQTT_API_KEY: "test-key",
 };
+
+test("MQTT exposes validated event metadata and latest BPM through the operator snapshot without a socket", async () => {
+  const engine = new Engine();
+  engine.seed();
+  engine.registerDevice({ id: "A", name: "Wearable A", source: "real", devEui: "0011223344556677" }, "Teste");
+  const runtime = createApplication(engine, new Store(true), new Auth(engine.technicians, "test-password"));
+  const client = new EventEmitter();
+  client.end = () => {};
+  let diagnostics;
+  const subscriber = startTtnMqtt({ env, connect: () => client, ingest: runtime.ingestTtnUplink,
+    onDiagnostics: (state) => { diagnostics = state; runtime.setTtnDiagnostics(state); },
+    logger: { log() {}, error() {} } });
+  const topic = "v3/grupo4-pratica2@ttn/devices/wearable/up";
+  function envelope(type, id, validBpm = false) {
+    const bytes = Buffer.alloc(24);
+    bytes[0] = 1; bytes[1] = type; bytes.writeUInt32BE(id, 4);
+    if (validBpm) { bytes[3] = 2; bytes[20] = 74; bytes[21] = 72; }
+    return { end_device_ids: { application_ids: { application_id: env.TTN_APPLICATION_ID }, device_id: "wearable", dev_eui: "0011223344556677" },
+      received_at: new Date(Date.now() + (type === 4 ? 1000 : 0)).toISOString(),
+      uplink_message: { f_port: 3, frm_payload: bytes.toString("base64") } };
+  }
+  async function send(body) {
+    client.emit("message", topic, Buffer.from(typeof body === "string" ? body : JSON.stringify(body)));
+    await new Promise(setImmediate);
+    await runtime.drain();
+    return diagnostics.log[0];
+  }
+  try {
+    const sos = envelope(1, 101, true);
+    for (const status of ["accepted", "duplicate"]) {
+      const report = await send(sos);
+      assert.equal(report.status, status);
+      assert.equal(report.event_type, "manual_sos");
+      assert.equal(report.event_id, 101);
+    }
+    let latest = userSnapshot(engine.snapshot(), { role: "operator" }).devices[0].latest;
+    assert.deepEqual([latest.bpm_valid, latest.bpm_mean, latest.bpm_reference], [true, 74, 72]);
+
+    const heartbeat = await send(envelope(4, 0));
+    assert.equal(heartbeat.status, "accepted");
+    assert.equal(heartbeat.event_type, "heartbeat");
+    assert.equal(heartbeat.event_id, null);
+    latest = userSnapshot(engine.snapshot(), { role: "operator" }).devices[0].latest;
+    assert.deepEqual([latest.bpm_valid, latest.bpm_mean, latest.bpm_reference], [false, null, null]);
+
+    const invalid = envelope(1, 102, true);
+    const bytes = Buffer.from(invalid.uplink_message.frm_payload, "base64");
+    bytes[21] = 0; // 24 bytes descodificaveis, mas grupo BPM invalido no schema.
+    invalid.uplink_message.frm_payload = bytes.toString("base64");
+    for (const body of ["{", invalid]) {
+      const report = await send(body);
+      assert.equal(report.status, "rejected");
+      assert.equal(report.event_type, null);
+      assert.equal(report.event_id, null);
+    }
+    const unknown = envelope(1, 103);
+    unknown.end_device_ids.dev_eui = "1111111111111111";
+    const rejected = await send(unknown);
+    assert.equal(rejected.reason, "unknown-device");
+    assert.equal(rejected.event_type, "manual_sos");
+    assert.equal(rejected.event_id, 103);
+  } finally { subscriber.stop(); runtime.closeSockets(); }
+});
 
 test("forgetting wearable clears MQTT cache and future unknown identity remains a normal rejection", async () => {
   const client = new EventEmitter();
@@ -122,13 +189,17 @@ test("o log atualiza a receção no lugar e mantém os totais mesmo após a expi
     send("first");
     const initial = diagnostics.log[0];
     assert.equal(initial.status, "processing");
+    assert.equal(initial.event_type, null);
+    assert.equal(initial.event_id, null);
     send("duplicate");
-    first.resolve({ duplicate: false });
+    first.resolve({ duplicate: false, event_type: "manual_sos", event_id: 101 });
     await new Promise(setImmediate);
     assert.deepEqual(diagnostics.counts, { received: 2, accepted: 1, rejected: 0, duplicate: 1 });
     assert.deepEqual(diagnostics.log.map(({ status }) => status), ["duplicate", "accepted"]);
     assert.equal(diagnostics.log[1].sequence, initial.sequence);
     assert.equal(diagnostics.log[1].at, initial.at);
+    assert.equal(diagnostics.log[1].event_type, "manual_sos");
+    assert.equal(diagnostics.log[1].event_id, 101);
     assert.equal(initial.status, "processing");
 
     send("pending");

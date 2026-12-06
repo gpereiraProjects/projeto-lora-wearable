@@ -1,8 +1,9 @@
 import { useEffect, useRef } from "react";
 import * as L from "leaflet";
 import { enableMapWheelZoom } from "./mapWheelZoom.js";
+import { PORTUGAL_BOUNDS } from "./mapViewport.js";
 
-export function WorkMap({ point, label, description, onSelect, candidates, focusRevision = 0 }) {
+export function WorkMap({ point, label, description, onSelect, candidates, focusRevision = 0, framePortugal = false }) {
   const element = useRef(null);
   const map = useRef(null);
   const marker = useRef(null);
@@ -12,7 +13,9 @@ export function WorkMap({ point, label, description, onSelect, candidates, focus
 
   useEffect(() => {
     const container = element.current;
-    const instance = L.map(container, { scrollWheelZoom: false }).setView([39.6, -8], 6);
+    const instance = L.map(container, { scrollWheelZoom: false, ...(framePortugal ? { zoomSnap: 0.1 } : {}) });
+    if (framePortugal) instance.fitBounds(PORTUGAL_BOUNDS, { padding: [16, 16], animate: false });
+    else instance.setView([39.6, -8], 6);
     map.current = instance;
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
@@ -21,7 +24,14 @@ export function WorkMap({ point, label, description, onSelect, candidates, focus
     if (onSelect) instance.on("click", ({ latlng }) => onSelect(latlng.wrap()));
 
     const removeWheelZoom = enableMapWheelZoom(instance);
-    const observer = new ResizeObserver(() => instance.invalidateSize());
+    let firstLayout = framePortugal;
+    const observer = new ResizeObserver(() => {
+      instance.invalidateSize();
+      // Recalcular uma vez com o tamanho final do CSS, sem voltar a mover o mapa
+      // depois de o utilizador selecionar um ponto ou ajustar o enquadramento.
+      if (firstLayout && !marker.current) instance.fitBounds(PORTUGAL_BOUNDS, { padding: [16, 16], animate: false });
+      firstLayout = false;
+    });
     observer.observe(container);
     return () => {
       removeWheelZoom();
@@ -30,7 +40,7 @@ export function WorkMap({ point, label, description, onSelect, candidates, focus
       map.current = null;
       marker.current = null;
     };
-  }, [onSelect]);
+  }, [onSelect, framePortugal]);
 
   useEffect(() => {
     if (latitude == null || longitude == null) {

@@ -1,11 +1,11 @@
 import { DatePickerField } from "./DatePickerField.jsx";
 import { CustomSelect } from "./CustomSelect.jsx";
-export function RecordWindowControls({ value, onChange, counts, paginated = false }) {
+export function RecordWindowControls({ value, onChange, counts }) {
   const update = (field, next) => onChange((current) => ({ ...current, [field]: next }));
   return <div className="operator-record-controls">
     <DatePickerField label="Desde" value={value.from} max={value.to || undefined} onChange={(event) => update("from", event.target.value)} />
     <DatePickerField label="Até" value={value.to} min={value.from || undefined} onChange={(event) => update("to", event.target.value)} />
-    <label>{paginated ? "Registos por página" : "Registos por lista"}
+    <label>Registos por página
       <CustomSelect value={value.limit} onChange={(event) => update("limit", Number(event.target.value))}>
         {[25, 50, 100].map((limit) => <option key={limit} value={limit}>{limit}</option>)}
       </CustomSelect>

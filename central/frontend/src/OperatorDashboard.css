@@ -335,6 +335,7 @@
 .operator-mqtt-table table { font-size: 13px; }
 .operator-mqtt-table :is(th, td) { padding: 10px 12px; }
 .operator-mqtt-table th { font-size: 12px; }
+.operator-mqtt-table .operator-mqtt-event { min-width: 180px; white-space: normal; overflow-wrap: anywhere; }
 .operator-mqtt-table td:last-child { white-space: normal; min-width: 170px; }
 .operator-mqtt-table tbody tr:hover { cursor: auto; }
 .operator-reset-confirmation { margin-top: 10px; padding: 12px; border: 1px solid var(--lg-warning); border-radius: var(--lg-radius-control); background: var(--lg-raised); }
@@ -566,7 +567,6 @@
 .tello-gateway-values > div { min-width: 0; padding: var(--lg-space-3); border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-panel); }
 .tello-gateway-values dt { color: var(--lg-secondary); font-size: 12px; }
 .tello-gateway-values dd { margin: var(--lg-space-1) 0 0; overflow-wrap: anywhere; }
-.tello-command-actions { gap: var(--lg-space-2); }
 .tello-command-actions button { min-width: 0; white-space: normal; }
 .tello-mission-panel .tello-coordinates { margin: var(--lg-space-2) 0; color: var(--lg-secondary); }
 .tello-feedback { margin: 0; }
@@ -574,5 +574,31 @@
 @media (max-width: 760px) {
   .tello-mission-grid { grid-template-columns: minmax(0, 1fr); }
   .tello-video-placeholder, .tello-mission-map { min-height: 220px; }
-  .tello-command-actions button { flex: 1 1 140px; }
+}
+
+/* Operator polish: bounded lists, balanced readings and compact controls. */
+.operator-v2-shell .operator-list-toolbar { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: var(--lg-space-4); margin: var(--lg-space-4) 0; }
+.operator-v2-shell .operator-list-toolbar label { display: grid; gap: var(--lg-space-2); width: min(100%, 400px); min-width: 0; font-size: 13px; }
+.operator-v2-shell .operator-list-toolbar input { width: 100%; min-width: 0; }
+.operator-v2-shell .operator-list-toolbar p, .operator-v2-shell .operator-list-count { margin: 0; font-size: 12px; color: var(--lg-secondary); }
+.operator-v2-shell .lg-inspection-title-line { display: flex; align-items: center; flex-wrap: wrap; gap: var(--lg-space-2) var(--lg-space-4); }
+.operator-v2-shell .operator-data-page .lg-monitor-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.operator-v2-shell .operator-device-grid { align-items: start; }
+.operator-v2-shell .operator-device-grid > .operator-device-card { min-height: 300px; display: flex; flex-direction: column; justify-content: flex-start; }
+.operator-v2-shell .operator-device-card > .wearable-card-heading { min-height: 3em; align-items: flex-start; }
+.operator-v2-shell .operator-device-card > .operator-device-delete { margin-top: auto; }
+.operator-v2-shell .operator-work-dates { font-variant-numeric: tabular-nums; }
+.operator-v2-shell .lg-field-map.is-dense .lg-field-marker:not(.is-selected):not(.is-emergency) .lg-field-marker-shape { width: 12px; height: 12px; }
+.operator-v2-shell .tello-command-groups { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--lg-space-4); }
+.operator-v2-shell .tello-command-group { min-width: 0; margin: 0; padding: var(--lg-space-3); border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control); }
+.operator-v2-shell .tello-command-group legend { padding: 0 var(--lg-space-2); color: var(--lg-secondary); font-size: 12px; font-weight: 500; }
+.operator-v2-shell .tello-command-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lg-space-2); }
+.operator-v2-shell .tello-command-pair button { padding: var(--lg-space-2); }
+.operator-v2-shell .tello-command-pair :is(.tello-connection-action, [data-tello-action="stop"]) { grid-column: 1 / -1; }
+.operator-v2-shell .operator-data-page .drone-mission button.primary:disabled { background: var(--lg-panel); color: var(--lg-secondary); border: 1px dashed var(--lg-secondary); cursor: not-allowed; opacity: 1; }
+@media (min-width: 1101px) {
+  .operator-v2-shell .operator-work-administration { position: sticky; top: var(--lg-space-4); align-self: start; max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain; }
+}
+@media (max-width: 1000px) {
+  .operator-v2-shell .operator-data-page .lg-monitor-grid, .operator-v2-shell .tello-command-groups { grid-template-columns: minmax(0, 1fr); }
 }

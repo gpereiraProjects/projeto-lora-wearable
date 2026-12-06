@@ -20,7 +20,10 @@ import { operatorActionLabel, operatorEntityKey } from "./operatorActions.js";
 import { OperatorActionFeedback } from "./OperatorActionFeedback.jsx";
 import { RecordPagination, RecordWindowControls } from "./RecordWindowControls.jsx";
 import { recordWindow } from "./recordWindow.js";
-import { duration, fieldPosition } from "./overviewTelemetry.js";
+import { duration, fieldHeartRate, fieldPosition, overviewIndex } from "./overviewTelemetry.js";
+import { eventLabels as labels } from "./eventLabels.js";
+import { compactSimId, eventCauses, eventHeartRateLine, shortDateTime } from "./operatorPresentation.js";
+import { useOperatorList } from "./useOperatorList.js";
 import "./OperatorDashboard.css";
 
 const sections = [
@@ -41,10 +44,6 @@ const navigationGroups = [
   { label: "Ensaio", pages: ["Drone", "Simulador"] },
 ];
 
-const labels = {
-  manual_sos: "SOS manual", automatic_alarm: "Emergência automática",
-  cancelled: "Suspeita cancelada", heartbeat: "Heartbeat", reset_normal: "Confirmação RESET_NORMAL",
-};
 const initialMode = () => {
   const saved = localStorage.getItem("guardian-wearable-mode");
   return saved === "real" || saved === "simulated" ? saved : "both";
@@ -73,7 +72,7 @@ function MonitorDeviceIdentity({ device }) {
     } catch { setCopyState("unavailable"); }
   }
   return <div className="lg-monitor-identity">
-    <span className="operator-identifier">{device.id}</span>
+    <span className="operator-identifier" title={device.id}>{compactSimId(device.id)}</span>
     {device.devEui && <>
       <span aria-hidden="true">·</span>
       <span className="lg-monitor-deveui">DevEUI
@@ -96,11 +95,8 @@ function EventDetails({ event, operational = false, now }) {
       </div>
       <small>Recebido: <time dateTime={event.received_at}>{date(event.received_at)}</time></small>
       <small>Hora GPS do evento: {date(event.event_time_utc)}</small>
-      {(event.event_type === "automatic_alarm" || event.event_type === "cancelled") && <small>
-        {event.fall_detected ? "Possível queda · " : ""}
-        {event.cardiac_change_detected ? "Possível alteração cardíaca · " : ""}
-        {event.event_type === "cancelled" ? `Cancelado após ${event.cancel_elapsed_s} s` : ""}
-      </small>}
+      {eventCauses(event) && <small>{eventCauses(event)}</small>}
+      {eventHeartRateLine(event) && <small className="lg-number">{eventHeartRateLine(event)}</small>}
       <small>Localização: {position.valid ? <>
         <span className="operator-identifier">{position.coordinates}</span>
         {position.age != null && <> · idade do fix: {duration(position.age)}</>}
@@ -112,12 +108,8 @@ function EventDetails({ event, operational = false, now }) {
     <small>Recebido: {date(event.received_at)}</small>
     <small>Hora GPS do evento: {date(event.event_time_utc)}</small>
     {event.event_id != null && <small>Evento <span className="operator-identifier">#{event.event_id}</span></small>}
-    {event.event_type === "automatic_alarm" || event.event_type === "cancelled" ? <small>
-      {event.fall_detected ? "Possível queda · " : ""}
-      {event.cardiac_change_detected ? "Possível alteração cardíaca · " : ""}
-      {event.event_type === "cancelled" ? `Cancelado após ${event.cancel_elapsed_s} s` : ""}
-    </small> : null}
-    <small>BPM: {event.bpm_valid ? `${event.bpm_mean} · referência ${event.bpm_reference}` : "indisponível"}</small>
+    {eventCauses(event) && <small>{eventCauses(event)}</small>}
+    <small className="lg-number">{eventHeartRateLine(event) ?? "BPM: sem leitura válida"}</small>
     <small>Localização: {event.gps_valid ? <><span className="operator-identifier">{event.latitude.toFixed(6)}, {event.longitude.toFixed(6)}</span> · posição GPS confirmada há {event.gps_age_s} s</> : "localização indisponível"}</small>
   </>;
 }
@@ -162,8 +154,8 @@ function Incident({ incident, device, work, technician, workDevice, tasks, onAct
       </div>
     </div>
     <div className="operator-incident-summary">
-      <span><strong>Prioridade</strong>{priority}</span>
-      <span><strong>Tempo decorrido</strong>{elapsedSince(incident.createdAt, incident.resolvedAt ? Date.parse(incident.resolvedAt) : now)}<small>Recebido: {date(incident.createdAt)}</small></span>
+      <span><strong>{incident.resolvedAt ? "Estado" : "Prioridade"}</strong>{priority}</span>
+      <span><strong>{incident.resolvedAt ? "Encerrado em" : "Tempo decorrido"}</strong>{incident.resolvedAt ? shortDateTime(incident.resolvedAt) : elapsedSince(incident.createdAt, now)}<small>Recebido: {shortDateTime(incident.createdAt)}</small></span>
       <span><strong>Localização</strong>{site ?? "Local de trabalho indisponível"}<small>{location ? <span className="operator-identifier">{formatWorkLocation(location)}</span> : "Sem posição GPS ou ponto marcado"}</small></span>
     </div>
     <p className="operator-incident-next">{nextAction}</p>
@@ -233,11 +225,10 @@ function Incident({ incident, device, work, technician, workDevice, tasks, onAct
       </div>
     </details>
     {canReset && !incident.resolvedAt && (!device?.devEui || !device?.ttnDeviceId) && <small>Para habilitar RESET_NORMAL, associa o DevEUI e o ID do dispositivo na TTN na secção Dispositivos.</small>}
-    {!overdue && <small>O incidente é encerrado pelo operador. O buzzer silenciar não altera este estado.</small>}
+    {!overdue && !incident.resolvedAt && <small>O incidente é encerrado pelo operador. O silenciamento do buzzer não altera este estado.</small>}
   </article>;
 }
-function SimulationDevice({ device, onAction, busy, status }) {
-  const [draft, setDraft] = useState(null);
+function SimulationDevice({ device, onAction, busy, status, draft, setDraft }) {
   const config = draft ?? device.simulation ?? exampleConfig;
   const set = (key, value) => setDraft((old) => ({
     ...(old ?? device.simulation ?? exampleConfig), [key]: value,
@@ -295,9 +286,8 @@ function SimulationDevice({ device, onAction, busy, status }) {
 }
 
 function Simulator({ devices, onAction, busyFor, statusFor, simulation, onStop }) {
-  const [search, setSearch] = useState("");
-  const query = search.trim().toLocaleLowerCase("pt-PT");
-  const matching = devices.filter((device) => `${device.name} ${device.id}`.toLocaleLowerCase("pt-PT").includes(query));
+  const [drafts, setDrafts] = useState({});
+  const list = useOperatorList(devices, { limit: 20, scope: simulation.id, text: (device) => `${device.name} ${device.id} ${compactSimId(device.id)}` });
   return <div className="lg-simulator">
     <section className="panel wearable-panel lg-simulation-global" aria-labelledby="simulation-controls-title">
       <div className="wearable-card-heading"><h2 id="simulation-controls-title">Controlos do ensaio</h2><SourceBadge source="simulated" /></div>
@@ -305,13 +295,14 @@ function Simulator({ devices, onAction, busyFor, statusFor, simulation, onStop }
       <div className="operator-buttons"><button type="button" disabled={busyFor("simulation")} onClick={onStop}>Terminar simulação e descarregar relatório</button></div>
       <OperatorActionFeedback status={statusFor("simulation")} />
       {devices.length > 0 && <label>Pesquisar por nome ou ID
-        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <input type="search" placeholder="Ex.: Leonor Costa ou SIM-…" value={list.query} onChange={(e) => list.setQuery(e.target.value)} />
       </label>}
     </section>
     <section className="lg-simulation-list" aria-labelledby="simulation-devices-title">
       <h2 id="simulation-devices-title">Wearables simulados ({devices.length})</h2>
+      <p className="operator-list-count" role="status">{list.total} de {devices.length} wearables · {list.items.length} nesta página</p>
       <div className="lg-simulation-grid">
-      {matching.map((device) => (
+      {list.items.map((device) => (
         <details key={device.id} className="panel operator-details lg-simulation-wearable">
           <summary>
             <strong>{device.name}</strong>
@@ -319,11 +310,15 @@ function Simulator({ devices, onAction, busyFor, statusFor, simulation, onStop }
             {device.simulatedEmergencyActive && " · Emergência ativa"}
             {device.simulation?.paused && " · Comunicação interrompida"}
           </summary>
-          <SimulationDevice device={device} onAction={onAction} busy={busyFor(`simulator/${device.id}`)} status={statusFor(`simulator/${device.id}`)} />
+          <SimulationDevice device={device} onAction={onAction} busy={busyFor(`simulator/${device.id}`)} status={statusFor(`simulator/${device.id}`)}
+            draft={drafts[device.id] ?? null} setDraft={(update) => setDrafts((current) => ({ ...current,
+              [device.id]: typeof update === "function" ? update(current[device.id] ?? null) : update,
+            }))} />
         </details>
       ))}
       </div>
-      {!matching.length && <p className="operator-empty">Nenhum wearable corresponde à pesquisa.</p>}
+      {!list.total && <p className="operator-empty">Nenhum wearable corresponde à pesquisa.</p>}
+      <RecordPagination value={list} onChange={list.setPage} label="wearables simulados" />
     </section>
   </div>;
 }
@@ -340,6 +335,7 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
   const phase3 = ["Trabalhos", "Técnicos", "Histórico"].includes(page);
   const phase4 = ["Drone", "Simulador"].includes(page);
   const [triage, setTriage] = useState({ urgency: "all", device: "", status: "all" });
+  const [monitorPage, setMonitorPage] = useState(1);
   const [monitorWindow, setMonitorWindow] = useState({ from: "", to: "", limit: 25 });
   const [historyWindow, setHistoryWindow] = useState({ from: "", to: "", limit: 25 });
   const [historyPages, setHistoryPages] = useState({ events: 1, incidents: 1, works: 1 });
@@ -403,8 +399,11 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
   useSimulationObservations(simulation, incidents, mode !== "real" && page !== "Drone");
   const current = devices.find((d) => d.id === deviceId) ?? devices[0];
   const currentEvents = events.filter((e) => e.deviceId === current?.id);
-  const monitorEvents = recordWindow(currentEvents, monitorWindow, (event) => event.received_at);
-  const latestEvent = currentEvents[0];
+  const monitorEvents = recordWindow(currentEvents, monitorWindow, (event) => event.received_at, monitorPage);
+  const monitorIndex = useMemo(() => overviewIndex(devices, events), [devices, events]);
+  const latestEvent = monitorIndex.latest.get(current?.id);
+  const monitorHeartRate = fieldHeartRate(current, latestEvent);
+  useEffect(() => setMonitorPage(1), [current?.id, mode]);
   const monitorPosition = fieldPosition(latestEvent, now);
   const allOpenEmergencies = sortOpenEmergencies(state.alerts, incidentSource);
   const open = allOpenEmergencies.filter((alert) => matchesSource(incidentSource(alert), mode));
@@ -449,7 +448,7 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
     setOperationState((current) => ({ ...current, [key]: { path, pending: true, message: `Em curso: ${label}.` } }));
     try {
       await request();
-      setOperationState((current) => ({ ...current, [key]: { path, pending: false, message: `Concluído: ${label}.` } }));
+      setOperationState((current) => ({ ...current, [key]: { path, pending: false, message: path === "simulation" && label === "iniciar a simulação" ? "Simulação iniciada." : `Concluído: ${label}.` } }));
       return true;
     } catch (e) {
       const message = e.message || "Tenta novamente.";
@@ -584,15 +583,18 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
           return <div className="operator-emergency-notice lg-chrome" role="alert" aria-label="Emergência aberta">
             <Bell size={20} aria-hidden="true" />
             <div className="operator-emergency-notice-copy">
-              <strong>{allOpenEmergencies.length === 1 ? "Emergência aberta" : `${allOpenEmergencies.length} emergências abertas`} · {leadingEmergency.kind === "manual_sos" ? "SOS manual" : leadingEmergency.fall_detected ? "Queda detetada" : "Emergência automática"}</strong>
+              <strong>{allOpenEmergencies.length === 1 ? "Emergência aberta" : `${allOpenEmergencies.length} emergências abertas`} · {leadingEmergency.kind === "manual_sos" ? "SOS manual" : leadingEmergency.fall_detected ? "Queda detetada" : "Alarme automático"}</strong>
               <span>{technician?.name ?? technicianId ?? leadingEmergency.deviceId ?? "Técnico não associado"} · {site ?? "Local de trabalho indisponível"} · <time className="lg-number" dateTime={leadingEmergency.createdAt}>{date(leadingEmergency.createdAt)}</time></span>
             </div>
             <SourceBadge source={source} />
-            <button type="button" className="primary lg-button" onClick={() => openIncident(leadingEmergency)}>Abrir incidente</button>
+            <button type="button" className="primary lg-button" onClick={() => {
+              if (allOpenEmergencies.length === 1) openIncident(leadingEmergency);
+              else { setTriage({ urgency: "all", device: "", status: "all" }); setIncidentToFocus(null); changeMode("both"); navigate("Incidentes"); }
+            }}>{allOpenEmergencies.length === 1 ? "Abrir incidente" : "Ver incidentes"}</button>
           </div>;
         })()}
-        {showSourceFilter && mode === "simulated" && <p className="operator-notice"><FlaskConical size={17} aria-hidden="true" />Os valores e as ocorrências deste modo são simulados.</p>}
-        {!isDronePage && simulationActive && <p className="operator-notice" role="status"><FlaskConical size={17} aria-hidden="true" />Simulação em curso · {simulation.jobs} trabalhos criados</p>}
+        {showSourceFilter && mode === "simulated" && !simulationActive && <p className="operator-notice"><FlaskConical size={17} aria-hidden="true" />Os valores e as ocorrências deste modo são simulados.</p>}
+        {!isDronePage && simulationActive && <p className="operator-notice" role="status"><FlaskConical size={17} aria-hidden="true" />Simulação em curso · {simulation.jobs} trabalhos criados — valores e ocorrências do ensaio simulados</p>}
         {pendingAssignments.length > 0 &&
           <div className="operator-notice operator-assignment-notice">
             <p role="alert"><strong>Empate na atribuição de wearables.</strong>{" "}
@@ -606,7 +608,7 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
         {isDronePage ? <>
           <DronePanel />
           <GpsDronePanel drones={state.gpsDrones} connected={connected} />
-          <TelloMissionPanel drones={state.gpsDrones} incidents={open} connected={connected} />
+          <TelloMissionPanel drones={state.gpsDrones} incidents={open} connected={connected} technicians={techniciansById} sessions={sessionsById} devices={devicesById} />
         </> : !ready && page !== "Visão geral" ? <p className="panel operator-empty" role="status">A aguardar os primeiros dados da central…</p> : <>
           {page === "Visão geral" && <OperatorOverview
             sourceFilter={mode}
@@ -647,13 +649,19 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
                   {monitorPosition.valid && <small>{monitorPosition.fix}</small>}
                   {latestEvent?.received_at && <small>Recebida em {date(latestEvent.received_at)}{monitorPosition.age != null && <> · idade do fix: {duration(monitorPosition.age)}</>}</small>}
                 </section>
+                <section className="panel wearable-panel lg-monitor-reading" aria-labelledby="monitor-heart-title">
+                  <h2 id="monitor-heart-title">Frequência cardíaca</h2>
+                  <p className="lg-monitor-value lg-number">{monitorHeartRate.label}</p>
+                  {monitorHeartRate.note && <small>{monitorHeartRate.note}</small>}
+                </section>
               </div>
               <section className="panel wearable-panel lg-monitor-events" aria-labelledby="monitor-events-title">
                 <h2 id="monitor-events-title">Eventos recebidos</h2>
-                <RecordWindowControls value={monitorWindow} onChange={setMonitorWindow}
+                <RecordWindowControls value={monitorWindow} onChange={(update) => { setMonitorWindow(update); setMonitorPage(1); }} paginated
                   counts={[`${monitorEvents.items.length} de ${monitorEvents.total} eventos no intervalo`]} />
                 {monitorEvents.items.map((event) => <div className="wearable-row" key={event.id}><EventDetails event={event} operational now={now} /></div>)}
                 {!monitorEvents.total && <p className="operator-empty">{currentEvents.length ? "Sem eventos neste intervalo." : "A aguardar mensagens deste wearable."}</p>}
+                <RecordPagination value={monitorEvents} onChange={setMonitorPage} label="eventos recebidos" />
               </section>
             </>}
           </>}
@@ -663,9 +671,9 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
               {visibleAssignments.length > 0 && <WearableAssignmentPanel sessions={visibleAssignments} headingLevel={3}
                 technicians={techniciansById} devices={devicesById} tasks={state.tasks} busyFor={busyFor} statusFor={statusFor}
                 onAssign={(workId, deviceId) => action(`work/${workId}/assign-wearable`, { deviceId })} />}
-              <WearableWorkPanel sessions={modeSessions} technicians={techniciansById} devices={devicesById} tasks={state.tasks} now={now} headingLevel={3} />
+              <WearableWorkPanel scope={mode} sessions={modeSessions} technicians={techniciansById} devices={devicesById} tasks={state.tasks} now={now} headingLevel={3} />
             </section>
-            <section className="operator-work-administration" aria-labelledby="work-administration-title">
+            <section className="operator-work-administration" aria-labelledby="work-administration-title" tabIndex={0}>
               <div className="operator-work-heading"><h2 id="work-administration-title">Configuração</h2><p>Catálogo de tipos de trabalho disponíveis para os técnicos.</p></div>
               <TaskCatalog tasks={state.tasks} busy={busyFor("tasks")} status={statusFor("tasks")} onAdd={(name) => action("tasks", { name })} headingLevel={3} />
             </section>

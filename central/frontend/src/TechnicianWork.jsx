@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Activity, Clock3, MapPin, Radio, Satellite } from "lucide-react";
+import { Activity, BellRing, Clock3, MapPin, Radio, Satellite } from "lucide-react";
 import { date } from "./client.js";
 import { WorkLocationPicker } from "./WorkLocationPicker.jsx";
 import { WorkMap } from "./WorkMap.jsx";
 import { TaskSelect, WorkSelect } from "./WorkSelect.jsx";
 import { SourceBadge } from "./SourceBadge.jsx";
+import { formatWorkEnd, revealWorkError, workErrorTarget } from "./technicianPresentation.js";
 import { formatWorkLocation, parseWorkLocation, remainingTime, taskName, wearableAssociation, wearableContact, wearableEcg, workPosition } from "./work.js";
 import "./TechnicianWork.css";
 
@@ -28,7 +29,7 @@ export function WorkSetup({ tasks, pending, onStart }) {
   useEffect(() => () => { geoRequest.current += 1; }, []);
 
   useEffect(() => {
-    focusTarget.current?.focus();
+    revealWorkError(focusTarget.current, window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
     focusTarget.current = null;
   }, [errors]);
 
@@ -104,9 +105,7 @@ export function WorkSetup({ tasks, pending, onStart }) {
 
     const first = Object.keys(problems)[0];
     if (first) {
-      focusTarget.current = first === "location"
-        ? point ? location.current?.querySelector('input[type="checkbox"]') : location.current
-        : form.elements.namedItem(first);
+      focusTarget.current = workErrorTarget(form, first, location.current, Boolean(point));
       setErrors(problems);
       return;
     }
@@ -162,6 +161,7 @@ export function WorkSetup({ tasks, pending, onStart }) {
           </div>
         </section>
         <div className="technician-card" ref={location} tabIndex={-1} role="group" aria-label="Localização do trabalho"
+          aria-invalid={!!errors.location}
           aria-describedby={errors.location ? "work-location-error" : undefined}>
           <WorkLocationPicker coordinates={coordinates} point={point} onChange={chooseCoordinates} focusRevision={focusRevision}
             onCurrentLocation={useCurrentLocation} locating={locating} geoError={geoError} site={siteName}
@@ -193,18 +193,18 @@ export function ActiveWork({ work, device, tasks, alerts, telemetry = [], pendin
   const ecg = wearableEcg(work, telemetry, contactMissingMinutes, now);
   const gps = device?.gpsReport;
   const gpsStatus = gps?.valid === false || gps?.fix === false ? "GPS sem posição válida"
-    : !receivedAt ? "GPS a aguardar dados"
+    : !receivedAt ? "A aguardar fix"
     : lastKnown || contact === "missing" ? "GPS sem dados recentes"
     : "GPS disponível";
   const gpsDetail = !work.deviceId ? "A aguardar associação do wearable."
     : !receivedAt ? "Ainda não foi recebida uma posição GPS válida."
     : lastKnown || contact === "missing" ? "A última posição conhecida pode estar desatualizada."
     : `Posição recebida às ${date(receivedAt)}.`;
-  const ecgStatus = !work.deviceId || ecg.status === "waiting" ? "ECG a aguardar dados"
+  const ecgStatus = !work.deviceId || ecg.status === "waiting" ? "A aguardar leitura"
     : ecg.status === "stale" ? "ECG sem leitura recente"
     : ecg.status === "valid" ? "ECG com leitura válida" : "ECG sem leitura válida";
   const ecgDetail = !work.deviceId ? "A aguardar associação do wearable."
-    : ecg.status === "waiting" ? "Ainda não foi recebida uma leitura desta tarefa."
+    : ecg.status === "waiting" ? "Ainda não foi recebida uma leitura deste trabalho."
     : `${ecg.status === "valid" && ecg.bpm != null ? `${ecg.bpm} BPM · ` : ""}Última leitura às ${date(ecg.receivedAt)}.`;
   const overdue = now >= Date.parse(work.expectedEndAt);
   const emergencies = alerts.filter((alert) => alert.sessionId === work.id && !alert.resolvedAt &&
@@ -212,14 +212,23 @@ export function ActiveWork({ work, device, tasks, alerts, telemetry = [], pendin
 
   return (
     <>
+      {emergencies.length > 0 && <section className="technician-card technician-emergency" role="alert" aria-labelledby="technician-active-emergencies">
+        <h2 id="technician-active-emergencies" className="technician-emergency-title"><BellRing size={20} aria-hidden="true" />{emergencies.length === 1 ? "Emergência ativa" : "Emergências ativas"}</h2>
+        {emergencies.map((alert) => <div className="technician-emergency-item" key={alert.id}>
+          <strong>{alert.kind === "manual_sos" ? "SOS manual" : "Emergência automática"}</strong>
+          <p>{date(alert.createdAt)} · {alert.acknowledged ? "Acompanhada pelo operador" : "A aguardar acompanhamento do operador"}</p>
+        </div>)}
+      </section>}
       <section className="technician-card technician-active" aria-labelledby="active-work-title">
         <div className="technician-active-heading">
           <div>
-            <h1 id="active-work-title" tabIndex={-1} ref={heading}>Tarefa a decorrer</h1>
+            <h1 id="active-work-title" tabIndex={-1} ref={heading}>Trabalho a decorrer</h1>
             <p><strong>{taskName(tasks, work.task)}</strong> · {work.site}</p>
           </div>
-          <span className={`badge ${overdue ? "work-badge-warning" : "good"}`}>{overdue ? "Em atraso" : "Em curso"}</span>
-          <SourceBadge source={work.deviceSource ?? device?.source} />
+          <div className="technician-work-status">
+            <span className={`badge ${overdue ? "work-badge-warning" : "good"}`}>{overdue ? "Em atraso" : "Em curso"}</span>
+            <SourceBadge source={work.deviceSource ?? device?.source} />
+          </div>
         </div>
         <div className="technician-summary">
           <div className="technician-metric">
@@ -227,7 +236,7 @@ export function ActiveWork({ work, device, tasks, alerts, telemetry = [], pendin
             <div>
               <h2>Tempo restante</h2>
               <strong className="technician-countdown" role="timer" aria-label="Tempo restante">{remainingTime(work.expectedEndAt, now)}</strong>
-              <p>{overdue ? "O tempo previsto terminou." : `Fim previsto às ${date(work.expectedEndAt)}`}</p>
+              <p>{overdue ? "O tempo previsto terminou." : <>Fim previsto: <time dateTime={work.expectedEndAt}>{formatWorkEnd(work.expectedEndAt)}</time></>}</p>
             </div>
           </div>
           <div className="technician-metric" role="status">
@@ -242,7 +251,7 @@ export function ActiveWork({ work, device, tasks, alerts, telemetry = [], pendin
       <section className="technician-card technician-checks" aria-labelledby="wearable-checks-title">
         <div className="technician-checks-heading">
           <h2 id="wearable-checks-title">Verificação do wearable</h2>
-          <p>Estado das comunicações e dos sensores nesta tarefa.</p>
+          <p>Estado das comunicações e dos sensores neste trabalho.</p>
         </div>
         <div className="technician-checks-grid">
           <div className="technician-check">
@@ -254,7 +263,7 @@ export function ActiveWork({ work, device, tasks, alerts, telemetry = [], pendin
               </strong>
               <p>{!work.deviceId ? "A aguardar associação do wearable."
                 : lastSeen ? `Último contacto às ${date(lastSeen)}. Limite: ${contactMissingMinutes} min.`
-                  : "Ainda não foi recebido um contacto nesta tarefa."}</p>
+                  : "Ainda não foi recebido um contacto neste trabalho."}</p>
             </div>
           </div>
           <div className="technician-check">
@@ -262,7 +271,7 @@ export function ActiveWork({ work, device, tasks, alerts, telemetry = [], pendin
             <div>
               <h3>GPS</h3>
               <strong className={work.deviceId && (lastKnown || gps?.valid === false || contact === "missing") ? "technician-check-warning" : ""}>
-                {work.deviceId ? gpsStatus : "GPS a aguardar dados"}
+                {work.deviceId ? gpsStatus : "A aguardar fix"}
               </strong>
               <p>{gpsDetail}</p>
             </div>
@@ -289,19 +298,20 @@ export function ActiveWork({ work, device, tasks, alerts, telemetry = [], pendin
       </section>
       <section className="technician-card" aria-labelledby="work-actions-title">
         <h2 id="work-actions-title">Gestão do trabalho</h2>
-        <div className="technician-active-actions">
-          <label htmlFor="work-task-change">Mudar tipo de trabalho
-            <TaskSelect id="work-task-change" tasks={tasks} value={work.task} disabled={pending}
-              onChange={(task) => onAction("task", { task })} />
-          </label>
+        <div className="technician-field technician-task-change">
+          <label htmlFor="work-task-change">Mudar tipo de trabalho</label>
+          <TaskSelect id="work-task-change" tasks={tasks} value={work.task} disabled={pending}
+            onChange={(task) => onAction("task", { task })} />
+        </div>
+        <div className="technician-active-actions" role="group" aria-label="Ações do trabalho">
           <button disabled={pending} onClick={() => onAction("extend", { minutes: 30 })}>Prolongar 30 minutos</button>
-          <button disabled={pending} aria-expanded={confirmFinish} onClick={() => setConfirmFinish(true)}>Terminar trabalho</button>
+          <button className="technician-destructive" disabled={pending} aria-expanded={confirmFinish} aria-controls={confirmFinish ? "work-finish-confirmation" : undefined} onClick={() => setConfirmFinish(true)}>Terminar trabalho</button>
         </div>
         {confirmFinish && (
-          <div className="technician-confirm" role="group" aria-label="Confirmação do fim do trabalho">
-            <p>Queres terminar esta tarefa?</p>
+          <div id="work-finish-confirmation" className="technician-confirm" role="group" aria-label="Confirmação do fim do trabalho">
+            <p>Queres terminar este trabalho?</p>
             <button onClick={() => setConfirmFinish(false)}>Continuar trabalho</button>
-            <button className="primary" disabled={pending} onClick={() => {
+            <button className="technician-destructive" disabled={pending} onClick={() => {
               setConfirmFinish(false);
               onAction("finish");
             }}>Confirmar fim</button>
@@ -312,16 +322,10 @@ export function ActiveWork({ work, device, tasks, alerts, telemetry = [], pendin
           {work.events.map((event) => <p key={event.id}>{date(event.at)} · {event.detail}</p>)}
         </details>}
       </section>
-      <section className="technician-card" aria-labelledby="technician-emergencies">
+      {emergencies.length === 0 && <section className="technician-card" aria-labelledby="technician-emergencies">
         <h2 id="technician-emergencies">Emergências do wearable</h2>
-        {emergencies.length === 0 && <p>Sem emergências ativas nesta tarefa.</p>}
-        {emergencies.map((alert) => (
-          <div className="technician-alert" key={alert.id}>
-            <strong>{alert.kind === "manual_sos" ? "SOS manual" : "Emergência automática"}</strong>
-            <p>{date(alert.createdAt)} · {alert.acknowledged ? "Acompanhada pelo operador" : "A aguardar acompanhamento do operador"}</p>
-          </div>
-        ))}
-      </section>
+        <p>Sem emergências ativas neste trabalho.</p>
+      </section>}
     </>
   );
 }

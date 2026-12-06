@@ -2,13 +2,12 @@ import { useEffect, useMemo, useRef } from "react";
 import * as L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { sourceLabel } from "./SourceBadge.jsx";
+import { compactFieldMarkers } from "./operatorPresentation.js";
 import { enableMapWheelZoom } from "./mapWheelZoom.js";
 import { mapPositions, mapViewPlan, PORTUGAL_BOUNDS } from "./mapViewport.js";
 
 function framePortugal(instance) {
-  // Fractional zoom fits the mainland closely without the extra span of a whole zoom step.
-  const zoom = instance.getBoundsZoom(PORTUGAL_BOUNDS, false, [36, 48]);
-  instance.setView([39.55, -8.0], zoom, { animate: false });
+  instance.fitBounds(PORTUGAL_BOUNDS, { padding: [16, 16], animate: false });
 }
 
 function moveCamera(instance, target, animate = true) {
@@ -35,7 +34,7 @@ export function WearableMap({ devices, events, incidents, onSelect, selectedId, 
 
   useEffect(() => {
     if (!element.current) return;
-    const instance = L.map(element.current, { scrollWheelZoom: false, zoomSnap: .25 });
+    const instance = L.map(element.current, { scrollWheelZoom: false, zoomSnap: .1 });
     framePortugal(instance);
     map.current = instance;
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -62,6 +61,9 @@ export function WearableMap({ devices, events, incidents, onSelect, selectedId, 
     const instance = map.current;
     if (!instance) return;
     const layer = L.layerGroup().addTo(instance);
+    const updateDensity = () => element.current?.classList.toggle("is-dense", compactFieldMarkers(positions.length, instance.getZoom()));
+    updateDensity();
+    instance.on("zoomend", updateDensity);
     const active = new Set(incidents.filter((alert) => !alert.resolvedAt).map((alert) => alert.deviceId));
     for (const { device, point } of positions) {
       const emergency = active.has(device.id);
@@ -77,7 +79,7 @@ export function WearableMap({ devices, events, incidents, onSelect, selectedId, 
       markers.current.set(device.id, marker);
 
     }
-    return () => { layer.remove(); markers.current.clear(); };
+    return () => { instance.off("zoomend", updateDensity); layer.remove(); markers.current.clear(); };
   }, [positions, incidents, onSelect]);
 
   useEffect(() => {

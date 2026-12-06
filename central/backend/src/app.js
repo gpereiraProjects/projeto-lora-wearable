@@ -22,6 +22,7 @@ import {
 } from "./domain/contracts.js";
 import { enqueueResetNormal } from "./ttnDownlink.js";
 import { decodeTtnWearableUplink } from "./ttnUplink.js";
+import { wearableEventSchema } from "./wearable.js";
 import {
   deleteEnterpriseSimulation, forceSimulationEvent, recordSimulationAction, recordSimulationObservations, simulationJobForDevice,
   simulationStatus, startEnterpriseSimulation, stopEnterpriseSimulation,
@@ -142,23 +143,24 @@ export function createApplication(engine, store, auth, drone = new DroneAdapter(
   async function ingestTtnUplink(envelope) {
     let event;
     try {
-      event = decodeTtnWearableUplink(envelope);
+      event = wearableEventSchema.parse(decodeTtnWearableUplink(envelope));
     } catch (error) {
       throw Object.assign(error, { ttnReason: "invalid-payload" });
     }
+    const eventMetadata = { event_type: event.event_type, event_id: event.event_id };
     let accepted;
-    await change(() => {
-      const device = engine.devices.find((item) => item.source === "real" && !item.archived && item.devEui === event.devEui);
-      if (!device) throw Object.assign(new Error("DevEUI não associado a um wearable real"), { ttnReason: "unknown-device" });
-      try {
+    try {
+      await change(() => {
+        const device = engine.devices.find((item) => item.source === "real" && !item.archived && item.devEui === event.devEui);
+        if (!device) throw Object.assign(new Error("DevEUI não associado a um wearable real"), { ttnReason: "unknown-device" });
         accepted = engine.ingestWearable({ ...event, deviceId: device.id });
-      } catch (error) {
-        if (error instanceof ZodError) error.ttnReason = "invalid-payload";
-        throw error;
-      }
-      return accepted;
-    });
-    return { ok: true, duplicate: !accepted };
+        return accepted;
+      });
+    } catch (error) {
+      // O evento já é válido, mesmo que a identidade/persistência falhe depois.
+      throw Object.assign(error, eventMetadata);
+    }
+    return { ok: true, duplicate: !accepted, ...eventMetadata };
   }
   server.on("upgrade", (q, socket, head) => {
     if (

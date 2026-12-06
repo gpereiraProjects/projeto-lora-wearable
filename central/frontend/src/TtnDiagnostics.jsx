@@ -2,6 +2,7 @@ import { CustomSelect } from "./CustomSelect.jsx";
 import { useState } from "react";
 import { date } from "./client.js";
 import { identityAction } from "./ttnIdentity.js";
+import { mqttEventLabel } from "./eventLabels.js";
 
 const connectionLabel = {
   disabled: "MQTT desativado",
@@ -148,6 +149,7 @@ export function TtnMqttLog({ diagnostics, devices = [], onIdentityAction }) {
             <th scope="col">Dispositivo TTN</th>
             <th scope="col">DevEUI</th>
             <th scope="col">FPort</th>
+            <th scope="col">Evento</th>
             <th scope="col">Resultado</th>
             <th scope="col">Motivo</th>
           </tr></thead>
@@ -157,6 +159,7 @@ export function TtnMqttLog({ diagnostics, devices = [], onIdentityAction }) {
               <td>{entry.ttnDeviceId ? <span className="operator-identifier">{entry.ttnDeviceId}</span> : "—"}</td>
               <td>{entry.devEui ? <code className="operator-identifier">{entry.devEui}</code> : "—"}</td>
               <td>{entry.fPort ?? "—"}</td>
+              <td className="operator-mqtt-event">{mqttEventLabel(entry)}</td>
               <td><span className={statusClass[entry.status] ?? "badge"}>{uplinkStatus[entry.status]}</span></td>
               <td>{rejectionReason[entry.reason] ?? "—"}
                 <IdentityActionButton uplink={entry} devices={devices} onIdentityAction={onIdentityAction} />

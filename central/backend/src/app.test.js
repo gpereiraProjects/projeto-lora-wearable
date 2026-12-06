@@ -138,7 +138,7 @@ test("ingestão TTN associa os eventos FPort 3 ao dispositivo registado pelo Dev
     const alarm = "010202030000002a00000000024edafcff748b9c76480200";
     const reset = "010500030000002a00000000024edafcff748b9c76480200";
     await assert.rejects(receive(heartbeat, "1111111111111111"), /DevEUI não associado/);
-    assert.deepEqual(await receive(heartbeat), { ok: true, duplicate: false });
+    assert.deepEqual(await receive(heartbeat), { ok: true, duplicate: false, event_type: "heartbeat", event_id: null });
     assert.equal(f.engine.telemetry.at(-1).deviceId, device.id);
     assert.equal(f.engine.telemetry.at(-1).bpm_mean, 72);
     await receive(cancelled);
@@ -146,7 +146,7 @@ test("ingestão TTN associa os eventos FPort 3 ao dispositivo registado pelo Dev
     assert.equal(f.engine.alerts.length, 0);
 
     await receive(alarm);
-    assert.deepEqual(await receive(alarm), { ok: true, duplicate: true });
+    assert.deepEqual(await receive(alarm), { ok: true, duplicate: true, event_type: "automatic_alarm", event_id: 42 });
     assert.equal(f.engine.alerts.length, 1);
     const incident = f.engine.alerts[0];
     assert.equal(incident.eventId, 42);
@@ -205,15 +205,28 @@ test("uplink MQTT TTN cria uma emergência real uma única vez", async () => {
     assert.equal(diagnostics.connection, "subscribed");
     assert.equal(diagnostics.lastUplink.status, "accepted");
     assert.equal(diagnostics.lastAccepted.devEui, devEui);
+    assert.equal(diagnostics.lastAccepted.event_type, "automatic_alarm");
+    assert.equal(diagnostics.lastAccepted.event_id, 42);
+    const state = await (await f.call("state", undefined, operator)).json();
+    const latest = state.devices.find((item) => item.id === device.id).latest;
+    assert.equal(latest.bpm_valid, true);
+    assert.equal(latest.bpm_mean, 118);
+    assert.equal(latest.bpm_reference, 72);
     assert.equal(await readDiagnostics(technician), undefined);
     const unknown = { ...envelope, end_device_ids: { ...envelope.end_device_ids, dev_eui: "1111111111111111" } };
     client.emit("message", topic, Buffer.from(JSON.stringify(unknown)));
     await new Promise(setImmediate);
-    assert.equal((await readDiagnostics(operator)).lastRejected.reason, "unknown-device");
+    const unknownReport = (await readDiagnostics(operator)).lastRejected;
+    assert.equal(unknownReport.reason, "unknown-device");
+    assert.equal(unknownReport.event_type, "automatic_alarm");
+    assert.equal(unknownReport.event_id, 42);
     const invalid = { ...envelope, uplink_message: { f_port: 3, frm_payload: "AQ==" } };
     client.emit("message", topic, Buffer.from(JSON.stringify(invalid)));
     await new Promise(setImmediate);
-    assert.equal((await readDiagnostics(operator)).lastRejected.reason, "invalid-payload");
+    const invalidReport = (await readDiagnostics(operator)).lastRejected;
+    assert.equal(invalidReport.reason, "invalid-payload");
+    assert.equal(invalidReport.event_type, null);
+    assert.equal(invalidReport.event_id, null);
     assert.equal(f.engine.alerts[0].deviceId, device.id);
     assert.equal(f.engine.alerts[0].createdAt, envelope.received_at);
     client.emit("message", topic, Buffer.from(JSON.stringify(envelope)));
@@ -221,6 +234,8 @@ test("uplink MQTT TTN cria uma emergência real uma única vez", async () => {
     assert.equal(f.engine.alerts.length, 1);
     const afterDuplicate = await readDiagnostics(operator);
     assert.equal(afterDuplicate.lastUplink.status, "duplicate");
+    assert.equal(afterDuplicate.lastUplink.event_type, "automatic_alarm");
+    assert.equal(afterDuplicate.lastUplink.event_id, 42);
     assert.deepEqual(afterDuplicate.lastAccepted, diagnostics.lastAccepted);
     assert.deepEqual(afterDuplicate.counts, { received: 4, accepted: 1, rejected: 2, duplicate: 1 });
     assert.deepEqual(afterDuplicate.log.map(({ status }) => status), ["duplicate", "rejected", "rejected", "accepted"]);

@@ -51,9 +51,10 @@ export function startTtnMqtt({ ingest, onDiagnostics = () => {}, env = process.e
   let connectionAttempt = 0;
   let uplinkSequence = 0;
 
-  function reportUplink(uplink, status, reason = null) {
+  function reportUplink(uplink, status, reason = null, event = null) {
     if (stopped) return;
-    const report = { ...uplink, status, reason };
+    const report = { ...uplink, status, reason,
+      event_type: event?.event_type ?? null, event_id: event?.event_id ?? null };
     const { log } = diagnostics;
     const counts = { ...diagnostics.counts, received: uplinkSequence };
     if (status !== "processing") counts[status]++;
@@ -120,9 +121,9 @@ export function startTtnMqtt({ ingest, onDiagnostics = () => {}, env = process.e
 
     reportUplink(uplink, "processing");
     void Promise.resolve().then(() => ingest(envelope)).then(
-      (result) => reportUplink(uplink, result?.duplicate ? "duplicate" : "accepted"),
+      (result) => reportUplink(uplink, result?.duplicate ? "duplicate" : "accepted", null, result),
       (error) => {
-        reportUplink(uplink, "rejected", error.ttnReason ?? "ingest-failed");
+        reportUplink(uplink, "rejected", error.ttnReason ?? "ingest-failed", error);
         logger.error("Uplink MQTT TTN rejeitado:", error.message);
       },
     );

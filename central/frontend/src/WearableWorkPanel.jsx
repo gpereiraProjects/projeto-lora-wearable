@@ -3,6 +3,9 @@ import { date } from "./client.js";
 import { formatWorkLocation, taskName, wearableAssociation } from "./work.js";
 import { SourceBadge } from "./SourceBadge.jsx";
 import { WorkMap } from "./WorkMap.jsx";
+import { compactSimId, shortDateTime, workDateRange } from "./operatorPresentation.js";
+import { useOperatorList } from "./useOperatorList.js";
+import { RecordPagination } from "./RecordWindowControls.jsx";
 import { OperatorActionFeedback } from "./OperatorActionFeedback.jsx";
 
 function WearableAssignment({ work, technician, devices, tasks, onAssign, busy, status }) {
@@ -10,7 +13,7 @@ function WearableAssignment({ work, technician, devices, tasks, onAssign, busy, 
   const [showMap, setShowMap] = useState(false);
   const candidates = work.associationCandidates;
   const selected = candidates.find(candidate => candidate.deviceId === selectedId);
-  const technicianName = technician?.name ?? work.technicianId;
+  const technicianName = technician?.name ?? compactSimId(work.technicianId);
 
   return <article className="wearable-card operator-assignment-card">
     <div className="wearable-card-heading">
@@ -38,7 +41,7 @@ function WearableAssignment({ work, technician, devices, tasks, onAssign, busy, 
               onChange={() => setSelectedId(candidate.deviceId)} />
             <span>
               <strong>{device?.name ?? candidate.deviceId}</strong>
-              <small><span className="operator-identifier">{candidate.deviceId}</span> · {candidate.distanceMetres} m do ponto marcado</small>
+              <small><span className="operator-identifier" title={candidate.deviceId}>{compactSimId(candidate.deviceId)}</span> · {candidate.distanceMetres} m do ponto marcado</small>
               <small>Heartbeat usado · {date(candidate.position.received_at)}</small>
             </span>
           </label>;
@@ -66,19 +69,30 @@ export function WearableAssignmentPanel({ sessions, technicians, devices, tasks,
   </section>;
 }
 
-export function WearableWorkPanel({ sessions, technicians, devices, tasks, now, ended = false, headingLevel = 2, footer }) {
+export function WearableWorkPanel({ sessions, technicians, devices, tasks, now, ended = false, headingLevel = 2, footer, scope = "" }) {
   const headingId = useId();
   const Heading = `h${headingLevel}`;
   const visible = sessions.filter((work) => Boolean(work.endedAt) === ended)
     .sort((a, b) => ended ? Date.parse(b.endedAt) - Date.parse(a.endedAt) : Date.parse(a.expectedEndAt) - Date.parse(b.expectedEndAt));
 
+  const list = useOperatorList(visible, { limit: 12, scope, text: (work) =>
+    `${technicians.get(work.technicianId)?.name ?? work.technicianId} ${work.site ?? ""} ${devices.get(work.deviceId)?.name ?? ""} ${work.deviceId ?? ""} ${compactSimId(work.deviceId)}`,
+  });
+  const rows = ended ? visible : list.items;
   return (
     <section className="panel wearable-panel operator-work-panel" aria-labelledby={headingId}>
-      <Heading id={headingId}>{ended ? "Trabalhos terminados" : "Trabalhos em curso"}</Heading>
+      <Heading id={headingId}>{ended ? "Trabalhos terminados" : `Trabalhos em curso (${visible.length})`}</Heading>
+      {!ended && <div className="operator-list-toolbar">
+        <label htmlFor={`${headingId}-search`}>Pesquisar trabalhos
+          <input id={`${headingId}-search`} type="search" value={list.query} placeholder="Por técnico, local ou wearable" onChange={(event) => list.setQuery(event.target.value)} />
+        </label>
+        <p role="status">{list.total} de {visible.length} trabalhos · {list.items.length} nesta página</p>
+      </div>}
+      {!ended && visible.length > 0 && !list.total && <p className="operator-empty">Nenhum trabalho corresponde à pesquisa.</p>}
       {!visible.length && <p>{ended ? "Sem trabalhos terminados para este filtro." : "Sem trabalhos em curso para este filtro."}</p>}
       {visible.length > 0 && (
         <div className="wearable-grid operator-work-grid">
-          {visible.map((work) => {
+          {rows.map((work) => {
             const technician = technicians.get(work.technicianId);
             const device = devices.get(work.deviceId);
             const association = wearableAssociation(work, device);
@@ -86,17 +100,17 @@ export function WearableWorkPanel({ sessions, technicians, devices, tasks, now, 
             return (
               <article className="wearable-card operator-work-card" key={work.id} data-overdue={!ended && Date.parse(work.expectedEndAt) <= now || undefined}>
                 <div className="wearable-card-heading">
-                  <strong>{technician?.name ?? work.technicianId}</strong>
+                  <strong title={technician ? undefined : work.technicianId}>{technician?.name ?? compactSimId(work.technicianId)}</strong>
                   <SourceBadge source={work.deviceSource ?? device?.source} />
                   {!ended && Date.parse(work.expectedEndAt) <= now && <span className="badge work-badge-warning">Em atraso</span>}
                 </div>
                 <small>{taskName(tasks, work.task)} · {work.site}</small>
                 {work.plannedLocation && <small>Ponto marcado: <span className="operator-identifier">{formatWorkLocation(work.plannedLocation)}</span></small>}
-                <small>Início: {date(work.startedAt)} · Fim previsto: {date(work.expectedEndAt)}</small>
-                {ended && <small>Fim: {date(work.endedAt)}</small>}
+                <small className="operator-work-dates" title="Início → fim previsto">{workDateRange(work.startedAt, work.expectedEndAt)}</small>
+                {ended && <small>Fim: {shortDateTime(work.endedAt)}</small>}
                 <div>
                   <span className={`badge ${ended ? "work-badge-neutral" : work.deviceId ? "good" : "work-badge-warning"}`}>{association.label}</span>
-                  <small>{association.detail}{work.deviceId && device?.name && device.name !== work.deviceId ? <> · <span className="operator-identifier">{work.deviceId}</span></> : ""}</small>
+                  <small><span title={work.deviceId ?? undefined}>{ended && !work.deviceId ? "Sem wearable associado durante o trabalho." : compactSimId(association.detail)}</span>{work.deviceId && device?.name && device.name !== work.deviceId ? <> · <span className="operator-identifier" title={work.deviceId}>{compactSimId(work.deviceId)}</span></> : ""}</small>
                 </div>
                 {assignment && <details className="operator-details">
                   <summary>Registo da atribuição</summary>
@@ -107,6 +121,7 @@ export function WearableWorkPanel({ sessions, technicians, devices, tasks, now, 
           })}
         </div>
       )}
+      {!ended && <RecordPagination value={list} onChange={list.setPage} label="trabalhos em curso" />}
       {footer}
     </section>
   );

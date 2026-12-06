@@ -4,7 +4,7 @@ import { ArrowRight, BellRing, Check, Circle, ClockAlert, Copy, Diamond, MapPin,
 import { date } from "./client.js";
 import { WearableMap } from "./WearableMap.jsx";
 import { sourceLabel } from "./SourceBadge.jsx";
-import { duration, elapsedSeconds, fieldPosition, overviewIndex, overviewStatus } from "./overviewTelemetry.js";
+import { duration, elapsedSeconds, fieldHeartRate, fieldPosition, overviewIndex, overviewStatus } from "./overviewTelemetry.js";
 
 export function Origin({ source }) {
   return <span className="lg-origin">
@@ -49,6 +49,7 @@ export function OperatorOverview({
   const selected = devicesById.get(selection.id) ?? devices[0];
   const latest = index.latest.get(selected?.id);
   const position = fieldPosition(latest, now);
+  const heartRate = fieldHeartRate(selected, latest);
   const selectedIncident = open.find((incident) => incident.deviceId === selected?.id);
   const activeWork = [...sessions.values()].find((work) => work.deviceId === selected?.id && !work.endedAt);
   const work = sessions.get(selectedIncident?.sessionId) ?? activeWork;
@@ -84,7 +85,7 @@ export function OperatorOverview({
 
       <section className="lg-inspection" aria-labelledby="field-inspection-heading">
         <div className="lg-section-heading">
-          <div><h2 id="field-inspection-heading">Inspeção do wearable</h2>
+          <div><div className="lg-inspection-title-line"><h2 id="field-inspection-heading">Inspeção do wearable</h2>{selected && <Origin source={selected.source} />}</div>
             <p>{selected ? `${technician?.name ?? "Técnico não associado"} · ${selectedIncident?.site ?? work?.site ?? "Local de trabalho indisponível"}` : "Sem wearables nesta origem."}</p>
           </div>
           {selected && <label className="lg-inspection-selector"><span className="sr-only">Wearable</span>
@@ -101,8 +102,11 @@ export function OperatorOverview({
             <div><dt>GPS</dt>
               {position.valid ? <><dd className="lg-data">{position.coordinates}</dd><dd className="lg-inspection-note">{position.fix}{position.age != null && <> · <span className="lg-number">idade do fix: {duration(position.age)}</span></>}</dd></> : <dd>{position.fix}</dd>}
             </div>
+            <div><dt>Frequência cardíaca</dt>
+              <dd>{heartRate.valid ? <strong className="lg-number">{heartRate.label}</strong> : heartRate.label}</dd>
+              {heartRate.note && <dd className="lg-inspection-note">{heartRate.note}</dd>}
+            </div>
             <DeviceIdentity key={selected.id} value={selected.devEui} source={selected.source} />
-            <div><dt>Origem</dt><dd><Origin source={selected.source} /></dd></div>
           </dl>
           <div className="lg-inspection-actions">
             <span>Seleciona um marcador ou escolhe um wearable para inspecionar.</span>

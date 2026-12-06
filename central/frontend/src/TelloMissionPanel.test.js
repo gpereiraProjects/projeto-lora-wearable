@@ -54,3 +54,17 @@ test("destination uses the labelled custom combobox, preserves numeric IDs and e
   assert.doesNotMatch(html, /invalid-destination/);
   assert.match(html, /39\.550000, -8\.000000/);
 });
+
+test("manual controls retain nine commands in three named groups and destinations use human context", () => {
+  const html = render({
+    incidents: [{ id: "raw-alert-id", kind: "automatic_alarm", technicianId: "t1", site: "Ponte de Lima", createdAt: "2026-12-06T22:33:00Z", location: { latitude: 40, longitude: -8 } }],
+    technicians: new Map([["t1", { name: "Leonor Martins" }]]),
+  });
+  assert.equal([...html.matchAll(/<fieldset class="tello-command-group"/g)].length, 3);
+  for (const label of ["Voo / ligação", "Deslocação", "Altitude"]) assert.ok(html.includes(`<legend>${label}</legend>`));
+  assert.match(html, /Leonor Martins · Ponte de Lima · Alarme automático/);
+  assert.match(html, /value="raw-alert-id"/);
+  const altitude = html.match(/<legend>Altitude<\/legend>(.*?)<\/fieldset>/s)[1];
+  assert.match(altitude, /data-tello-action="up_20"/);
+  assert.match(altitude, /data-tello-action="down_20"/);
+});

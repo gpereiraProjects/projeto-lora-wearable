@@ -6,12 +6,17 @@ import { SourceBadge } from "./SourceBadge.jsx";
 import { TtnDiagnostics, TtnMqttLog } from "./TtnDiagnostics.jsx";
 import { normalizeDevEui } from "./devEui.js";
 import { OperatorActionFeedback } from "./OperatorActionFeedback.jsx";
+import { compactSimId } from "./operatorPresentation.js";
+import { useOperatorList } from "./useOperatorList.js";
+import { RecordPagination } from "./RecordWindowControls.jsx";
 import { identityAction } from "./ttnIdentity.js";
 
 export function OperatorDevices({
   devices, mode, contactMinutes, lastFor, contactStatus, busyFor, statusFor, onAction, ttnDiagnostics,
   technicians = [], sessions = [], alerts = [], onDelete,
 }) {
+  const list = useOperatorList(devices, { limit: 18, scope: mode, text: (device) => `${device.name} ${device.id} ${compactSimId(device.id)} ${device.devEui ?? ""}` });
+  const searchId = useId();
   const dialog = useRef(null);
   const deleteDialog = useRef(null);
   const cancelDelete = useRef(null);
@@ -94,6 +99,7 @@ export function OperatorDevices({
     const target = identityAction(uplink, devices);
     if (!target) return;
     pendingDevEui.current = target.deviceId ? "" : target.devEui;
+    if (target.deviceId) list.reveal((device) => device.id === target.deviceId);
     setIdentityTarget(target);
     setView("devices");
   }
@@ -168,11 +174,15 @@ export function OperatorDevices({
           <button ref={addDevice} type="button" className="primary" aria-haspopup="dialog" onClick={() => openModal("registration")}>+ Dispositivo</button>
         </div>
       </div>
-      {devices.length ? <div className="operator-device-grid">
-        {devices.map((device) => (
+      <div className="operator-list-toolbar">
+        <label htmlFor={searchId}>Pesquisar wearables<input id={searchId} type="search" placeholder="Por nome, ID ou DevEUI" value={list.query} onChange={(event) => list.setQuery(event.target.value)} /></label>
+        <p role="status">{list.total} de {devices.length} wearables · {list.items.length} nesta página</p>
+      </div>
+      {list.total ? <div className="operator-device-grid">
+        {list.items.map((device) => (
           <article className="wearable-card operator-device-card" key={device.id}>
             <div className="wearable-card-heading"><strong>{device.name}</strong><SourceBadge source={device.source} /></div>
-            <small><span className="operator-identifier">{device.id}</span></small>
+            <small><span className="operator-identifier" title={device.id}>{compactSimId(device.id)}</span></small>
             <p>{contactStatus(device)}<br /><small>Último contacto · {date(lastFor(device.id))}</small></p>
             {device.source === "real" && <>
               <small>DevEUI · {device.devEui ? <span className="operator-identifier">{device.devEui}</span> : "Por associar"}</small>
@@ -197,7 +207,8 @@ export function OperatorDevices({
             </button>
           </article>
         ))}
-      </div> : <p className="operator-empty">Sem dispositivos registados neste modo.</p>}
+      </div> : <p className="operator-empty">{devices.length ? "Nenhum wearable corresponde à pesquisa." : "Sem dispositivos registados neste modo."}</p>}
+      <RecordPagination value={list} onChange={list.setPage} label="wearables" />
     </section>
     <dialog ref={deleteDialog} className="operator-device-dialog" aria-labelledby={deleteTitleId} aria-describedby={deleteDescriptionId}
       onCancel={(event) => { if (deleteBusy) event.preventDefault(); else setDeleteTarget(null); }}>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { overviewIndex, elapsedSeconds, duration, fieldPosition, overviewStatus } from "./overviewTelemetry.js";
+import { overviewIndex, elapsedSeconds, duration, fieldHeartRate, fieldPosition, overviewStatus } from "./overviewTelemetry.js";
 
 test("the consolidated contact reading uses a later SOS instead of repeating an older heartbeat", () => {
   const heartbeat = { deviceId: "A", event_type: "heartbeat", received_at: "2026-12-05T14:30:00Z" };
@@ -40,4 +40,15 @@ test("an emergency wins over confirmed contact; lack of alarm alone never implie
   assert.equal(overviewStatus({}, null, "A aguardar primeiro contacto").tone, "neutral");
   assert.equal(overviewStatus({}, null, "Contacto em falta").tone, "warning");
   assert.equal(overviewStatus({ simulation: { paused: true } }, null, "Contacto interrompido (simulado)").tone, "warning");
+});
+
+test("cardiac inspection uses the latest message without reusing an older valid BPM", () => {
+  const heartbeat = { deviceId: "A", received_at: "2026-12-06T14:30:00Z", bpm_valid: true, bpm_mean: 74, bpm_reference: 72 };
+  const invalidSos = { deviceId: "A", received_at: "2026-12-06T14:31:00Z", bpm_valid: false, bpm_mean: null, bpm_reference: null };
+  const device = { id: "A", lastSeen: invalidSos.received_at, latest: invalidSos };
+  assert.equal(fieldHeartRate(device, overviewIndex([device], [heartbeat]).latest.get("A")).label, "Sem leitura válida");
+  assert.equal(fieldHeartRate({ lastSeen: heartbeat.received_at }, { ...heartbeat, bpm_reference: null }).note, "válido na mensagem");
+  for (const bpm_mean of [null, 0, NaN, undefined]) {
+    assert.equal(fieldHeartRate(device, { ...heartbeat, bpm_mean }).label, "Sem leitura válida");
+  }
 });

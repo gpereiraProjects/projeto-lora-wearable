@@ -2,12 +2,18 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import * as L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { api, date } from "./client.js";
+import { telloDestinationLabel } from "./operatorPresentation.js";
 import { CustomSelect } from "./CustomSelect.jsx";
 import {
   createTelloController, initialTelloState, telloAvailability, telloCommands,
   telloGpsView, telloShortcut, validMissionLocation,
 } from "./telloControl.js";
 
+const controlGroups = [
+  { label: "Voo / ligação", actions: ["takeoff", "land", "stop"], connection: true },
+  { label: "Deslocação", actions: ["forward_20", "back_20", "left_20", "right_20"] },
+  { label: "Altitude", actions: ["up_20", "down_20"] },
+];
 const openDialogSelector = 'dialog[open], [role="dialog"]:not([hidden]):not([aria-hidden="true"]), [role="alertdialog"]:not([hidden]):not([aria-hidden="true"])';
 
 function MissionMap({ drone, fresh, target }) {
@@ -46,7 +52,7 @@ function MissionMap({ drone, fresh, target }) {
   </>;
 }
 
-export function TelloMissionPanel({ drones = [], incidents = [], connected = false }) {
+export function TelloMissionPanel({ drones = [], incidents = [], connected = false, technicians = new Map(), sessions = new Map(), devices = new Map() }) {
   const [view, setView] = useState(initialTelloState), [selectedId, setSelectedId] = useState("");
   const [confirmation, setConfirmation] = useState(null), [, setTick] = useState(0);
   const requests = useRef(null), consoleRef = useRef(null), dialog = useRef(null), cancelButton = useRef(null);
@@ -137,17 +143,25 @@ export function TelloMissionPanel({ drones = [], incidents = [], connected = fal
       </div>
     </div>
     <div className="tello-mission-controls">
-      <CustomSelect label="Alerta de destino" value={target?.id ?? ""} disabled={pending || Boolean(confirmation)} onChange={(event) => setSelectedId(event.target.value)}>
+      <CustomSelect label="Alerta de destino" title={target ? String(target.id) : undefined} value={target?.id ?? ""} disabled={pending || Boolean(confirmation)} onChange={(event) => setSelectedId(event.target.value)}>
         {!targets.length && <option value="">Sem alerta com GPS válido</option>}
-        {targets.map((incident) => <option value={incident.id} key={incident.id}>{incident.id} · {date(incident.createdAt)}</option>)}
+        {targets.map((incident) => <option value={incident.id} key={incident.id}>{telloDestinationLabel(incident, { technicians, sessions, devices })}</option>)}
       </CustomSelect>
       <dl className="tello-gateway-values"><div><dt>Gateway</dt><dd className={status?.host ? "operator-identifier" : undefined}>{status?.configured ? status.host : "Não configurado"}</dd></div>
         <div><dt>Bateria Tello{!availability.connected && status?.batteryPercent != null ? " (última leitura)" : ""}</dt><dd>{status?.batteryPercent == null ? "Não disponível" : `${status.batteryPercent}%`}</dd></div>
         <div><dt>Última resposta</dt><dd>{date(status?.lastSeen)}</dd></div>
       </dl>
-      <div className="operator-buttons tello-command-actions" aria-busy={pending}>
-        <button type="button" disabled={pending || Boolean(confirmation)} onClick={() => { void requests.current?.execute("probe"); }}>{view.pending === "probe" ? "A testar ligação…" : "Testar ligação Tello"}</button>
-        {telloCommands.map(([action, label]) => <button type="button" key={action} data-tello-action={action} aria-haspopup="dialog" disabled={!availability.enabled || Boolean(confirmation)} onClick={(event) => openCommand(action, event.currentTarget)}>{view.pending === action ? `${label} — a enviar…` : label}</button>)}
+      <div className="tello-command-actions tello-command-groups" aria-busy={pending}>
+        {controlGroups.map((group) => <fieldset className="tello-command-group" key={group.label}>
+          <legend>{group.label}</legend>
+          <div className="tello-command-pair">
+            {group.connection && <button className="tello-connection-action" type="button" disabled={pending || Boolean(confirmation)} onClick={() => { void requests.current?.execute("probe"); }}>{view.pending === "probe" ? "A testar ligação." : "Testar ligação Tello"}</button>}
+            {group.actions.map((action) => {
+              const label = telloCommands.find(([key]) => key === action)[1];
+              return <button type="button" key={action} data-tello-action={action} aria-haspopup="dialog" disabled={!availability.enabled || Boolean(confirmation)} onClick={(event) => openCommand(action, event.currentTarget)}>{view.pending === action ? `${label} — a enviar.` : label}</button>;
+            })}
+          </div>
+        </fieldset>)}
       </div>
       {!availability.fresh && <p className="drone-notice orange">{view.phase === "loading" ? "A consultar o gateway." : "Estado do gateway desatualizado ou indisponível. Os últimos dados podem estar desatualizados."} Os comandos ficam bloqueados até existir uma atualização válida.</p>}
       {availability.fresh && !availability.connected && <p className="drone-notice orange">Ligação recente ao Tello não confirmada. Testa a ligação antes de comandar.</p>}

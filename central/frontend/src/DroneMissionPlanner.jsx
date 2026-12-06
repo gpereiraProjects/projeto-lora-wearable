@@ -63,8 +63,8 @@ export function DroneMissionPlanner({ position, validPosition, online, now }) {
       {error && <p className="error" role="alert">{error}</p>}
       {!currentReview ? <form onSubmit={create} className="form-stack">
         <div className="drone-destination-fields">
-          <label>Latitude do destino<input className="operator-identifier" type="number" step="any" min="-90" max="90" required value={latitude} disabled={busy} onChange={e => setLatitude(e.target.value)} /></label>
-          <label>Longitude do destino<input className="operator-identifier" type="number" step="any" min="-180" max="180" required value={longitude} disabled={busy} onChange={e => setLongitude(e.target.value)} /></label>
+          <label>Latitude do destino<input className="operator-identifier" type="number" step="any" min="-90" max="90" placeholder="Ex.: 40.6140" required value={latitude} disabled={busy} onChange={e => setLatitude(e.target.value)} /></label>
+          <label>Longitude do destino<input className="operator-identifier" type="number" step="any" min="-180" max="180" placeholder="Ex.: -7.9120" required value={longitude} disabled={busy} onChange={e => setLongitude(e.target.value)} /></label>
           <label>Altitude relativa (m)<input type="number" step="0.1" min="2" max="50" required value={altitude} disabled={busy} onChange={e => setAltitude(e.target.value)} /></label>
         </div>
         <p>Distância ao drone: {distance === null ? "seleciona um destino válido" : `${Math.round(distance)} m`}{distance > 500 && <span className="orange"> · fora do limite de 500 m</span>}</p>
