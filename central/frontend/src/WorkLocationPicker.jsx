@@ -9,22 +9,22 @@ export function WorkLocationPicker({ coordinates, point, onChange, focusRevision
 
   return (
     <div className="work-location-picker">
-      <strong>Localização do trabalho</strong>
+      <h2>Localização do trabalho</h2>
       <p id="work-location-help">Clica ou toca no mapa, usa a localização atual ou introduz as coordenadas. Roda para cima para aproximar e para baixo para afastar.</p>
       <button type="button" className="work-use-location" disabled={locating} onClick={onCurrentLocation}>{locating ? "A obter localização…" : "Usar a minha localização atual"}</button>
       {geoError && <p className="technician-error" role="alert">{geoError} Podes marcar o ponto no mapa ou introduzir coordenadas abaixo.</p>}
-      <WorkMap point={point} onSelect={select} focusRevision={focusRevision} label="Mapa para selecionar o local de trabalho" description="work-location-help" />
+      <WorkMap variant="engineering" point={point} onSelect={select} focusRevision={focusRevision} label="Mapa para selecionar o local de trabalho" description="work-location-help" />
       <fieldset className="work-coordinate-entry">
         <legend>Ou introduzir coordenadas manualmente</legend>
         <div className="work-coordinate-fields">
           <label>
             Latitude
-            <input inputMode="decimal" value={coordinates.latitude}
+            <input className="lg-data" inputMode="decimal" value={coordinates.latitude}
               onChange={(e) => onChange({ ...coordinates, latitude: e.target.value }, "manual")} />
           </label>
           <label>
             Longitude
-            <input inputMode="decimal" value={coordinates.longitude}
+            <input className="lg-data" inputMode="decimal" value={coordinates.longitude}
               onChange={(e) => onChange({ ...coordinates, longitude: e.target.value }, "manual")} />
           </label>
         </div>
@@ -34,7 +34,7 @@ export function WorkLocationPicker({ coordinates, point, onChange, focusRevision
       </fieldset>
       <div className="work-point-confirmation" aria-live="polite">
         <strong>{point ? "Ponto selecionado no mapa" : "Ainda sem ponto selecionado"}</strong>
-        <p>{point ? `Coordenadas: ${formatWorkLocation(point)}${site ? ` · Local indicado: ${site}` : ""}` : "Escolhe um local antes de iniciar o trabalho."}</p>
+        <p>{point ? <>Coordenadas: <span className="lg-data">{formatWorkLocation(point)}</span>{site ? ` · Local indicado: ${site}` : ""}</> : "Escolhe um local antes de iniciar o trabalho."}</p>
       </div>
       <label className="work-confirm-point"><input type="checkbox" checked={confirmed} disabled={!point}
         aria-invalid={confirmationError || undefined} aria-describedby={confirmationError ? "work-location-error" : undefined}

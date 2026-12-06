@@ -39,8 +39,8 @@ export function DroneMap({ latitude, longitude, destination, home, destinationLa
     L.circleMarker(point, { radius: 9, color: "#fff", weight: 3, fillColor: "#e9a544", fillOpacity: 1 })
       .addTo(layer).bindTooltip(destinationLabel, { permanent: true, direction: "bottom", offset: [0, 12] });
     if(home){
-      L.circleMarker([home.latitude,home.longitude],{radius:6,color:'#fff',weight:2,fillColor:'#5276ba',fillOpacity:1}).addTo(layer).bindTooltip('Ponto de partida');
-      L.polyline([[home.latitude,home.longitude],point],{color:'#5276ba',weight:2,opacity:0.5}).addTo(layer);
+      L.circleMarker([home.latitude,home.longitude],{radius:6,color:'#121212',weight:2,fillColor:'#fff',fillOpacity:1}).addTo(layer).bindTooltip('Ponto de partida');
+      L.polyline([[home.latitude,home.longitude],point],{color:'#52524e',weight:2,opacity:0.7}).addTo(layer);
     }
     L.polyline([[latitude, longitude], point], { color: "#e9a544", weight: 2, dashArray: "6 7" }).addTo(layer);
     const key = `${destination.latitude},${destination.longitude}`;

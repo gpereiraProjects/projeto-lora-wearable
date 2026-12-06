@@ -4,6 +4,7 @@ import { date } from "./client.js";
 import { WorkLocationPicker } from "./WorkLocationPicker.jsx";
 import { WorkMap } from "./WorkMap.jsx";
 import { TaskSelect, WorkSelect } from "./WorkSelect.jsx";
+import { SourceBadge } from "./SourceBadge.jsx";
 import { formatWorkLocation, parseWorkLocation, remainingTime, taskName, wearableAssociation, wearableContact, wearableEcg, workPosition } from "./work.js";
 import "./TechnicianWork.css";
 
@@ -122,42 +123,45 @@ export function WorkSetup({ tasks, pending, onStart }) {
   }
 
   return (
-    <section className="technician-card" aria-labelledby="work-setup-title">
+    <section className="technician-setup" aria-labelledby="work-setup-title">
       <h1 id="work-setup-title">Iniciar trabalho</h1>
       {!tasks.length && <p role="status">A aguardar os tipos de trabalho.</p>}
       <form className="technician-form" noValidate onSubmit={start} onChange={editField}>
-        <div className="technician-fields">
-          <div className="technician-field">
-            <label htmlFor="work-task">Tipo de trabalho</label>
-            <TaskSelect id="work-task" tasks={tasks} disabled={!tasks.length || pending} required
-              aria-invalid={!!errors.task} aria-describedby={errors.task ? "work-task-error" : undefined} />
-            <WorkFieldError id="work-task-error" message={errors.task} />
+        <section className="technician-card" aria-labelledby="work-details-title">
+          <h2 id="work-details-title">Dados do trabalho</h2>
+          <div className="technician-fields">
+            <div className="technician-field">
+              <label htmlFor="work-task">Tipo de trabalho</label>
+              <TaskSelect id="work-task" tasks={tasks} disabled={!tasks.length || pending} required
+                aria-invalid={!!errors.task} aria-describedby={errors.task ? "work-task-error" : undefined} />
+              <WorkFieldError id="work-task-error" message={errors.task} />
+            </div>
+            <div className="technician-field">
+              <label htmlFor="work-duration">Duração prevista (minutos)</label>
+              <input id="work-duration" name="durationMinutes" type="number" min="1" max="1440" defaultValue="60" required
+                aria-invalid={!!errors.durationMinutes} aria-describedby={errors.durationMinutes ? "work-duration-error" : undefined} />
+              <WorkFieldError id="work-duration-error" message={errors.durationMinutes} />
+            </div>
           </div>
           <div className="technician-field">
-            <label htmlFor="work-duration">Duração prevista (minutos)</label>
-            <input id="work-duration" name="durationMinutes" type="number" min="1" max="1440" defaultValue="60" required
-              aria-invalid={!!errors.durationMinutes} aria-describedby={errors.durationMinutes ? "work-duration-error" : undefined} />
-            <WorkFieldError id="work-duration-error" message={errors.durationMinutes} />
+            <label htmlFor="work-site">Local de trabalho</label>
+            <input id="work-site" name="site" placeholder="Ex.: Poste 12, zona industrial" maxLength={160} required
+              onChange={(event) => { setSiteName(event.target.value); setConfirmedPoint(false); }}
+              aria-invalid={!!errors.site} aria-describedby={errors.site ? "work-site-error" : undefined} />
+            <WorkFieldError id="work-site-error" message={errors.site} />
           </div>
-        </div>
-        <div className="technician-field">
-          <label htmlFor="work-site">Local de trabalho</label>
-          <input id="work-site" name="site" placeholder="Ex.: Poste 12, zona industrial" maxLength={160} required
-            onChange={(event) => { setSiteName(event.target.value); setConfirmedPoint(false); }}
-            aria-invalid={!!errors.site} aria-describedby={errors.site ? "work-site-error" : undefined} />
-          <WorkFieldError id="work-site-error" message={errors.site} />
-        </div>
-        <div className="technician-field">
-          <label htmlFor="work-source">Origem do wearable</label>
-          <WorkSelect id="work-source" name="deviceSource" defaultValue="real" required
-            aria-invalid={!!errors.deviceSource} aria-describedby={errors.deviceSource ? "work-source-error work-source-help" : "work-source-help"}>
-            <option value="real">Real</option>
-            <option value="simulated">Simulação</option>
-          </WorkSelect>
-          <small id="work-source-help">Escolhe «Simulação» para ensaiar sem um equipamento físico.</small>
-          <WorkFieldError id="work-source-error" message={errors.deviceSource} />
-        </div>
-        <div ref={location} tabIndex={-1} role="group" aria-label="Localização do trabalho"
+          <div className="technician-field">
+            <label htmlFor="work-source">Origem do wearable</label>
+            <WorkSelect id="work-source" name="deviceSource" defaultValue="real" required
+              aria-invalid={!!errors.deviceSource} aria-describedby={errors.deviceSource ? "work-source-error work-source-help" : "work-source-help"}>
+              <option value="real">Real</option>
+              <option value="simulated">Simulação</option>
+            </WorkSelect>
+            <small id="work-source-help">Escolhe «Simulação» para ensaiar sem um equipamento físico.</small>
+            <WorkFieldError id="work-source-error" message={errors.deviceSource} />
+          </div>
+        </section>
+        <div className="technician-card" ref={location} tabIndex={-1} role="group" aria-label="Localização do trabalho"
           aria-describedby={errors.location ? "work-location-error" : undefined}>
           <WorkLocationPicker coordinates={coordinates} point={point} onChange={chooseCoordinates} focusRevision={focusRevision}
             onCurrentLocation={useCurrentLocation} locating={locating} geoError={geoError} site={siteName}
@@ -215,6 +219,7 @@ export function ActiveWork({ work, device, tasks, alerts, telemetry = [], pendin
             <p><strong>{taskName(tasks, work.task)}</strong> · {work.site}</p>
           </div>
           <span className={`badge ${overdue ? "work-badge-warning" : "good"}`}>{overdue ? "Em atraso" : "Em curso"}</span>
+          <SourceBadge source={work.deviceSource ?? device?.source} />
         </div>
         <div className="technician-summary">
           <div className="technician-metric">
@@ -233,54 +238,57 @@ export function ActiveWork({ work, device, tasks, alerts, telemetry = [], pendin
             </div>
           </div>
         </div>
-        <section className="technician-checks" aria-labelledby="wearable-checks-title">
-          <div className="technician-checks-heading">
-            <h2 id="wearable-checks-title">Verificação do wearable</h2>
-            <p>Estado das comunicações e dos sensores nesta tarefa.</p>
-          </div>
-          <div className="technician-checks-grid">
-            <div className="technician-check">
-              <Radio size={19} aria-hidden="true" />
-              <div>
-                <h3>Contacto</h3>
-                <strong className={contact === "missing" && work.deviceId ? "technician-check-warning" : ""}>
-                  {!work.deviceId || contact === "waiting" ? "A aguardar contacto" : contact === "missing" ? "Sem contacto recente" : "Contacto recente"}
-                </strong>
-                <p>{!work.deviceId ? "A aguardar associação do wearable."
-                  : lastSeen ? `Último contacto às ${date(lastSeen)}. Limite: ${contactMissingMinutes} min.`
-                    : "Ainda não foi recebido um contacto nesta tarefa."}</p>
-              </div>
-            </div>
-            <div className="technician-check">
-              <Satellite size={19} aria-hidden="true" />
-              <div>
-                <h3>GPS</h3>
-                <strong className={work.deviceId && (lastKnown || gps?.valid === false || contact === "missing") ? "technician-check-warning" : ""}>
-                  {work.deviceId ? gpsStatus : "GPS a aguardar dados"}
-                </strong>
-                <p>{gpsDetail}</p>
-              </div>
-            </div>
-            <div className="technician-check">
-              <Activity size={19} aria-hidden="true" />
-              <div>
-                <h3>ECG</h3>
-                <strong className={work.deviceId && ["invalid", "stale"].includes(ecg.status) ? "technician-check-warning" : ""}>{ecgStatus}</strong>
-                <p>{ecgDetail}</p>
-              </div>
-            </div>
-          </div>
-        </section>
-        <div className="technician-position">
-          <h2><MapPin size={18} aria-hidden="true" /> {label}</h2>
-          {point ? (
-            <>
-              <p>{formatWorkLocation(point)}{receivedAt ? ` · Recebida às ${date(receivedAt)}` : ""}</p>
-              {lastKnown && <p>Última posição conhecida, sem confirmação de uma posição atual.</p>}
-              <WorkMap point={point} label={label + " no mapa"} />
-            </>
-          ) : <p>Este trabalho ainda está sem posição no mapa.</p>}
+      </section>
+      <section className="technician-card technician-checks" aria-labelledby="wearable-checks-title">
+        <div className="technician-checks-heading">
+          <h2 id="wearable-checks-title">Verificação do wearable</h2>
+          <p>Estado das comunicações e dos sensores nesta tarefa.</p>
         </div>
+        <div className="technician-checks-grid">
+          <div className="technician-check">
+            <Radio size={19} aria-hidden="true" />
+            <div>
+              <h3>Contacto</h3>
+              <strong className={contact === "missing" && work.deviceId ? "technician-check-warning" : ""}>
+                {!work.deviceId || contact === "waiting" ? "A aguardar contacto" : contact === "missing" ? "Sem contacto recente" : "Contacto recente"}
+              </strong>
+              <p>{!work.deviceId ? "A aguardar associação do wearable."
+                : lastSeen ? `Último contacto às ${date(lastSeen)}. Limite: ${contactMissingMinutes} min.`
+                  : "Ainda não foi recebido um contacto nesta tarefa."}</p>
+            </div>
+          </div>
+          <div className="technician-check">
+            <Satellite size={19} aria-hidden="true" />
+            <div>
+              <h3>GPS</h3>
+              <strong className={work.deviceId && (lastKnown || gps?.valid === false || contact === "missing") ? "technician-check-warning" : ""}>
+                {work.deviceId ? gpsStatus : "GPS a aguardar dados"}
+              </strong>
+              <p>{gpsDetail}</p>
+            </div>
+          </div>
+          <div className="technician-check">
+            <Activity size={19} aria-hidden="true" />
+            <div>
+              <h3>ECG</h3>
+              <strong className={work.deviceId && ["invalid", "stale"].includes(ecg.status) ? "technician-check-warning" : ""}>{ecgStatus}</strong>
+              <p>{ecgDetail}</p>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section className="technician-card technician-position" aria-label="Localização do trabalho ativo">
+        <h2><MapPin size={18} aria-hidden="true" /> {label}</h2>
+        {point ? (
+          <>
+            <p><span className="lg-data">{formatWorkLocation(point)}</span>{receivedAt ? ` · Recebida às ${date(receivedAt)}` : ""}</p>
+            {lastKnown && <p>Última posição conhecida, sem confirmação de uma posição atual.</p>}
+            <WorkMap variant="engineering" point={point} label={label + " no mapa"} />
+          </>
+        ) : <p>Este trabalho ainda está sem posição no mapa.</p>}
+      </section>
+      <section className="technician-card" aria-labelledby="work-actions-title">
+        <h2 id="work-actions-title">Gestão do trabalho</h2>
         <div className="technician-active-actions">
           <label htmlFor="work-task-change">Mudar tipo de trabalho
             <TaskSelect id="work-task-change" tasks={tasks} value={work.task} disabled={pending}

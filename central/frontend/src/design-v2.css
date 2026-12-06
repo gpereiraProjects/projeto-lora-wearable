@@ -1,4 +1,4 @@
-/* Additive tokens. Legacy pages retain their original palette and components. */
+/* Additive tokens. Legacy rules remain available until the final cleanup. */
 @font-face { font-family: "Plus Jakarta Sans"; src: url("/fonts/PlusJakartaSans-Variable.ttf") format("truetype"); font-weight: 200 800; font-style: normal; font-display: swap; }
 @font-face { font-family: "IBM Plex Mono"; src: url("/fonts/IBMPlexMono-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
 @font-face { font-family: "IBM Plex Mono"; src: url("/fonts/IBMPlexMono-Medium.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
@@ -376,4 +376,177 @@
   .operator-v2-shell .operator-history-page :is(.operator-work-card, .wearable-incident) { padding: 20px 0; }
   .operator-v2-shell .operator-history-page .operator-record-pagination .operator-buttons { width: 100%; }
   .operator-v2-shell .operator-history-page .operator-record-pagination button { flex: 1; }
+}
+
+/* Phase 4: Drone and Simulator opt into the shared operator data surface. */
+.operator-v2-shell .operator-phase4-page :is(.lg-drone-stack, .lg-drone-telemetry, .lg-drone-operations, .drone-mission, .lg-simulator, .lg-simulation-list) { display: grid; min-width: 0; gap: var(--lg-block-gap); }
+.operator-v2-shell .operator-phase4-page .drone-panel { margin: 0; }
+.operator-v2-shell .operator-phase4-page :is(.panel-head, .drone-mission-head, .drone-mission-body, .drone-position, .gps-tt-values, .drone-map) { padding: 0; }
+.operator-v2-shell .operator-phase4-page :is(.panel-head, .drone-mission-head) h2 { margin: 0; }
+.operator-v2-shell .operator-phase4-page :is(.panel-head, .drone-mission-head) p { margin: 8px 0; color: var(--lg-secondary); }
+.operator-v2-shell .operator-phase4-page .panel-head { align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.operator-v2-shell .operator-phase4-page :is(.orange, .error) { color: var(--lg-warning); }
+.operator-v2-shell .operator-phase4-page :is(.drone-notice, .drone-mission-safety, .drone-planning-limit) {
+  margin: 0; padding: 12px 16px; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control);
+  background: var(--lg-panel); color: var(--lg-secondary); font-size: 13px; line-height: 1.6;
+}
+.operator-v2-shell .operator-phase4-page :is(.drone-planning-limit, .drone-notice.orange) { border-color: var(--lg-warning); color: var(--lg-ink); }
+.operator-v2-shell .operator-phase4-page .drone-metrics { gap: 16px; margin: 0; border: 0; }
+.operator-v2-shell .operator-phase4-page .drone-metrics article { min-width: 0; padding: 0; border: 0; }
+.operator-v2-shell .operator-phase4-page .drone-label { margin-bottom: 8px; color: var(--lg-secondary); }
+.operator-v2-shell .operator-phase4-page .drone-metrics strong { margin-bottom: 8px; font-size: 18px; font-weight: 600; }
+.operator-v2-shell .operator-phase4-page .drone-position { gap: 16px; padding-top: 20px; border-top: 1px solid var(--lg-divider); }
+.operator-v2-shell .operator-phase4-page .drone-position > div { min-width: 0; }
+.operator-v2-shell .operator-phase4-page .drone-coordinates { font-family: var(--lg-font-data); font-size: 14px; }
+.operator-v2-shell .operator-phase4-page .drone-map-link { display: inline-flex; align-items: center; min-height: 44px; border-color: var(--lg-secondary); border-radius: var(--lg-radius-control); color: var(--lg-ink); }
+.operator-v2-shell .operator-phase4-page .drone-map-link:hover { background: var(--lg-raised); }
+.operator-v2-shell .operator-phase4-page .drone-panel-foot { padding: 16px 0 0; border-color: var(--lg-divider); color: var(--lg-secondary); font-size: 12px; }
+.operator-v2-shell .operator-phase4-page :is(.drone-mission-body, .drone-mission-review) { display: grid; gap: 20px; }
+.operator-v2-shell .operator-phase4-page .drone-mission-review { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.operator-v2-shell .operator-phase4-page .drone-map-empty { margin: 0; padding: 24px 16px; border-color: var(--lg-divider); border-radius: var(--lg-radius-control); color: var(--lg-secondary); }
+.operator-v2-shell .operator-phase4-page .drone-review-values { gap: 16px 20px; }
+.operator-v2-shell .operator-phase4-page .drone-review-values dd { margin: 6px 0 0; }
+.operator-v2-shell .operator-phase4-page .drone-mission-row { gap: 16px; flex-wrap: wrap; padding-block: 16px; border-color: var(--lg-divider); }
+.operator-v2-shell .operator-phase4-page :is(.drone-execution, .lg-drone-test .dispatch-review) { padding: 0; border: 0; border-radius: 0; background: transparent; gap: 16px; }
+.operator-v2-shell .operator-phase4-page .lg-drone-test { padding-top: 20px; border-top: 1px solid var(--lg-divider); }
+.operator-v2-shell .operator-phase4-page .lg-drone-test .dispatch-review { margin-top: 16px; }
+.operator-v2-shell .operator-phase4-page .drone-execution > h3 { margin: 0; }
+.operator-v2-shell .operator-phase4-page .drone-execution .drone-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
+.operator-v2-shell .operator-phase4-page .drone-execution .drone-metrics article > small { margin-bottom: 8px; }
+.operator-v2-shell .operator-phase4-page .mission-flight-steps { gap: 8px; margin: 0; }
+.operator-v2-shell .operator-phase4-page .mission-flight-steps li { border-color: var(--lg-divider); border-radius: var(--lg-radius-control); background: var(--lg-panel); color: var(--lg-secondary); }
+.operator-v2-shell .operator-phase4-page .mission-flight-steps li.reached { color: var(--lg-ink); background: var(--lg-raised); }
+.operator-v2-shell .operator-phase4-page .mission-flight-steps li[aria-current="step"] { border-color: var(--lg-ink); font-weight: 600; box-shadow: none; }
+.operator-v2-shell .operator-phase4-page .mission-return-control { position: static; display: grid; gap: 16px; margin: 0; padding: 16px; border-color: var(--lg-warning); border-radius: var(--lg-radius-control); background: var(--lg-panel); box-shadow: none; }
+:root .operator-v2-shell .operator-phase4-page .mission-return-control button { color: var(--lg-ink); border-color: var(--lg-secondary); background: var(--lg-panel); font-weight: 600; }
+.operator-v2-shell .operator-phase4-page .mission-return-control button:hover:not(:disabled) { background: var(--lg-raised); }
+.operator-v2-shell .operator-phase4-page .mission-flight-result { border-radius: var(--lg-radius-control); background: var(--lg-raised); color: var(--lg-ink); }
+.operator-v2-shell .operator-phase4-page .gps-tt-panel { display: grid; gap: 20px; }
+.operator-v2-shell .operator-phase4-page .gps-tt-values { margin: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 20px; }
+.operator-v2-shell .operator-phase4-page :is(.drone-map-canvas, .work-location-map) { border-color: var(--lg-divider); border-radius: var(--lg-radius-control); }
+.operator-v2-shell .operator-phase4-page .leaflet-tile-pane,
+.technician-v2-shell .leaflet-tile-pane { filter: none; }
+.operator-v2-shell .operator-phase4-page .leaflet-container,
+.technician-v2-shell .leaflet-container { font-family: var(--lg-font-ui); }
+.operator-v2-shell .operator-phase4-page .leaflet-control-zoom a,
+:root .technician-v2-shell .leaflet-control-zoom a { width: 44px; height: 44px; line-height: 44px; background: #fff; color: #121212; }
+.operator-v2-shell .operator-phase4-page .leaflet-control-zoom a:focus-visible,
+:root .technician-v2-shell .leaflet-control-zoom a:focus-visible { outline: 2px solid #121212; outline-offset: -3px; }
+.operator-v2-shell .operator-phase4-page summary { min-height: 44px; align-content: center; color: var(--lg-ink); cursor: pointer; }
+.operator-v2-shell .operator-phase4-page :is(.check-row, .dispatch-confirm, .lg-simulation-checks label) { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 14px; line-height: 1.6; }
+.operator-v2-shell .operator-phase4-page input[type="checkbox"] { flex: 0 0 20px; width: 20px; height: 20px; min-height: 20px; margin: 0; accent-color: var(--lg-action); }
+.operator-v2-shell .operator-phase4-page .lg-simulation-global { display: grid; gap: 16px; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-global :is(h2, p) { margin: 0; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-global > label { display: grid; gap: 8px; max-width: 480px; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-list > h2 { margin: 0; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-wearable { padding: 0; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-wearable > summary { padding: 16px 20px; font-size: 14px; overflow-wrap: anywhere; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-wearable > summary .operator-origin { display: inline-flex; margin-left: 12px; }
+.operator-v2-shell .operator-phase4-page .badge.operator-origin[data-source] { min-height: 20px; border: 0; padding: 0; background: transparent; color: var(--lg-secondary); }
+.operator-v2-shell .operator-phase4-page .lg-simulation-device { padding: 0 20px 20px; border: 0; background: transparent; gap: 20px; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-group { min-width: 0; padding: 0; margin: 0; border: 0; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-group legend { padding: 0; margin-bottom: 12px; color: var(--lg-ink); font-size: 14px; font-weight: 600; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-checks { display: grid; gap: 4px; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-group .wearable-form-grid { gap: 16px; margin: 12px 0; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-group label { min-width: 0; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-events { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 12px; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-events button { min-width: 0; padding: 10px 12px; white-space: normal; }
+
+/* Technician: scoped aliases preserve the offline/map flow and legacy tokens. */
+:root .technician-v2-shell {
+  --bg: var(--lg-canvas); --panel: var(--lg-panel); --soft: var(--lg-raised);
+  --line: var(--lg-divider); --text: var(--lg-ink); --sub: var(--lg-secondary); --accent: var(--lg-action);
+  background: var(--lg-canvas); color: var(--lg-ink); font-family: var(--lg-font-ui);
+  font-variant-numeric: tabular-nums; min-width: 0; color-scheme: dark;
+}
+:root[data-theme="light"] .technician-v2-shell { color-scheme: light; }
+:root .technician-v2-shell .technician-header { height: auto; min-height: 76px; padding-block: 12px; display: flex; flex-wrap: wrap; gap: 12px 20px; border-color: var(--lg-divider); background: var(--lg-panel); }
+:root .technician-v2-shell .guardian-wordmark { min-width: 0; }
+:root .technician-v2-shell .guardian-wordmark strong { font-size: 18px; }
+:root .technician-v2-shell .header-actions { gap: 12px; flex-wrap: wrap; }
+:root .technician-v2-shell .technician-main { gap: 20px; width: 100%; min-width: 0; }
+:root .technician-v2-shell :is(.technician-setup, .technician-form) { display: grid; min-width: 0; gap: 20px; }
+:root .technician-v2-shell :is(.technician-card, .notice, .technician-main > .error) { min-width: 0; margin: 0; padding: 24px; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-panel); background: var(--lg-panel); box-shadow: none; }
+:root .technician-v2-shell .technician-card { gap: 20px; }
+:root .technician-v2-shell :is(h1, h2, h3) { font-family: var(--lg-font-ui); font-weight: 600; letter-spacing: -.015em; overflow-wrap: anywhere; }
+:root .technician-v2-shell h1 { margin: 0; font-size: clamp(24px, 5vw, 30px); }
+:root .technician-v2-shell h2 { margin: 0; font-size: 17px; line-height: 1.5; }
+:root .technician-v2-shell h3 { font-size: 14px; line-height: 1.5; }
+:root .technician-v2-shell :is(p, small) { overflow-wrap: anywhere; }
+:root .technician-v2-shell p { margin: 0; font-size: 14px; line-height: 1.65; }
+:root .technician-v2-shell small { font-size: 13px; line-height: 1.6; color: var(--lg-secondary); }
+:root .technician-v2-shell .technician-status { gap: 8px 16px; }
+:root .technician-v2-shell .technician-status p { color: var(--lg-secondary); font-size: 13px; }
+:root .technician-v2-shell :is(button, input:not(.lg-field-proxy), textarea) {
+  min-width: 0; max-width: 100%; min-height: 44px; border: 1px solid var(--lg-secondary); border-radius: var(--lg-radius-control);
+  background: var(--lg-panel); color: var(--lg-ink); box-shadow: none; font: 400 16px/1.5 var(--lg-font-ui); font-variant-numeric: tabular-nums;
+}
+:root .technician-v2-shell button { padding: 10px 16px; font-weight: 500; white-space: normal; overflow-wrap: anywhere; }
+:root .technician-v2-shell input:not([type="checkbox"]):not(.lg-field-proxy) { padding: 10px 12px; caret-color: var(--lg-ink); }
+:root .technician-v2-shell input::placeholder { color: var(--lg-secondary); opacity: 1; }
+:root .technician-v2-shell button:hover:not(:disabled) { background: var(--lg-raised); filter: none; }
+:root .technician-v2-shell button.primary { color: var(--lg-on-action); background: var(--lg-action); border-color: var(--lg-action); }
+:root .technician-v2-shell button.primary:hover:not(:disabled) { background: var(--lg-action); text-decoration: underline; text-underline-offset: 4px; }
+:root .technician-v2-shell :is(button, input):disabled { opacity: .5; cursor: default; }
+:root .technician-v2-shell .lg-field .lg-field-trigger { font-size: 16px; }
+:root .technician-v2-shell :is(button, input, summary, a, [tabindex]):focus-visible { outline: 2px solid var(--lg-ink); outline-offset: 3px; }
+:root .technician-v2-shell :is(label, legend) { font-size: 14px; line-height: 1.5; }
+:root .technician-v2-shell :is(.technician-fields, .technician-summary, .technician-checks-grid) { gap: 16px; }
+:root .technician-v2-shell :is(.technician-field, .technician-form label) { min-width: 0; gap: 8px; }
+:root .technician-v2-shell :is(.technician-metric, .technician-check) { min-width: 0; padding: 0; border: 0; border-radius: 0; background: transparent; gap: 12px; }
+:root .technician-v2-shell :is(.technician-metric, .technician-check) > div { min-width: 0; }
+:root .technician-v2-shell :is(.technician-metric, .technician-check, .technician-position) svg { color: var(--lg-secondary); }
+:root .technician-v2-shell .technician-metric h2 { color: var(--lg-secondary); font-size: 13px; font-weight: 500; }
+:root .technician-v2-shell .technician-countdown { margin: 8px 0; font: 600 clamp(28px, 8vw, 36px)/1.2 var(--lg-font-ui); font-variant-numeric: tabular-nums; }
+:root .technician-v2-shell .technician-check h3 { margin: 0 0 8px; color: var(--lg-secondary); font-weight: 500; }
+:root .technician-v2-shell .technician-check strong { font-size: 16px; font-weight: 600; }
+:root .technician-v2-shell :is(.technician-check p, .technician-checks-heading p) { margin-top: 8px; color: var(--lg-secondary); font-size: 13px; }
+:root .technician-v2-shell .technician-check .technician-check-warning { color: var(--lg-warning); }
+:root .technician-v2-shell .technician-position { gap: 16px; }
+:root .technician-v2-shell :is(.work-location-picker, .work-coordinate-entry, .work-point-confirmation) { min-width: 0; }
+:root .technician-v2-shell .work-location-picker { gap: 16px; }
+:root .technician-v2-shell :is(.work-coordinate-entry, .work-point-confirmation, .technician-confirm, .technician-pending-review, .technician-pending-confirm) { padding: 16px; margin: 0; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control); background: var(--lg-panel); }
+:root .technician-v2-shell .work-coordinate-entry legend { color: var(--lg-secondary); font-weight: 500; }
+:root .technician-v2-shell .work-point-confirmation p { margin-top: 8px; }
+:root .technician-v2-shell input.lg-data { font-family: var(--lg-font-data); }
+:root .technician-v2-shell .work-location-map { min-width: 0; max-width: 100%; border-color: var(--lg-divider); border-radius: var(--lg-radius-control); }
+:root .technician-v2-shell .work-confirm-point { display: flex; align-items: center; min-height: 44px; gap: 12px; font-size: 14px; }
+:root .technician-v2-shell input[type="checkbox"] { flex: 0 0 20px; min-width: 20px; width: 20px; height: 20px; min-height: 20px; margin: 0; padding: 0; accent-color: var(--lg-action); }
+:root .technician-v2-shell :is(.technician-error, .technician-main > .error) { color: var(--lg-warning); border: 0; padding: 0; }
+:root .technician-v2-shell .technician-main > .error { padding: 16px; border: 1px solid var(--lg-warning); }
+:root .technician-v2-shell [aria-invalid="true"]:not(.lg-field-proxy) { border-color: var(--lg-warning); }
+:root .technician-v2-shell .technician-pending { display: grid; gap: 16px; border-color: var(--lg-warning); }
+:root .technician-v2-shell .technician-pending > p { margin: 0; }
+:root .technician-v2-shell .technician-pending-actions { gap: 12px; margin: 0; }
+:root .technician-v2-shell .technician-pending-confirm button { margin: 8px 8px 0 0; }
+:root .technician-v2-shell button.technician-destructive { color: var(--lg-emergency); border-color: var(--lg-emergency); background: var(--lg-panel); }
+:root .technician-v2-shell button.technician-destructive:hover:not(:disabled) { background: var(--lg-panel); text-decoration: underline; text-underline-offset: 4px; }
+:root .technician-v2-shell .technician-alert { border: 1px solid var(--lg-emergency); border-radius: var(--lg-radius-control); padding: 16px; background: var(--lg-panel); }
+:root .technician-v2-shell .technician-alert strong { color: var(--lg-emergency); }
+:root .technician-v2-shell .technician-alert p { margin-top: 8px; }
+:root .technician-v2-shell summary { min-height: 44px; align-content: center; cursor: pointer; }
+:root .technician-v2-shell .badge { background: var(--lg-panel); color: var(--lg-secondary); border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control); font: 400 12px/1.5 var(--lg-font-ui); }
+:root .technician-v2-shell .badge.good { color: var(--lg-ink); }
+:root .technician-v2-shell .badge.work-badge-warning { color: var(--lg-warning); border-color: var(--lg-warning); }
+:root .technician-v2-shell .badge.operator-origin[data-source] { display: inline-flex; align-items: center; gap: 6px; min-height: 20px; border: 0; padding: 0; color: var(--lg-secondary); background: transparent; }
+:root .technician-v2-shell .operator-origin[data-source="real"]::before { content: ""; width: 8px; height: 8px; border: 1px solid currentColor; border-radius: 50%; }
+:root .technician-v2-shell .operator-origin[data-source="simulated"]::before { content: ""; width: 8px; height: 8px; border: 1px solid currentColor; transform: rotate(45deg); }
+@media (max-width: 1100px) {
+  .operator-v2-shell .operator-phase4-page .lg-simulation-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 620px) {
+  .operator-v2-shell .operator-phase4-page .panel { padding: 20px 16px; }
+  .operator-v2-shell .operator-phase4-page .lg-simulation-wearable { padding: 0; }
+  .operator-v2-shell .operator-phase4-page .drone-execution .drone-metrics { grid-template-columns: minmax(0, 1fr); }
+  .operator-v2-shell .operator-phase4-page :is(.drone-destination-fields, .drone-review-values) { grid-template-columns: minmax(0, 1fr); }
+  :root .technician-v2-shell .technician-card, :root .technician-v2-shell .notice { padding: 20px 16px; }
+  :root .technician-v2-shell :is(.technician-fields, .technician-summary, .work-coordinate-fields) { grid-template-columns: minmax(0, 1fr); }
+  :root .technician-v2-shell :is(.technician-active-actions, .technician-confirm, .technician-pending-actions) { gap: 12px; }
+  :root .technician-v2-shell :is(.technician-active-actions, .technician-confirm, .technician-pending-actions) > button { width: 100%; }
+  :root .technician-v2-shell .technician-pending-confirm button { width: 100%; margin-inline: 0; }
+  :root .technician-v2-shell .technician-submit { width: 100%; }
+}
+@media (max-width: 380px) {
+  .operator-v2-shell .operator-phase4-page .lg-simulation-events { grid-template-columns: minmax(0, 1fr); }
 }

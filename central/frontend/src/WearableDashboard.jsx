@@ -245,62 +245,86 @@ function SimulationDevice({ device, onAction, busy, status }) {
   const alarmDisabled = busy || device.simulatedEmergencyActive;
   const fallUnavailable = device.simulation?.accelerometerAvailable === false;
   const cardiacUnavailable = device.simulation?.bpm_valid === false;
-  return <div className="wearable-card">
-    <small>{device.id}</small>
-    <div className="wearable-form-grid">
-      <label>Latitude <input type="number" step="any" min="-90" max="90" value={config.latitude} onChange={(e) => set("latitude", Number(e.target.value))} /></label>
-      <label>Longitude <input type="number" step="any" min="-180" max="180" value={config.longitude} onChange={(e) => set("longitude", Number(e.target.value))} /></label>
-      <label>BPM médio <input type="number" min="1" max="250" value={config.bpm_mean} onChange={(e) => set("bpm_mean", Number(e.target.value))} /></label>
-      <label>BPM de referência <input type="number" min="1" max="250" value={config.bpm_reference} onChange={(e) => set("bpm_reference", Number(e.target.value))} /></label>
-    </div>
-    <div className="wearable-actions">
-      <label><input type="checkbox" checked={config.gps_valid} onChange={(e) => set("gps_valid", e.target.checked)} /> GPS válido</label>
-      <label><input type="checkbox" checked={config.bpm_valid} onChange={(e) => set("bpm_valid", e.target.checked)} /> ECG / BPM válido</label>
-      <label><input type="checkbox" checked={config.utc_valid ?? true} onChange={(e) => set("utc_valid", e.target.checked)} /> Hora GPS válida</label>
-      <label><input type="checkbox" checked={config.accelerometerAvailable ?? true} onChange={(e) => set("accelerometerAvailable", e.target.checked)} /> Acelerómetro disponível</label>
-      <label><input type="checkbox" checked={config.paused} onChange={(e) => set("paused", e.target.checked)} /> Interromper comunicação periódica</label>
-      <button disabled={busy || !draft} onClick={async () => {
+  return <div className="wearable-card lg-simulation-device">
+    <small className="operator-identifier">{device.id}</small>
+    <fieldset className="lg-simulation-group">
+      <legend>Estado e comunicação</legend>
+      <div className="lg-simulation-checks">
+        <label><input type="checkbox" checked={config.bpm_valid} onChange={(e) => set("bpm_valid", e.target.checked)} /> ECG / BPM válido</label>
+        <label><input type="checkbox" checked={config.accelerometerAvailable ?? true} onChange={(e) => set("accelerometerAvailable", e.target.checked)} /> Acelerómetro disponível</label>
+        <label><input type="checkbox" checked={config.paused} onChange={(e) => set("paused", e.target.checked)} /> Interromper comunicação periódica</label>
+      </div>
+      <div className="wearable-form-grid">
+        <label>BPM médio <input type="number" min="1" max="250" value={config.bpm_mean} onChange={(e) => set("bpm_mean", Number(e.target.value))} /></label>
+        <label>BPM de referência <input type="number" min="1" max="250" value={config.bpm_reference} onChange={(e) => set("bpm_reference", Number(e.target.value))} /></label>
+      </div>
+    </fieldset>
+    <fieldset className="lg-simulation-group">
+      <legend>Localização e GPS</legend>
+      <div className="wearable-form-grid">
+        <label>Latitude <input className="operator-identifier" type="number" step="any" min="-90" max="90" value={config.latitude} onChange={(e) => set("latitude", Number(e.target.value))} /></label>
+        <label>Longitude <input className="operator-identifier" type="number" step="any" min="-180" max="180" value={config.longitude} onChange={(e) => set("longitude", Number(e.target.value))} /></label>
+      </div>
+      <div className="lg-simulation-checks">
+        <label><input type="checkbox" checked={config.gps_valid} onChange={(e) => set("gps_valid", e.target.checked)} /> GPS válido</label>
+        <label><input type="checkbox" checked={config.utc_valid ?? true} onChange={(e) => set("utc_valid", e.target.checked)} /> Hora GPS válida</label>
+      </div>
+    </fieldset>
+    <div className="operator-buttons">
+      <button className="primary" disabled={busy || !draft} onClick={async () => {
         if (await onAction(`simulator/${device.id}/configure`, config)) setDraft(null);
       }}>Guardar estado</button>
       <button disabled={busy || !device.simulatedEmergencyActive} onClick={() => onAction(`simulator/${device.id}/restart`, {})}>Reiniciar wearable</button>
     </div>
     {status?.path !== `simulator/${device.id}/event` && <OperatorActionFeedback status={status} />}
-    <p>Guarda o estado e envia um heartbeat (mensagem periódica de estado) para observar imediatamente as alterações de GPS e ECG.</p>
-    <div className="wearable-actions">
-      <button disabled={busy} onClick={() => sendEvent({ event_type: "heartbeat" })}>Enviar heartbeat</button>
-      <button disabled={alarmDisabled} onClick={() => sendEvent({ event_type: "manual_sos" })}>Forçar SOS manual</button>
-      <button disabled={alarmDisabled || fallUnavailable} onClick={() => sendEvent({ event_type: "automatic_alarm", fall_detected: true })}>Forçar queda</button>
-      <button disabled={alarmDisabled || cardiacUnavailable} onClick={() => sendEvent({ event_type: "automatic_alarm", cardiac_change_detected: true })}>Forçar alteração cardíaca</button>
-      <button disabled={alarmDisabled || fallUnavailable || cardiacUnavailable} onClick={() => sendEvent({ event_type: "automatic_alarm", fall_detected: true, cardiac_change_detected: true })}>Forçar ambas as causas</button>
-      <button disabled={alarmDisabled || fallUnavailable} onClick={() => sendEvent({ event_type: "cancelled", fall_detected: true, cancel_elapsed_s: 3 })}>Registar cancelamento</button>
-    </div>
-    {status?.path === `simulator/${device.id}/event` && <OperatorActionFeedback status={status} />}
+    <fieldset className="lg-simulation-group">
+      <legend>Disparo de eventos</legend>
+      <p>Guarda o estado e envia um heartbeat (mensagem periódica de estado) para observar imediatamente as alterações de GPS e ECG.</p>
+      <div className="wearable-actions lg-simulation-events">
+        <button disabled={busy} onClick={() => sendEvent({ event_type: "heartbeat" })}>Enviar heartbeat</button>
+        <button disabled={alarmDisabled} onClick={() => sendEvent({ event_type: "manual_sos" })}>Forçar SOS manual</button>
+        <button disabled={alarmDisabled || fallUnavailable} onClick={() => sendEvent({ event_type: "automatic_alarm", fall_detected: true })}>Forçar queda</button>
+        <button disabled={alarmDisabled || cardiacUnavailable} onClick={() => sendEvent({ event_type: "automatic_alarm", cardiac_change_detected: true })}>Forçar alteração cardíaca</button>
+        <button disabled={alarmDisabled || fallUnavailable || cardiacUnavailable} onClick={() => sendEvent({ event_type: "automatic_alarm", fall_detected: true, cardiac_change_detected: true })}>Forçar ambas as causas</button>
+        <button disabled={alarmDisabled || fallUnavailable} onClick={() => sendEvent({ event_type: "cancelled", fall_detected: true, cancel_elapsed_s: 3 })}>Registar cancelamento</button>
+      </div>
+      {status?.path === `simulator/${device.id}/event` && <OperatorActionFeedback status={status} />}
+    </fieldset>
   </div>;
 }
 
-function Simulator({ devices, onAction, busyFor, statusFor }) {
+function Simulator({ devices, onAction, busyFor, statusFor, simulation, onStop }) {
   const [search, setSearch] = useState("");
   const query = search.trim().toLocaleLowerCase("pt-PT");
   const matching = devices.filter((device) => `${device.name} ${device.id}`.toLocaleLowerCase("pt-PT").includes(query));
-  return <section className="panel wearable-panel">
-    <div className="wearable-card-heading">
-      <h2>Wearables simulados ({devices.length})</h2>
-    </div>
-    {devices.length > 0 && <label>Pesquisar por nome ou ID
-      <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} />
-    </label>}
-    {matching.map((device) => (
-      <details key={device.id} className="operator-details">
-        <summary>
-          <strong>{device.name}</strong>
-          {device.simulatedEmergencyActive && " · Emergência ativa"}
-          {device.simulation?.paused && " · Comunicação interrompida"}
-        </summary>
-        <SimulationDevice device={device} onAction={onAction} busy={busyFor(`simulator/${device.id}`)} status={statusFor(`simulator/${device.id}`)} />
-      </details>
-    ))}
-    {!matching.length && <p className="operator-empty">Nenhum wearable corresponde à pesquisa.</p>}
-  </section>;
+  return <div className="lg-simulator">
+    <section className="panel wearable-panel lg-simulation-global" aria-labelledby="simulation-controls-title">
+      <div className="wearable-card-heading"><h2 id="simulation-controls-title">Controlos do ensaio</h2><SourceBadge source="simulated" /></div>
+      <p>{simulation.jobs} trabalhos criados · {devices.length} wearables neste ensaio.</p>
+      <div className="operator-buttons"><button type="button" disabled={busyFor("simulation")} onClick={onStop}>Terminar simulação e descarregar relatório</button></div>
+      <OperatorActionFeedback status={statusFor("simulation")} />
+      {devices.length > 0 && <label>Pesquisar por nome ou ID
+        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} />
+      </label>}
+    </section>
+    <section className="lg-simulation-list" aria-labelledby="simulation-devices-title">
+      <h2 id="simulation-devices-title">Wearables simulados ({devices.length})</h2>
+      <div className="lg-simulation-grid">
+      {matching.map((device) => (
+        <details key={device.id} className="panel operator-details lg-simulation-wearable">
+          <summary>
+            <strong>{device.name}</strong>
+            <SourceBadge source="simulated" />
+            {device.simulatedEmergencyActive && " · Emergência ativa"}
+            {device.simulation?.paused && " · Comunicação interrompida"}
+          </summary>
+          <SimulationDevice device={device} onAction={onAction} busy={busyFor(`simulator/${device.id}`)} status={statusFor(`simulator/${device.id}`)} />
+        </details>
+      ))}
+      </div>
+      {!matching.length && <p className="operator-empty">Nenhum wearable corresponde à pesquisa.</p>}
+    </section>
+  </div>;
 }
 
 export function WearableDashboard({ user, onLogout, themeControl }) {
@@ -313,6 +337,7 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
   const { page, deviceId } = view;
   const phase2 = ["Incidentes", "Dispositivos", "Monitorização"].includes(page);
   const phase3 = ["Trabalhos", "Técnicos", "Histórico"].includes(page);
+  const phase4 = ["Drone", "Simulador"].includes(page);
   const [triage, setTriage] = useState({ urgency: "all", device: "", status: "all" });
   const [monitorWindow, setMonitorWindow] = useState({ from: "", to: "", limit: 25 });
   const [historyWindow, setHistoryWindow] = useState({ from: "", to: "", limit: 25 });
@@ -531,7 +556,7 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
           </div>
         ))}
       </nav>
-      <main id="operator-main" tabIndex={-1} className={`wearable-content${page === "Visão geral" ? " operator-overview-page lg-scope" : phase2 ? " operator-data-page operator-phase2-page lg-scope" : phase3 ? ` operator-data-page operator-phase3-page lg-scope${page === "Histórico" ? " operator-history-page" : ""}` : ""}`}>
+      <main id="operator-main" tabIndex={-1} className={`wearable-content${page === "Visão geral" ? " operator-overview-page lg-scope" : phase2 ? " operator-data-page operator-phase2-page lg-scope" : phase3 ? ` operator-data-page operator-phase3-page lg-scope${page === "Histórico" ? " operator-history-page" : ""}` : phase4 ? " operator-data-page operator-phase4-page lg-scope" : ""}`}>
         <div className="operator-page-heading lg-chrome">
           <div>
             <h1 ref={pageHeading} tabIndex={-1}>{page}</h1>
@@ -724,7 +749,7 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
             <WearableWorkPanel sessions={historyWorks.items} technicians={techniciansById} devices={devicesById} tasks={state.tasks} now={now} ended
               footer={historyPagination("works", historyWorks, "trabalhos terminados")} />
           </>}
-          {isSimulatorPage && simulationActive && <Simulator key={simulation.id} devices={simulationDevices} onAction={action} busyFor={busyFor} statusFor={statusFor} />}
+          {isSimulatorPage && simulationActive && <Simulator key={simulation.id} devices={simulationDevices} onAction={action} busyFor={busyFor} statusFor={statusFor} simulation={simulation} onStop={controlSimulation} />}
         </>}
       </main>
     </div>

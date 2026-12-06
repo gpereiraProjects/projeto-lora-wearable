@@ -227,7 +227,7 @@ function Mobile({ user, onLogout }) {
       });
   }
   return (
-    <div className="technician-shell">
+    <div className="technician-shell technician-v2-shell lg-scope">
       <header className="technician-header">
         <div className="guardian-wordmark">
           <BrandMark />
@@ -274,7 +274,7 @@ function Mobile({ user, onLogout }) {
           }}>
             <p>Descartar «{pendingLabel}» deste navegador? Se a central ainda não a registou, esta ação perde-se. Podes verificar o estado na central antes de decidir.</p>
             <button type="button" ref={cancelDiscard} onClick={() => setConfirmDiscard(false)}>Conservar ação</button>
-            <button type="button" disabled={syncing || checking} onClick={() => {
+            <button type="button" className="technician-destructive" disabled={syncing || checking} onClick={() => {
               if (queueRef.current?.body?.operationId !== pending.body?.operationId) return;
               clearPending();
               setError("");
@@ -289,7 +289,7 @@ function Mobile({ user, onLogout }) {
           </p>
         )}
         {!ready && !confirmedWork ? (
-          <p role="status">A aguardar os trabalhos e o catálogo da central.</p>
+          <p className="technician-card" role="status">A aguardar os trabalhos e o catálogo da central.</p>
         ) : work ? (
           <ActiveWork key={work.id} work={work} device={device} tasks={state.tasks}
             alerts={state.alerts} telemetry={state.telemetry ?? []} pending={!!pending} onAction={action}
