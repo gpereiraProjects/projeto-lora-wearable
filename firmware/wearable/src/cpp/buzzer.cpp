@@ -1,8 +1,12 @@
 #include "../headers/buzzer.h"
 
 #include "../headers/config.h"
+#include <freertos/task.h>
 
 namespace {
+
+TaskHandle_t proprietario = nullptr;
+void exigirProprietario() { configASSERT(xTaskGetCurrentTaskHandle() == proprietario); }
 
 enum class Modo { Desligado, Aviso, Morse, Periodico } modo = Modo::Desligado;
 
@@ -29,7 +33,11 @@ constexpr uint16_t duracoes[] = {
  * @note Função interna chamada por todas as operações de padrão sonoro.
  */
 void definirSaida(bool ligado) {
-  digitalWrite(configuracao::PINO_AVISADOR, ligado ? HIGH : LOW);
+  static int ultimaSaida = -1;
+  const int nivel = ligado ? HIGH : LOW;
+  if (nivel == ultimaSaida) return;
+  digitalWrite(configuracao::PINO_AVISADOR, nivel);
+  ultimaSaida = nivel;
 }
 
 }  // namespace
@@ -45,6 +53,7 @@ namespace avisador {
  * @note Chamada por eventos::iniciar() durante o arranque.
  */
 void iniciar() {
+  proprietario = xTaskGetCurrentTaskHandle();
   pinMode(configuracao::PINO_AVISADOR, OUTPUT);
   definirSaida(false);
 }
@@ -58,6 +67,7 @@ void iniciar() {
  * @note Invocada por eventos::atualizar() ao entrar no estado Suspeita.
  */
 void avisarSuspeita(uint32_t agora) {
+  exigirProprietario();
   modo = Modo::Aviso;
   inicio = agora;
   definirSaida(true);
@@ -73,6 +83,7 @@ void avisarSuspeita(uint32_t agora) {
  * @note Invocada quando eventos::atualizar() confirma uma emergência.
  */
 void avisarEmergencia(uint32_t agora) {
+  exigirProprietario();
   modo = Modo::Morse;
   inicio = inicioPasso = agora;
   passo = 0;
@@ -88,6 +99,7 @@ void avisarEmergencia(uint32_t agora) {
  * @note Usada após cancelamento e quando se atinge o limite máximo de sinalização.
  */
 void silenciar() {
+  exigirProprietario();
   modo = Modo::Desligado;
   definirSaida(false);
 }
@@ -103,6 +115,7 @@ void silenciar() {
  * @note Chamada em cada ciclo por eventos::atualizar().
  */
 void atualizar(uint32_t agora) {
+  exigirProprietario();
   if (modo == Modo::Desligado) {
     return;
   }

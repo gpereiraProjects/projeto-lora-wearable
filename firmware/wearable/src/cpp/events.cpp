@@ -11,16 +11,62 @@
 #include "../headers/types.h"
 
 #include <Preferences.h>
+#include "../headers/log.h"
 #include <esp_system.h>
 #include <atomic>
 #include <cstring>
-#include <mutex>
+#include <freertos/queue.h>
+#include <freertos/task.h>
+#include "../headers/delivery.h"
 
 namespace {
 
 enum class Modo : uint8_t { Inicializar, Normal, Suspeita, Alarme, Falha };
-std::atomic<Modo> modo{Modo::Inicializar};
+// Toda a maquina de estados pertence ao loopTask (incluindo setup()).
+Modo modo = Modo::Inicializar;
+TaskHandle_t proprietario = nullptr;
+std::atomic<uint32_t> idResetPublicado{0};
+StaticQueue_t controlePedidosReset;
+uint8_t memoriaPedidosReset[sizeof(uint32_t)];
+QueueHandle_t pedidosReset = nullptr;
+struct EntregaConfirmada { TipoEvento tipo; uint32_t id; };
+StaticQueue_t controleConfirmacoes;
+uint8_t memoriaConfirmacoes[16 * sizeof(EntregaConfirmada)];
+QueueHandle_t confirmacoes = nullptr;
+
+entregas::RegistroDuravel registro;
+bool registroLegivel = true;
+bool persistenciaPendente = false;
+uint32_t ultimaPersistencia = 0;
+bool alarmeEmFila = false;
+std::array<bool, entregas::CAPACIDADE_DURAVEL> pendentesEmFila{};
+bool quedaInicialPendente = false;
+bool coracaoInicialPendente = false;
+uint32_t descartesLocais = 0;
+uint32_t reposicoesRetidas = 0;
+uint32_t pedidoResetPendente = 0;
+uint32_t ultimaTentativaReset = 0;
+bool tentouReset = false;
+
+void exigirProprietario() { configASSERT(xTaskGetCurrentTaskHandle() == proprietario); }
+
 eventos::Opcoes opcoesAtuais;
+
+bool guardarRegistro(const entregas::RegistroDuravel& seguinte) {
+  if (!registroLegivel) return false;
+  Preferences preferencias;
+  if (!preferencias.begin(opcoesAtuais.espacoEmergencia, false)) return false;
+  bool ok = preferencias.putBytes("delivery_v1", &seguinte, sizeof(seguinte)) == sizeof(seguinte);
+  preferencias.end();
+  return ok;
+}
+
+void persistirRegistro() {
+  persistenciaPendente = !guardarRegistro(registro);
+  ultimaPersistencia = millis();
+  if (persistenciaPendente) Serial.println("Emergency NVS write failed; retained in RAM for retry");
+}
+
 
 uint32_t ativadoEm = 0;
 uint32_t ultimoSinalPeriodico = 0;
@@ -73,7 +119,7 @@ void registarResultadoInicializacao(TesteInicializacao teste, bool ok) {
   filaInicializacao[posicao] = {
       NOMES_TESTES_INICIALIZACAO[indice], ok ? "OK" : "PENDENTE"};
   ++quantidadeFilaInicializacao;
-  Serial.printf("Inicializacao %s: %s\n", NOMES_TESTES_INICIALIZACAO[indice],
+  logSeguro("Inicializacao %s: %s\n", NOMES_TESTES_INICIALIZACAO[indice],
                 ok ? "OK" : "PENDENTE");
 }
 
@@ -186,20 +232,21 @@ uint32_t proximoIdentificador() {
  * @param tipo Categoria transmitida no FPort 3.
  * @param motivo Causa codificada (nenhuma, queda, alteração cardíaca ou ambas).
  * @param identificador ID persistente do evento; pode ser zero para heartbeat.
- * @param agora Instante monotónico em ms usado como instante local de ocorrência.
+ * @param agora Instante do ciclo; a captura final usa millis() depois de copiar o GPS.
  * @return Evento preenchido com tipo, causa, ID, instante, leitura GPS e hora UTC válida
  * (ou zero quando a hora não é válida).
  * @details Inicializa a estrutura, copia a leitura GPS coerente do módulo e associa a
  * hora UTC apenas se o GPS a marcou válida.
  * @note Chamado pelo gestor de eventos para SOS, alarmes, cancelamentos e heartbeat.
  */
-Evento criarEvento(TipoEvento tipo, Causa motivo, uint32_t identificador, uint32_t agora) {
+Evento criarEvento(TipoEvento tipo, Causa motivo, uint32_t identificador, uint32_t /*agora*/) {
   Evento evento;
   evento.tipo = tipo;
   evento.causa = motivo;
   evento.identificador = identificador;
-  evento.ocorreuMs = agora;
   evento.gps = sensorGps::obterLeitura();
+  // Capturar o relogio DEPOIS do snapshot; nao usar o inicio antigo do loop.
+  evento.ocorreuMs = millis();
   evento.instanteUtc = evento.gps.horaValida ? evento.gps.instanteUtc : 0;
   return evento;
 }
@@ -208,20 +255,63 @@ Evento criarEvento(TipoEvento tipo, Causa motivo, uint32_t identificador, uint32
  * @brief Tenta colocar o evento na fila LoRaWAN e conserva-o se a fila estiver cheia.
  * @param evento Evento a copiar para a fila de transmissão.
  * @return nenhum.
- * @details Delega a seleção de fila ao módulo LoRaWAN. Se não aceitar, mantém uma cópia
- * local; heartbeats novos podem ser descartados quando já existe heartbeat pendente,
- * enquanto um evento mais importante substitui essa cópia local.
+ * @details Retry local de cancelamento/heartbeat, sem substituir prioridade superior.
+ * SOS/alarmes e confirmacoes usam exclusivamente a outbox duravel, servida em separado.
  * @note Usada por ativarAlarme() e atualizar(); não confirma transmissão nem receção TTN.
  */
 void colocarNaFila(const Evento& evento) {
-  if (!lorawan::enfileirar(evento)) {
-    if (temNaoEnviado && evento.tipo == TipoEvento::SinalPeriodico) {
-      return;
-    }
+  exigirProprietario();
+  if (lorawan::enfileirar(evento)) return;
+  // Os eventos duraveis sao servidos diretamente a partir de registro, sem este slot.
+  if (!temNaoEnviado || entregas::classe(evento.tipo) < entregas::classe(naoEnviado.tipo)) {
+    if (temNaoEnviado) ++descartesLocais;
     naoEnviado = evento;
     temNaoEnviado = true;
-    Serial.println("Event queue full; retrying locally");
+  } else {
+    ++descartesLocais;
   }
+  logSeguro("Event queue full; local discards=%lu\n", (unsigned long)descartesLocais);
+}
+
+void publicarIdReset() {
+  idResetPublicado.store(registro.ativa ? entregas::lerU32(registro.alarme, 4) :
+                        entregas::lerU32(registro.ultimaConfirmacao, 4));
+}
+
+void servirEntregas(uint32_t agora) {
+  if (persistenciaPendente && agora - ultimaPersistencia >= 1000) persistirRegistro();
+  if (registro.ativa && registro.porEntregar && !alarmeEmFila)
+    alarmeEmFila = lorawan::enfileirar(entregas::recuperar(registro.alarme, millis()));
+  for (size_t i = 0; i < registro.pendentes.size(); ++i) {
+    const auto& carga = registro.pendentes[i];
+    const uint32_t id = entregas::lerU32(carga, 4);
+    // Nao confirmar uma reposicao antes de a rede receber o alarme correspondente.
+    const bool aguardaAlarme = carga[1] == (uint8_t)TipoEvento::ConfirmacaoResetNormal &&
+        (registro.procurar(TipoEvento::SosManual, id) >= 0 ||
+         registro.procurar(TipoEvento::AlarmeAutomatico, id) >= 0);
+    if (carga[0] && !pendentesEmFila[i] && !aguardaAlarme)
+      pendentesEmFila[i] = lorawan::enfileirar(entregas::recuperar(carga, millis()));
+  }
+}
+
+void tratarConfirmacoes() {
+  EntregaConfirmada entrega;
+  bool mudou = false;
+  while (xQueueReceive(confirmacoes, &entrega, 0) == pdTRUE) {
+    if (registro.ativa && entregas::corresponde(registro.alarme, entrega.tipo, entrega.id)) {
+      registro.porEntregar = 0;
+      alarmeEmFila = false;
+      mudou = true;
+    }
+    const int indice = registro.procurar(entrega.tipo, entrega.id);
+    if (indice >= 0) {
+      registro.pendentes[indice] = {};
+      pendentesEmFila[indice] = false;
+      mudou = true;
+    }
+  }
+  // So o proprietario modifica NVS e o estado de entrega da aplicacao.
+  if (mudou) persistirRegistro();
 }
 
 /**
@@ -239,19 +329,15 @@ void ativarAlarme(TipoEvento tipo, uint32_t identificador, uint32_t agora) {
   modo = Modo::Alarme;
   acelerometro::definirAtivo(false);
   lorawan::definirEmergencia(true);
-  Preferences estadoEmergencia;
-  if (estadoEmergencia.begin(opcoesAtuais.espacoEmergencia, false)) {
-    bool guardado = estadoEmergencia.putBool("emergency", true) == sizeof(bool);
-    guardado &= estadoEmergencia.putUInt("emergency_id", identificador) == sizeof(identificador);
-    guardado &= estadoEmergencia.putUChar("emergency_cause", (uint8_t)causa) == sizeof(uint8_t);
-    estadoEmergencia.end();
-    if (!guardado) Serial.println("Emergency latch NVS write failed");
-  } else {
-    Serial.println("Emergency latch NVS unavailable");
-  }
-  avisador::avisarEmergencia(agora);
-  colocarNaFila(criarEvento(tipo, causa, identificador, agora));
-  Serial.printf("Alarm type=%u id=%lu\n", (unsigned)tipo, (unsigned long)identificador);
+  registro.ativa = 1;
+  registro.porEntregar = 1;
+  registro.alarme = entregas::capturar(criarEvento(tipo, causa, identificador, agora));
+  alarmeEmFila = false;
+  persistirRegistro();
+  publicarIdReset();
+  avisador::avisarEmergencia(millis());
+  servirEntregas(millis());
+  logSeguro("Alarm type=%u id=%lu\n", (unsigned)tipo, (unsigned long)identificador);
 }
 
 }  // namespace
@@ -262,13 +348,17 @@ namespace eventos {
  * @brief Inicializa a máquina de eventos e todos os módulos do wearable.
  * @param opcoes Configuração da persistência de emergência e do diagnóstico de uplink.
  * @return nenhum; falhas de arranque são registadas no estado e na consola.
- * @details Inicia botão e buzzer, exige o mutex ADC criado pelo setup(), marca o instante
+ * @details Inicia botao e buzzer; uma falha ADC nao impede o radio/SOS. Marca o instante
  * inicial e inicia acelerómetro, ECG, GPS e LoRaWAN. Regista falhas de criação de tarefas,
  * define estado Inicializar e informa que o período inicial ECG está em curso.
  * @note Chamada uma vez por setup(); o período de inicialização continua a analisar ECG.
  */
 void iniciar(const Opcoes& opcoes) {
+  proprietario = xTaskGetCurrentTaskHandle();
   opcoesAtuais = opcoes;
+  pedidosReset = xQueueCreateStatic(1, sizeof(uint32_t), memoriaPedidosReset, &controlePedidosReset);
+  confirmacoes = xQueueCreateStatic(16, sizeof(EntregaConfirmada), memoriaConfirmacoes, &controleConfirmacoes);
+  configASSERT(pedidosReset && confirmacoes);
   botao::iniciar();
   avisador::iniciar();
   cancelamentoVisivel = false;
@@ -281,23 +371,37 @@ void iniciar(const Opcoes& opcoes) {
     testeResolvido[indice] = false;
   }
 
-  if (!mutexAdcSensores) {
-    modo = Modo::Falha;
-    Serial.println("ADC mutex indisponivel; monitorizacao parada");
-    return;
-  }
-
+  // Falha analogica degrada sensores, nunca o radio nem o SOS manual.
+  if (!mutexAdcSensores) Serial.println("ADC unavailable; manual SOS remains active");
   ativadoEm = ultimoSinalPeriodico = millis();
-  bool emergenciaPersistida = false;
   Preferences estadoEmergencia;
-  if (estadoEmergencia.begin(opcoesAtuais.espacoEmergencia, true)) {
-    emergenciaPersistida = estadoEmergencia.getBool("emergency", false);
-    if (emergenciaPersistida) {
-      identificadorAtivo = estadoEmergencia.getUInt("emergency_id", 0);
-      causa = (Causa)estadoEmergencia.getUChar("emergency_cause", 0);
+  if (estadoEmergencia.begin(opcoesAtuais.espacoEmergencia, false)) {
+    if (estadoEmergencia.isKey("delivery_v1")) {
+      registroLegivel = estadoEmergencia.getBytesLength("delivery_v1") == sizeof(registro) &&
+          estadoEmergencia.getBytes("delivery_v1", &registro, sizeof(registro)) == sizeof(registro) &&
+          registro.valido();
+      if (!registroLegivel) {
+        registro = {};
+        Serial.println("Emergency NVS invalid; refusing overwrite/reset; manual SOS remains available");
+      }
+    } else if (estadoEmergencia.getBool("emergency", false)) {
+      // Migracao do latch legado. Sem ACK historico, reenviar e deixar o backend deduplicar.
+      uint32_t id = estadoEmergencia.getUInt("emergency_id", 0);
+      Causa motivo = (Causa)estadoEmergencia.getUChar("emergency_cause", 0);
+      if ((uint8_t)motivo > 3) motivo = Causa::Nenhuma;
+      if (!id) id = proximoIdentificador();
+      registro.ativa = registro.porEntregar = 1;
+      registro.alarme = entregas::capturar(criarEvento(motivo == Causa::Nenhuma ?
+          TipoEvento::SosManual : TipoEvento::AlarmeAutomatico, motivo, id, millis()));
+      persistenciaPendente = true;
     }
     estadoEmergencia.end();
+  } else {
+    registroLegivel = false;  // Nao substituir estado anterior que nao pudemos ler.
+    persistenciaPendente = true;
+    Serial.println("Emergency NVS unavailable; runtime monitoring remains active");
   }
+  const bool emergenciaPersistida = registro.ativa;
   bool acelerometroOk = acelerometro::iniciar();
   bool ecgOk = ecg::iniciar();
   bool gpsOk = sensorGps::iniciar();
@@ -317,20 +421,24 @@ void iniciar(const Opcoes& opcoes) {
   }
 
   if (!acelerometroOk || !ecgOk || !gpsOk || !redeOk) {
-    Serial.printf("Falha tarefa ACC=%d ECG=%d GPS=%d TTN=%d\n",
+    logSeguro("Falha tarefa ACC=%d ECG=%d GPS=%d TTN=%d\n",
                   acelerometroOk, ecgOk, gpsOk, redeOk);
   }
   if (emergenciaPersistida) {
+    identificadorAtivo = entregas::lerU32(registro.alarme, 4);
+    causa = (Causa)registro.alarme[2];
     modo = Modo::Alarme;
     acelerometro::definirAtivo(false);
     lorawan::definirEmergencia(true);
     avisador::avisarEmergencia(millis());
-    Serial.printf("Emergency restored id=%lu; awaiting RESET_NORMAL\n",
+    logSeguro("Emergency restored id=%lu; awaiting RESET_NORMAL\n",
                   (unsigned long)identificadorAtivo);
   } else {
     modo = Modo::Inicializar;
     Serial.println("Verificacoes iniciais iniciadas; prazo maximo 30 s");
   }
+  publicarIdReset();
+  servirEntregas(millis());
   if (redeOk) {
     // O primeiro uplink permite à rede enviar downlinks após um novo join em Classe C.
     Evento sondaComunicacao = criarEvento(TipoEvento::SinalPeriodico, Causa::Nenhuma,
@@ -341,8 +449,9 @@ void iniciar(const Opcoes& opcoes) {
 }
 
 EstadoEcran obterEstadoEcran(uint32_t agora) {
+  exigirProprietario();
   EstadoEcran estado;
-  switch (modo.load()) {
+  switch (modo) {
     case Modo::Inicializar:
       estado.tipo = Ecran::Inicializacao;
       break;
@@ -377,6 +486,7 @@ EstadoEcran obterEstadoEcran(uint32_t agora) {
  * @note Chamado pelo loop principal.
  */
 EstadoEcranInicializacao obterEstadoEcranInicializacao() {
+  exigirProprietario();
   EstadoEcranInicializacao estado;
   uint32_t decorrido = millis() - ativadoEm;
   if (decorrido < configuracao::DURACAO_LOGO_INICIAL_MS) {
@@ -415,15 +525,27 @@ EstadoEcranInicializacao obterEstadoEcranInicializacao() {
  * uma deteção automática entra em Suspeita e abre janela de cancelamento; pressão iniciada
  * dentro da janela e mantida pelo tempo configurado gera cancelamento; caso contrário a
  * suspeita torna-se alarme. Também cria heartbeats no período configurado.
- * @note Chamada repetidamente por loop(); toda a lógica de tempo usa millis() e não bloqueia.
+ * @note Executada apenas pelo loopTask; a persistencia NVS e sincrona.
  */
+static bool reporEmergencia(bool confirmarPelaRede, uint32_t idEsperado);
+
 void atualizar(uint32_t agora, uint32_t periodoSinalMs) {
+  exigirProprietario();
+  tratarConfirmacoes();
+  uint32_t idPedido;
+  if (xQueueReceive(pedidosReset, &idPedido, 0) == pdTRUE) {
+    pedidoResetPendente = idPedido;
+    tentouReset = false;
+  }
+  if (pedidoResetPendente && (!tentouReset || millis() - ultimaTentativaReset >= 1000)) {
+    tentouReset = true;
+    ultimaTentativaReset = millis();
+    if (pedidoResetPendente != idResetPublicado.load() ||
+        reporEmergencia(true, pedidoResetPendente)) pedidoResetPendente = 0;
+  }
+  agora = millis();
   botao::atualizar(agora);
   avisador::atualizar(agora);
-
-  if (modo == Modo::Falha) {
-    return;
-  }
 
   if (cancelamentoVisivel && agora - cancelamentoEm >= configuracao::DURACAO_ECRA_CANCELAMENTO_MS) {
     cancelamentoVisivel = false;
@@ -434,7 +556,7 @@ void atualizar(uint32_t agora, uint32_t periodoSinalMs) {
   }
 
   bool sos = botao::consumirSos();
-  if (sos && (modo == Modo::Normal || modo == Modo::Inicializar)) {
+  if (sos && (modo == Modo::Normal || modo == Modo::Inicializar || modo == Modo::Falha)) {
     identificadorAtivo = proximoIdentificador();
     causa = Causa::Nenhuma;
     ativarAlarme(TipoEvento::SosManual, identificadorAtivo, agora);
@@ -447,10 +569,19 @@ void atualizar(uint32_t agora, uint32_t periodoSinalMs) {
   bool coracao = ecg::consumirAlteracaoCardiaca();
 
   if (modo == Modo::Inicializar) {
+    quedaInicialPendente |= queda;
+    coracaoInicialPendente |= coracao;
     atualizarInicializacao(agora);
   }
+  if (modo == Modo::Normal) {
+    queda |= quedaInicialPendente;
+    coracao |= coracaoInicialPendente;
+    quedaInicialPendente = coracaoInicialPendente = false;
+  } else if (modo == Modo::Alarme) {
+    quedaInicialPendente = coracaoInicialPendente = false;
+  }
 
-  if (modo == Modo::Normal && (queda || coracao)) {
+  if ((modo == Modo::Normal || modo == Modo::Falha) && (queda || coracao)) {
     causa = (queda && coracao) ? Causa::Ambas
                            : queda ? Causa::Queda : Causa::Cardiaca;
     identificadorAtivo = proximoIdentificador();
@@ -458,7 +589,7 @@ void atualizar(uint32_t agora, uint32_t periodoSinalMs) {
     cancelamentoVisivel = false;
     modo = Modo::Suspeita;
     avisador::avisarSuspeita(agora);
-    Serial.printf("Suspeita id=%lu causa=%u\n",
+    logSeguro("Suspeita id=%lu causa=%u\n",
                   (unsigned long)identificadorAtivo, (unsigned)causa);
   }
 
@@ -476,7 +607,7 @@ void atualizar(uint32_t agora, uint32_t periodoSinalMs) {
       cancelamentoEm = millis();
       cancelamentoVisivel = true;
       modo = Modo::Normal;
-      Serial.printf("Suspeita cancelada id=%lu\n", (unsigned long)identificadorAtivo);
+      logSeguro("Suspeita cancelada id=%lu\n", (unsigned long)identificadorAtivo);
     } else if ((int32_t)(agora - limite) >= 0 && !inicio) {
       ativarAlarme(TipoEvento::AlarmeAutomatico, identificadorAtivo, agora);
     }
@@ -486,46 +617,81 @@ void atualizar(uint32_t agora, uint32_t periodoSinalMs) {
     ultimoSinalPeriodico = agora;
     colocarNaFila(criarEvento(TipoEvento::SinalPeriodico, Causa::Nenhuma, 0, agora));
   }
+  servirEntregas(millis());
 }
 
-static bool reporEmergencia(bool confirmarPelaRede) {
-  // O comando USB e o downlink podem chegar a tarefas diferentes.
-  static std::mutex mutexReposicao;
-  const std::lock_guard<std::mutex> bloqueio(mutexReposicao);
-  if (modo != Modo::Alarme) return false;
+static bool reporEmergencia(bool confirmarPelaRede, uint32_t idEsperado) {
+  exigirProprietario();
+  const bool ativa = modo == Modo::Alarme;
+  const uint32_t id = ativa ? identificadorAtivo : entregas::lerU32(registro.ultimaConfirmacao, 4);
+  if (!id || id != idEsperado || (!ativa && !confirmarPelaRede)) return false;
 
-  Preferences estadoEmergencia;
-  if (!estadoEmergencia.begin(opcoesAtuais.espacoEmergencia, false)) {
-    Serial.println("RESET_NORMAL ignored: cannot open emergency NVS");
-    return false;
+  auto seguinte = registro;
+  auto emFila = pendentesEmFila;
+  if (ativa && registro.porEntregar) {
+    int indice = seguinte.adicionar(registro.alarme);
+    if (indice < 0) {
+      ++reposicoesRetidas;
+      Serial.println("RESET_NORMAL deferred: durable outbox full; emergency preserved");
+      return false;
+    }
+    emFila[indice] = alarmeEmFila;
   }
-  bool persistido = estadoEmergencia.putBool("emergency", false) == sizeof(bool);
-  estadoEmergencia.end();
-  if (!persistido) {
-    Serial.println("RESET_NORMAL ignored: cannot persist normal state");
-    return false;
-  }
-
-  causa = Causa::Nenhuma;
-  ultimoSinalPeriodico = millis();
-  avisador::silenciar();
-  acelerometro::definirAtivo(true);
-  lorawan::definirEmergencia(false);
   if (confirmarPelaRede) {
-    colocarNaFila(criarEvento(TipoEvento::ConfirmacaoResetNormal, Causa::Nenhuma,
-                              identificadorAtivo, millis()));
+    const auto carga = ativa ? entregas::capturar(criarEvento(
+        TipoEvento::ConfirmacaoResetNormal, Causa::Nenhuma, id, millis())) : registro.ultimaConfirmacao;
+    const int existente = registro.procurar(TipoEvento::ConfirmacaoResetNormal, id);
+    const int indice = seguinte.adicionar(carga);
+    if (indice < 0) {
+      ++reposicoesRetidas;
+      Serial.println("RESET_NORMAL deferred: no durable confirmation slot");
+      return false;
+    }
+    if (existente < 0) emFila[indice] = false;
+    seguinte.ultimaConfirmacao = carga;
   }
-  modo = Modo::Normal;
+  seguinte.ativa = seguinte.porEntregar = 0;
+  // Uma unica escrita atomica confirma a reposicao E conserva as entregas pendentes.
+  if (!guardarRegistro(seguinte)) {
+    Serial.println("RESET_NORMAL ignored: cannot persist normal state and confirmation");
+    return false;
+  }
+  registro = seguinte;
+  pendentesEmFila = emFila;
+  alarmeEmFila = false;
+  persistenciaPendente = false;
+  if (ativa) {
+    causa = Causa::Nenhuma;
+    ultimoSinalPeriodico = millis();
+    avisador::silenciar();
+    acelerometro::definirAtivo(true);
+    lorawan::definirEmergencia(false);
+    modo = Modo::Normal;
+    cancelamentoVisivel = false;
+    quedaInicialPendente = coracaoInicialPendente = false;
+  }
+  publicarIdReset();
+  servirEntregas(millis());
+  Serial.println("RESET_NORMAL applied by owner; confirmation retained until network ACK");
   return true;
 }
 
 bool comandoResetNormalRecebido() {
-  if (!reporEmergencia(true)) return false;
-  Serial.println("RESET_NORMAL accepted; returning to Class A monitoring");
-  return true;
+  const uint32_t id = idResetPublicado.load();
+  // Coalescer duplicados; guardar a geracao observada evita repor outro alarme no loop.
+  return pedidosReset && id && xQueueOverwrite(pedidosReset, &id) == pdPASS;
 }
 
+bool notificarEntregaConfirmada(TipoEvento tipo, uint32_t id) {
+  const EntregaConfirmada entrega{tipo, id};
+  return confirmacoes && xQueueSend(confirmacoes, &entrega, 0) == pdPASS;
+}
+
+uint32_t totalDescartesLocais() { exigirProprietario(); return descartesLocais; }
+uint32_t totalReposicoesRetidas() { exigirProprietario(); return reposicoesRetidas; }
+
 bool lerComandoResetSerie() {
+  exigirProprietario();
   constexpr char comando[] = "RESET_NORMAL";
   static char linha[sizeof(comando)];
   static size_t comprimento = 0;
@@ -537,7 +703,7 @@ bool lerComandoResetSerie() {
     if (caracter == '\r' || caracter == '\n') {
       if (comprimento == sizeof(comando) - 1 &&
           std::memcmp(linha, comando, comprimento) == 0) {
-        if (reporEmergencia(false)) {
+        if (reporEmergencia(false, identificadorAtivo)) {
           reposto = true;
           Serial.println("RESET_NORMAL local: monitorizacao normal retomada.");
         } else {

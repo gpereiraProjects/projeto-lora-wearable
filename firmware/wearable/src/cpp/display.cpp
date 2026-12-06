@@ -8,11 +8,105 @@
 #include <Wire.h>
 #include <math.h>
 #include <string.h>
+#include <atomic>
+#include <freertos/queue.h>
+#include <freertos/task.h>
 
 namespace {
 
 Adafruit_SSD1306 oled(128, 64, &Wire, -1);
 bool disponivel = false;
+TaskHandle_t referenciaTarefa = nullptr;
+StaticQueue_t controleSnapshots;
+uint8_t memoriaSnapshots[sizeof(ecra::Snapshot)];
+QueueHandle_t filaSnapshots = nullptr;
+std::atomic<uint32_t> falhasI2c{0};
+uint32_t ultimaTentativaI2c = 0;
+
+bool enviarBuffer() {
+  Wire.setClock(400000);
+  // Adafruit::display() nao devolve erros; enviar o mesmo framebuffer com ACK verificado.
+  const uint8_t comandos[] = {0, 0x21, 0, 127, 0x22, 0, 7};
+  Wire.beginTransmission(0x3C);
+  Wire.write(comandos, sizeof(comandos));
+  bool ok = Wire.endTransmission() == 0;
+  for (size_t i = 0; ok && i < 1024; i += 32) {
+    Wire.beginTransmission(0x3C);
+    Wire.write(uint8_t(0x40));
+    Wire.write(oled.getBuffer() + i, 32);
+    ok = Wire.endTransmission() == 0;
+  }
+  if (!ok) {
+    ++falhasI2c; disponivel = false; ultimaTentativaI2c = millis();
+  }
+  return ok;
+}
+
+bool iniciarHardware() {
+  ultimaTentativaI2c = millis();
+  Wire.begin(configuracao::PINO_OLED_SDA, configuracao::PINO_OLED_SCL);
+  Wire.setTimeOut(configuracao::TIMEOUT_I2C_MS);
+  disponivel = oled.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  oled.cp437(true);
+  Wire.setClock(400000);
+  Wire.beginTransmission(0x3C);
+  disponivel = (Wire.endTransmission() == 0) && disponivel;
+  if (!disponivel) ++falhasI2c;
+  return disponivel;
+}
+
+void tarefa(void*) {
+  iniciarHardware();
+  ecra::Snapshot atual;
+  eventos::EstadoEcran anterior;
+  eventos::EstadoEcranInicializacao inicialAnterior;
+  bool primeiro = true;
+  TickType_t proximo = xTaskGetTickCount();
+  for (;;) {
+    xQueueReceive(filaSnapshots, &atual, portMAX_DELAY);
+    vTaskDelayUntil(&proximo, pdMS_TO_TICKS(configuracao::PERIODO_RENDER_MS));
+    xQueueReceive(filaSnapshots, &atual, 0); // Usar o estado mais recente apos a limitacao.
+    if (!disponivel) {
+      if (millis() - ultimaTentativaI2c < configuracao::REPETIR_OLED_MS) continue;
+      if (!iniciarHardware()) continue;
+      primeiro = true;
+    }
+    const bool mudou = primeiro || atual.ecran.tipo != anterior.tipo;
+    using eventos::Ecran;
+    switch (atual.ecran.tipo) {
+      case Ecran::Inicializacao: {
+        const auto& i = atual.inicializacao;
+        if (mudou || i.etapa != inicialAnterior.etapa || i.sensor != inicialAnterior.sensor ||
+            i.resultado != inicialAnterior.resultado || i.brilhoLogo != inicialAnterior.brilhoLogo ||
+            i.quadroAnimacao != inicialAnterior.quadroAnimacao) {
+          if (i.etapa == eventos::EtapaEcranInicializacao::Logo) ecra::mostrarLogo(i.brilhoLogo);
+          else if (i.sensor) ecra::mostrarResultadoInicializacao(i.sensor, i.resultado);
+          else ecra::mostrarInicializacao(i.quadroAnimacao);
+        }
+        inicialAnterior = i;
+        break;
+      }
+      case Ecran::Suspeita:
+        if (mudou || atual.ecran.causa != anterior.causa ||
+            atual.ecran.segundosRestantes != anterior.segundosRestantes)
+          ecra::mostrarSuspeita(atual.ecran.causa, atual.ecran.segundosRestantes);
+        break;
+      case Ecran::EmergenciaAtiva:
+      case Ecran::EmergenciaCancelada:
+        if (mudou) ecra::mostrarEstadoEmergencia(atual.ecran.tipo == Ecran::EmergenciaAtiva);
+        break;
+      case Ecran::Falha:
+        ecra::mostrarNormal({}, millis(), mudou);
+        break;
+      default:
+        ecra::mostrarNormal(atual.indicadores, millis(), mudou);
+        break;
+    }
+    anterior = atual.ecran; primeiro = false;
+    // Nao recuperar periodos atrasados apos uma falha I2C prolongada.
+    proximo = xTaskGetTickCount();
+  }
+}
 
 void textoCentrado(const char* texto, uint8_t tamanho, int16_t y, int16_t centroX = 64) {
   oled.setTextSize(tamanho);
@@ -98,13 +192,20 @@ namespace ecra {
  * @note Chamada por setup() antes da primeira apresentação do estado.
  */
 void iniciar() {
-  Wire.begin(configuracao::PINO_OLED_SDA, configuracao::PINO_OLED_SCL);
-  disponivel = oled.begin(SSD1306_SWITCHCAPVCC, 0x3C);
-  oled.cp437(true);
-  if (!disponivel) {
-    Serial.println("OLED indisponivel");
+  filaSnapshots = xQueueCreateStatic(1, sizeof(Snapshot), memoriaSnapshots, &controleSnapshots);
+  if (xTaskCreatePinnedToCore(tarefa, "OLED", configuracao::PILHA_OLED_BYTES, nullptr,
+                             configuracao::PRIORIDADE_OLED, &referenciaTarefa, 1) != pdPASS) {
+    referenciaTarefa = nullptr;
+    filaSnapshots = nullptr;
+    Serial.println("OLED task unavailable; safety monitoring continues");
   }
 }
+
+void publicar(const Snapshot& snapshot) {
+  if (filaSnapshots) xQueueOverwrite(filaSnapshots, &snapshot);
+}
+uint32_t margemPilha() { return referenciaTarefa ? uxTaskGetStackHighWaterMark(referenciaTarefa) : 0; }
+uint32_t totalFalhasI2c() { return falhasI2c.load(); }
 
 void mostrarNormal(const IndicadoresNormais& indicadores, uint32_t agora, bool entrou) {
   if (!disponivel) {
@@ -156,7 +257,7 @@ void mostrarNormal(const IndicadoresNormais& indicadores, uint32_t agora, bool e
   desenharIndicador(96, 16, QUEDA, LARGURA_QUEDA, ALTURA_QUEDA, indicadores.acelerometroOk);
   desenharIndicador(32, 48, GPS, LARGURA_GPS, ALTURA_GPS, indicadores.gpsOk);
   desenharIndicador(96, 48, LORA, LARGURA_LORA, ALTURA_LORA, indicadores.loraOk);
-  oled.display();
+  enviarBuffer();
 }
 
 void mostrarSuspeita(Causa causa, uint32_t segundosRestantes) {
@@ -200,7 +301,7 @@ void mostrarSuspeita(Causa causa, uint32_t segundosRestantes) {
   } else {
     textoCentrado("A cancelar...", 1, 54);
   }
-  oled.display();
+  enviarBuffer();
 }
 
 void mostrarEstadoEmergencia(bool ativa) {
@@ -214,7 +315,7 @@ void mostrarEstadoEmergencia(bool ativa) {
   textoCentrado("Protocolo de", 1, 10);
   textoCentrado("Emerg\x88ncia", 2, 22);
   textoCentrado(ativa ? "Ativo" : "Cancelado", 2, 44);
-  oled.display();
+  enviarBuffer();
 }
 
 /**
@@ -233,7 +334,7 @@ void mostrarLogo(uint8_t brilho) {
   oled.setTextColor(SSD1306_WHITE);
   desenharLogoLoRaGuardian();
   definirContraste(brilho);
-  oled.display();
+  enviarBuffer();
 }
 
 /**
@@ -253,7 +354,7 @@ void mostrarInicializacao(uint8_t quadro) {
   oled.setTextColor(SSD1306_WHITE);
   desenharEngrenagem(quadro % 8);
   textoCentrado("A inicializar", 1, 48);
-  oled.display();
+  enviarBuffer();
 }
 
 /**
@@ -275,7 +376,7 @@ void mostrarResultadoInicializacao(const char* sensor, const char* resultado) {
   uint8_t tamanhoSensor = strlen(sensor) > 10 ? 1 : 2;
   textoCentrado(sensor, tamanhoSensor, 12);
   textoCentrado(resultado, 2, 38);
-  oled.display();
+  enviarBuffer();
 }
 
 }  // namespace ecra

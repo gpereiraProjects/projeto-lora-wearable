@@ -34,6 +34,8 @@ namespace cargaUtil {
  * encontra-se em js/ttn_payload_formatter.js.
  */
 void codificar(const Evento& evento, uint8_t saida[COMPRIMENTO]) {
+  const bool bpmValido = evento.bpmValido && evento.bpm >= 1 && evento.bpm <= 250 &&
+                         evento.bpmReferencia >= 1 && evento.bpmReferencia <= 250;
   for (size_t indice = 0; indice < COMPRIMENTO; ++indice) {
     saida[indice] = 0;
   }
@@ -41,7 +43,7 @@ void codificar(const Evento& evento, uint8_t saida[COMPRIMENTO]) {
   saida[0] = 1;
   saida[1] = (uint8_t)evento.tipo;
   saida[2] = (uint8_t)evento.causa;
-  saida[3] = (evento.gps.posicaoValida ? 1 : 0) | (evento.bpmValido ? 2 : 0) |
+  saida[3] = (evento.gps.posicaoValida ? 1 : 0) | (bpmValido ? 2 : 0) |
            (evento.gps.horaValida ? 4 : 0);
 
   escreverU32(saida + 4, evento.identificador);
@@ -49,11 +51,13 @@ void codificar(const Evento& evento, uint8_t saida[COMPRIMENTO]) {
   escreverU32(saida + 12, evento.gps.posicaoValida ? (uint32_t)evento.gps.latitudeE6 : 0);
   escreverU32(saida + 16, evento.gps.posicaoValida ? (uint32_t)evento.gps.longitudeE6 : 0);
 
-  saida[20] = evento.bpmValido ? evento.bpm : 0;
-  saida[21] = evento.bpmValido ? evento.bpmReferencia : 0;
+  saida[20] = bpmValido ? evento.bpm : 0;
+  saida[21] = bpmValido ? evento.bpmReferencia : 0;
 
-  uint32_t idade = evento.gps.posicaoValida ? evento.ocorreuMs - evento.gps.ultimoFixMs : 255;
-  saida[22] = idade < 255000UL ? idade / 1000UL : 255;
+  // Um snapshot publicado depois do instante do evento nao pode causar underflow.
+  const int32_t diferenca = (int32_t)(evento.ocorreuMs - evento.gps.ultimoFixMs);
+  const uint32_t idade = diferenca < 0 ? evento.gps.idadeFixMs : (uint32_t)diferenca;
+  saida[22] = evento.gps.posicaoValida && idade < 255000UL ? idade / 1000UL : 255;
   saida[23] = evento.segundosAteCancelamento;
 }
 

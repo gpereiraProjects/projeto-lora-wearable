@@ -29,6 +29,8 @@ struct LeituraEcg {
   uint8_t bpmReferencia = 0;
   uint32_t amostras = 0;
   uint32_t lacunas = 0;
+  uint32_t timeoutsAdc = 0;
+  uint32_t notificacoesPerdidas = 0;
   uint32_t ultimaAmostraMs = 0;
 };
 
@@ -47,6 +49,8 @@ struct LeituraAcelerometro {
 
 // Posição, hora UTC e contadores de frases NMEA recebidas.
 struct LeituraGps {
+  bool snapshotValido = false;
+  uint32_t atualizadoMs = 0;
   bool posicaoValida = false;
   bool horaValida = false;
   bool satelitesValidos = false;

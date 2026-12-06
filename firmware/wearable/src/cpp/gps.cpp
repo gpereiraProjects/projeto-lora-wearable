@@ -4,12 +4,14 @@
 
 #include <TinyGPS++.h>
 #include <freertos/task.h>
+#include <freertos/semphr.h>
 
 namespace {
 
 HardwareSerial portaSerie(2);
 TinyGPSPlus analisadorNmea;
 SemaphoreHandle_t mutexGps = nullptr;
+TaskHandle_t referenciaTarefa = nullptr;
 LeituraGps estado;
 
 /**
@@ -39,19 +41,30 @@ int32_t diasDesdeEpoca(int ano, unsigned mes, unsigned dia) {
  * @details Drena os bytes disponíveis para TinyGPS++, avalia validade e idade de posição,
  * satélites, HDOP, data/hora e coordenadas. Converte latitude/longitude para graus vezes
  * 10^6 e data/hora para segundos UTC. Copia contadores NMEA (caracteres, checksums e
- * frases com fix) para uma estrutura local e troca o estado partilhado sob mutex; dorme
- * 1 ms para ceder tempo às outras tarefas sem deixar acumular a UART.
+ * frases com fix) para um snapshot por frase/lote. Bloqueia no driver UART sem bytes;
+ * a copia protegida por mutex nao inclui parsing nem esperas de perifericos.
  * @note Criada por sensorGps::iniciar() no núcleo 1; o número de caracteres não garante
  * por si só um fix válido.
  */
 void tarefa(void*) {
+  uint32_t caracteresPublicados = 0;
   for (;;) {
-    while (portaSerie.available()) {
-      analisadorNmea.encode(portaSerie.read());
-    }
+    uint8_t bloco[128];
+    // HardwareSerial::readBytes usa uart_read_bytes (bloqueante no driver, sem busy-wait).
+    if (portaSerie.readBytes(bloco, 1) != 1) { vTaskDelay(pdMS_TO_TICKS(20)); continue; }
+    size_t tamanho = 1;
+    const size_t disponiveis = (size_t)portaSerie.available();
+    if (disponiveis) tamanho += portaSerie.read(bloco + 1, std::min(disponiveis, sizeof(bloco) - 1));
+    bool fraseNova = false;
+    for (size_t i = 0; i < tamanho; ++i) fraseNova |= analisadorNmea.encode(bloco[i]);
+    // Parsing por byte; conversao/publicacao apenas por frase ou lote de diagnostico.
+    if (!fraseNova && analisadorNmea.charsProcessed() - caracteresPublicados < 128) continue;
+    caracteresPublicados = analisadorNmea.charsProcessed();
 
     uint32_t agora = millis();
     LeituraGps seguinte;
+    seguinte.snapshotValido = true;
+    seguinte.atualizadoMs = agora;
     uint32_t idadeLocalizacao = analisadorNmea.location.age();
     seguinte.posicaoValida = analisadorNmea.location.isValid() &&
                              idadeLocalizacao <= configuracao::IDADE_MAXIMA_GPS_MS;
@@ -66,7 +79,7 @@ void tarefa(void*) {
     seguinte.satelitesValidos = analisadorNmea.satellites.isValid() &&
                                analisadorNmea.satellites.age() <= configuracao::IDADE_MAXIMA_GPS_MS;
     if (seguinte.satelitesValidos) {
-      seguinte.satelites = (uint8_t)min(analisadorNmea.satellites.value(), 255UL);
+      seguinte.satelites = (uint8_t)std::min((uint32_t)analisadorNmea.satellites.value(), uint32_t(255));
     }
 
     seguinte.hdopValido = analisadorNmea.hdop.isValid() &&
@@ -99,9 +112,7 @@ void tarefa(void*) {
     xSemaphoreTake(mutexGps, portMAX_DELAY);
     estado = seguinte;
     xSemaphoreGive(mutexGps);
-    // Aproxima o ciclo continuo usado pelo leitor do drone e esvazia a UART
-    // frequentemente para evitar acumular dados durante outras tarefas.
-    vTaskDelay(pdMS_TO_TICKS(1));
+
   }
 }
 
@@ -125,12 +136,23 @@ bool iniciar() {
     return false;
   }
 
-  portaSerie.setRxBufferSize(configuracao::TAMANHO_BUFFER_GPS);
+  if (portaSerie.setRxBufferSize(configuracao::TAMANHO_BUFFER_GPS) < configuracao::TAMANHO_BUFFER_GPS) {
+    vSemaphoreDelete(mutexGps); mutexGps = nullptr;
+    return false;
+  }
+  portaSerie.setTimeout(portMAX_DELAY);
   portaSerie.begin(configuracao::VELOCIDADE_GPS_BAUD, SERIAL_8N1,
                   configuracao::PINO_GPS_RX, configuracao::PINO_GPS_TX);
+  if (!portaSerie) {
+    vSemaphoreDelete(mutexGps); mutexGps = nullptr;
+    return false;
+  }
 
-  return xTaskCreatePinnedToCore(tarefa, "GPS", configuracao::PILHA_GPS_BYTES, nullptr,
-                                 configuracao::PRIORIDADE_GPS, nullptr, 1) == pdPASS;
+  if (xTaskCreatePinnedToCore(tarefa, "GPS", configuracao::PILHA_GPS_BYTES, nullptr,
+                            configuracao::PRIORIDADE_GPS, &referenciaTarefa, 1) == pdPASS) return true;
+  portaSerie.end();
+  vSemaphoreDelete(mutexGps); mutexGps = nullptr;
+  return false;
 }
 
 /**
@@ -151,7 +173,10 @@ LeituraGps obterLeitura() {
   xSemaphoreTake(mutexGps, portMAX_DELAY);
   resultado = estado;
   xSemaphoreGive(mutexGps);
+  atualizarFrescura(resultado, millis());
   return resultado;
 }
+
+uint32_t margemPilha() { return referenciaTarefa ? uxTaskGetStackHighWaterMark(referenciaTarefa) : 0; }
 
 }  // namespace sensorGps

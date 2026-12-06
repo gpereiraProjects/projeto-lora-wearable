@@ -83,4 +83,39 @@ const flagsInvalidas = bytes.slice();
 flagsInvalidas[3] = 0x80;
 verificar.ok(descodificarUplink({ fPort: 3, bytes: flagsInvalidas }).errors);
 
-console.log("Formatter FPort 3: OK");
+const confirmacaoReset = sosManual.slice();
+confirmacaoReset[1] = 5;
+const reset = descodificarUplink({ fPort: 3, bytes: confirmacaoReset }).data;
+verificar.equal(reset.event_type, "reset_normal");
+verificar.equal(reset.event_id, 42);
+verificar.equal(reset.manual_sos, false);
+verificar.equal(reset.fall_detected, false);
+verificar.equal(reset.cardiac_change_detected, false);
+verificar.equal(reset.cancel_elapsed_s, null);
+
+// Referencia ainda a zero: o firmware desliga TODO o grupo BPM, preservando o SOS.
+const sosSemReferencia = sosManual.slice();
+sosSemReferencia[3] &= ~2;
+sosSemReferencia[20] = sosSemReferencia[21] = 0;
+const sosSeguro = descodificarUplink({ fPort: 3, bytes: sosSemReferencia }).data;
+verificar.equal(sosSeguro.manual_sos, true);
+verificar.equal(sosSeguro.event_id, 42);
+verificar.equal(sosSeguro.bpm_valid, false);
+verificar.equal(sosSeguro.bpm_mean, null);
+verificar.equal(sosSeguro.bpm_reference, null);
+
+// Ler o contrato real sem alterar o backend. Uma referencia zero com flag valida
+// deve continuar a ser rejeitada; o firmware e que tem de evitar esse payload.
+async function verificarContratoBackend() {
+  const { wearableEventSchema } = await import("../../../central/backend/src/wearable.js");
+  const envelope = {
+    source: "real", deviceId: "teste-firmware", devEui: "0123456789ABCDEF",
+    received_at: "2026-12-06T12:00:00Z"
+  };
+  verificar.equal(wearableEventSchema.safeParse({ ...envelope, ...sosSeguro }).success, true);
+  verificar.equal(wearableEventSchema.safeParse({ ...envelope, ...reset }).success, true);
+  const incoerente = { ...sosSeguro, bpm_valid: true, bpm_mean: 78, bpm_reference: 0 };
+  verificar.equal(wearableEventSchema.safeParse({ ...envelope, ...incoerente }).success, false);
+  console.log("Formatter FPort 3 + schema backend (tipo 5 e SOS sem referencia): OK");
+}
+verificarContratoBackend().catch((erro) => { console.error(erro); process.exitCode = 1; });

@@ -63,4 +63,16 @@ int16_t ultimoErro();
  */
 uint32_t totalEnviados();
 
+struct EstatisticasFilas {
+  uint32_t recusasEmergencia;
+  uint32_t recusasConfirmacao;
+  uint32_t recusasCancelamento;
+  uint32_t heartbeatsSubstituidos;
+};
+/** Recusas nao sao perdas: entregas criticas ficam na outbox NVS do proprietario. */
+EstatisticasFilas obterEstatisticasFilas();
+
+/** Menor margem livre observada na stack, em bytes; zero se nao iniciada. */
+uint32_t margemPilha();
+
 }  // namespace lorawan

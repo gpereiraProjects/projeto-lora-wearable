@@ -44,6 +44,7 @@ void notificarAmostragem(void*) {
  */
 void tarefa(void*) {
   uint32_t inicio = millis();
+  bool arranqueConcluido = false;
   uint32_t ultimaAmostraUs = 0;
   uint32_t inicioJanela = millis();
   uint32_t sinalValidoDesde = 0;
@@ -67,13 +68,21 @@ void tarefa(void*) {
   bool filtroPreparado = false;
 
   for (;;) {
-    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    const uint32_t notificacoes = ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    if (notificacoes > 1) {
+      xSemaphoreTake(mutexEstado, portMAX_DELAY);
+      estado.notificacoesPerdidas += notificacoes - 1;
+      estado.lacunas += notificacoes - 1;
+      xSemaphoreGive(mutexEstado);
+    }
     uint32_t agoraUs = micros();
     uint32_t agora = millis();
+    // Latch: o rollover de millis() nunca reabre a aprendizagem inicial.
+    arranqueConcluido |= agora - inicio >= configuracao::INICIALIZACAO_ECG_MS;
 
-    if (ultimaAmostraUs && agoraUs - ultimaAmostraUs > configuracao::LACUNA_ECG_US) {
+    if (notificacoes > 1 || (ultimaAmostraUs && agoraUs - ultimaAmostraUs > configuracao::LACUNA_ECG_US)) {
       xSemaphoreTake(mutexEstado, portMAX_DELAY);
-      ++estado.lacunas;
+      if (notificacoes <= 1) ++estado.lacunas;
       xSemaphoreGive(mutexEstado);
 
       sinalValido = false;
@@ -86,6 +95,14 @@ void tarefa(void*) {
     ultimaAmostraUs = agoraUs;
 
     if (xSemaphoreTake(mutexAdcSensores, pdMS_TO_TICKS(2)) != pdTRUE) {
+      xSemaphoreTake(mutexEstado, portMAX_DELAY);
+      ++estado.timeoutsAdc;
+      ++estado.lacunas;
+      estado.sinalValido = estado.bpmValido = false;
+      estado.arranqueConcluido = arranqueConcluido;
+      xSemaphoreGive(mutexEstado);
+      sinalValido = filtroPreparado = false;
+      totalHistorico = 0; ultimoPico = sinalValidoDesde = alteracaoDesde = rrIrregularDesde = 0;
       continue;
     }
     uint16_t leituraAdc = analogRead(configuracao::PINO_ECG);
@@ -169,7 +186,7 @@ void tarefa(void*) {
               bool estavel = movimento.amostras > 0 &&
                             agora - movimento.ultimaAmostraMs <= 100 && !movimento.emMovimento;
 
-              if (estavel && agora - inicio <= configuracao::INICIALIZACAO_ECG_MS) {
+              if (estavel && !arranqueConcluido) {
                 referencia = referencia ? 0.8f * referencia + 0.2f * media : media;
               } else if (estavel && referencia == 0) {
                 referencia = media;
@@ -213,7 +230,7 @@ void tarefa(void*) {
               }
 
               bool alerta =
-                  agora - inicio >= configuracao::INICIALIZACAO_ECG_MS &&
+                  arranqueConcluido &&
                   ((alteracaoDesde &&
                     agora - alteracaoDesde >=
                         configuracao::DURACAO_ALTERACAO_ECG_MS) ||
@@ -224,8 +241,7 @@ void tarefa(void*) {
               estado.bpm = (uint8_t)lroundf(media);
               estado.bpmValido = true;
               estado.bpmReferencia = (uint8_t)lroundf(referencia);
-              estado.arranqueConcluido =
-                  agora - inicio >= configuracao::INICIALIZACAO_ECG_MS;
+              estado.arranqueConcluido = arranqueConcluido;
               somaBpmDesdeEnvio += estado.bpm;
               ++contagemBpmDesdeEnvio;
 
@@ -249,7 +265,7 @@ void tarefa(void*) {
     if (!sinalValido || !ultimoPico || agora - ultimoPico > 2500) {
       estado.bpmValido = false;
     }
-    estado.arranqueConcluido = agora - inicio >= configuracao::INICIALIZACAO_ECG_MS;
+    estado.arranqueConcluido = arranqueConcluido;
     xSemaphoreGive(mutexEstado);
   }
 }
@@ -269,6 +285,7 @@ namespace ecg {
  * @note Chamada por eventos::iniciar(); em caso de falha parcial o chamador regista erro.
  */
 bool iniciar() {
+  if (!mutexAdcSensores) return false;
   mutexEstado = xSemaphoreCreateMutex();
   if (!mutexEstado) {
     return false;
@@ -277,16 +294,21 @@ bool iniciar() {
   analogSetPinAttenuation(configuracao::PINO_ECG, ADC_11db);
   if (xTaskCreatePinnedToCore(tarefa, "ECG", configuracao::PILHA_ECG_BYTES, nullptr,
                               configuracao::PRIORIDADE_ECG, &referenciaTarefa, 1) != pdPASS) {
+    vSemaphoreDelete(mutexEstado); mutexEstado = nullptr;
     return false;
   }
 
   esp_timer_create_args_t argumentos = {};
   argumentos.callback = notificarAmostragem;
   argumentos.name = "ecg200";
-  if (esp_timer_create(&argumentos, &referenciaTemporizador) != ESP_OK) {
-    return false;
+  if (esp_timer_create(&argumentos, &referenciaTemporizador) == ESP_OK) {
+    if (esp_timer_start_periodic(referenciaTemporizador, configuracao::PERIODO_ECG_US) == ESP_OK) return true;
+    esp_timer_delete(referenciaTemporizador);
+    referenciaTemporizador = nullptr;
   }
-  return esp_timer_start_periodic(referenciaTemporizador, configuracao::PERIODO_ECG_US) == ESP_OK;
+  vTaskDelete(referenciaTarefa); referenciaTarefa = nullptr;
+  vSemaphoreDelete(mutexEstado); mutexEstado = nullptr;
+  return false;
 }
 
 /**
@@ -368,5 +390,7 @@ void limparMediaBpm() {
   somaBpmDesdeEnvio = contagemBpmDesdeEnvio = 0;
   xSemaphoreGive(mutexEstado);
 }
+
+uint32_t margemPilha() { return referenciaTarefa ? uxTaskGetStackHighWaterMark(referenciaTarefa) : 0; }
 
 }  // namespace ecg

@@ -5,10 +5,12 @@
 
 #include <freertos/task.h>
 #include <math.h>
+#include <atomic>
 
 namespace {
 
 SemaphoreHandle_t mutexEstado = nullptr;
+TaskHandle_t referenciaTarefa = nullptr;
 LeituraAcelerometro estado;
 bool quedaPendente = false;
 
@@ -23,7 +25,7 @@ float eixosImobilidade[3] = {};
 float eixosAnteriores[3] = {};
 float intensidadeMovimento = 0;
 bool temAmostraAnterior = false;
-volatile bool amostragemAtiva = true;
+std::atomic<bool> amostragemAtiva{true};
 
 struct ValidacaoAcelerometro {
   bool confirmada = false;
@@ -100,6 +102,8 @@ void tarefa(void*) {
       intensidadeMovimento = 0;
       ultimaAmostra = 0;
       validacao.reiniciarJanela();
+      while (!amostragemAtiva.load()) ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+      proximoDespertar = xTaskGetTickCount();
       continue;
     }
     uint32_t agora = millis();
@@ -163,6 +167,7 @@ void tarefa(void*) {
           if (agora - inicioBaixaGravidade >= configuracao::DURACAO_QUEDA_LIVRE_MS) {
             if (magnitudeG >= configuracao::LIMIAR_IMPACTO_G) {
               fase = Fase::Imobilidade;
+              inicioFase = agora;
               inicioImobilidade = 0;
             } else {
               fase = Fase::Impacto;
@@ -177,6 +182,7 @@ void tarefa(void*) {
       case Fase::Impacto:
         if (magnitudeG >= configuracao::LIMIAR_IMPACTO_G) {
           fase = Fase::Imobilidade;
+          inicioFase = agora;
           inicioImobilidade = 0;
         } else if (agora - inicioFase > configuracao::JANELA_IMPACTO_MS) {
           fase = Fase::Normal;
@@ -184,6 +190,12 @@ void tarefa(void*) {
         break;
 
       case Fase::Imobilidade:
+        // Este prazo nao reinicia quando o trabalhador continua a mover-se.
+        if (agora - inicioFase >= configuracao::LIMITE_FASE_IMOBILIDADE_MS) {
+          fase = Fase::Normal;
+          inicioImobilidade = 0;
+          break;
+        }
         if (!inicioImobilidade) {
           inicioImobilidade = agora;
           mediaImobilidade = magnitudeG;
@@ -255,6 +267,7 @@ namespace acelerometro {
  * @note Chamada por eventos::iniciar() durante o arranque.
  */
 bool iniciar() {
+  if (!mutexAdcSensores) return false;
   amostragemAtiva = true;
   mutexEstado = xSemaphoreCreateMutex();
   if (!mutexEstado) {
@@ -265,11 +278,16 @@ bool iniciar() {
   analogSetPinAttenuation(configuracao::PINO_ACELEROMETRO_Y, ADC_11db);
   analogSetPinAttenuation(configuracao::PINO_ACELEROMETRO_Z, ADC_11db);
 
-  return xTaskCreatePinnedToCore(tarefa, "ADXL335", configuracao::PILHA_ACELEROMETRO_BYTES, nullptr,
-                                 configuracao::PRIORIDADE_ACELEROMETRO, nullptr, 0) == pdPASS;
+  if (xTaskCreatePinnedToCore(tarefa, "ADXL335", configuracao::PILHA_ACELEROMETRO_BYTES, nullptr,
+                            configuracao::PRIORIDADE_ACELEROMETRO, &referenciaTarefa, 0) == pdPASS) return true;
+  vSemaphoreDelete(mutexEstado); mutexEstado = nullptr;
+  return false;
 }
 
-void definirAtivo(bool ativo) { amostragemAtiva = ativo; }
+void definirAtivo(bool ativo) {
+  amostragemAtiva.store(ativo);
+  if (ativo && referenciaTarefa) xTaskNotifyGive(referenciaTarefa);
+}
 
 /**
  * @brief Obtém uma cópia coerente da última leitura do acelerómetro.
@@ -313,5 +331,7 @@ bool consumirQueda() {
   xSemaphoreGive(mutexEstado);
   return resultado;
 }
+
+uint32_t margemPilha() { return referenciaTarefa ? uxTaskGetStackHighWaterMark(referenciaTarefa) : 0; }
 
 }  // namespace acelerometro
