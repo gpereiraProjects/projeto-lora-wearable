@@ -20,6 +20,9 @@ TaskHandle_t referenciaTarefa = nullptr;
 
 void tarefa(void*) {
   uint32_t anterior = millis(), ecgAnterior = 0, accAnterior = 0;
+  uint32_t fixAnterior = 0;
+  // Reutilizar os mesmos 768 B para as tres linhas (<512 B cada, mesmo nos
+  // extremos dos tipos). Nao reservar tres buffers na stack de 4096 B.
   char linha[768];
   Snapshot s;
   for (;;) {
@@ -30,17 +33,19 @@ void tarefa(void*) {
     const auto a = acelerometro::obterLeitura();
     const auto g = sensorGps::obterLeitura();
     const auto q = lorawan::obterEstatisticasFilas();
+    const uint32_t idadeSnapshot = g.snapshotValido ? agora - g.atualizadoMs : UINT32_MAX;
+    const uint32_t idadeFix = g.posicaoValida ? g.idadeFixMs : UINT32_MAX;
     snprintf(linha, sizeof(linha),
       "diag ecg_hz=%lu ecg_gaps=%lu ecg_adc_timeout=%lu ecg_notify_lost=%lu bpm=%u "
       "acc_hz=%lu acc_gaps=%lu nmea_chars=%lu nmea_ok=%lu nmea_bad=%lu "
-      "gps_fix=%d gps_snapshot_age=%lu gps_age_ms=%lu join=%d err=%d hb_ms=%lu",
+      "gps_fix=%d gps_snapshot_age=%lld gps_age_ms=%lld join=%d err=%d hb_ms=%lu",
       (unsigned long)((uint64_t)(e.amostras - ecgAnterior) * 1000 / periodo),
       (unsigned long)e.lacunas, (unsigned long)e.timeoutsAdc, (unsigned long)e.notificacoesPerdidas,
       e.bpmValido ? e.bpm : 0,
       (unsigned long)((uint64_t)(a.amostras - accAnterior) * 1000 / periodo), (unsigned long)a.lacunas,
       (unsigned long)g.caracteresNmea, (unsigned long)g.checksumsPassados, (unsigned long)g.errosChecksum,
-      g.posicaoValida ? 1 : 0, (unsigned long)(g.snapshotValido ? agora - g.atualizadoMs : UINT32_MAX),
-      (unsigned long)(g.posicaoValida ? g.idadeFixMs : UINT32_MAX), lorawan::ligadoARede() ? 1 : 0,
+      g.posicaoValida ? 1 : 0, idadeSnapshot == UINT32_MAX ? -1LL : (long long)idadeSnapshot,
+      idadeFix == UINT32_MAX ? -1LL : (long long)idadeFix, lorawan::ligadoARede() ? 1 : 0,
       lorawan::ultimoErro(), (unsigned long)configuracao::PERIODO_SINAL_MS);
     Serial.println(linha);
     snprintf(linha, sizeof(linha),
@@ -57,6 +62,13 @@ void tarefa(void*) {
       (unsigned long)q.recusasCancelamento, (unsigned long)q.heartbeatsSubstituidos,
       (unsigned long)s.descartes, (unsigned long)s.reposicoes, (unsigned long)ecra::totalFalhasI2c());
     Serial.println(linha);
+    snprintf(linha, sizeof(linha),
+      "gps nmea_fix=%lu sats=%u sats_valid=%d hdop=%.1f lat_e6=%ld lon_e6=%ld",
+      (unsigned long)(g.frasesComFix - fixAnterior), (unsigned)g.satelites,
+      g.satelitesValidos ? 1 : 0, (double)g.hdop,
+      (long)g.latitudeE6, (long)g.longitudeE6);
+    Serial.println(linha);
+    fixAnterior = g.frasesComFix;
     anterior = agora; ecgAnterior = e.amostras; accAnterior = a.amostras;
   }
 }

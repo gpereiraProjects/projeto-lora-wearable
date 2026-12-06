@@ -82,7 +82,9 @@ node firmware/wearable/js/test_formatter.js
 & firmware/wearable/tests/run_host_tests.ps1 -Compiler 'C:\msys64\ucrt64\bin\g++.exe'
 ```
 
-As suites usam codigo real de eventos, buzzer, encoder, radio, ECG, ADXL, OLED e GPS/TinyGPS++, com FreeRTOS/perifericos/NVS simulados. Cobrem a Fase 1, referencias zero, reset tipo 5, reboot/falhas NVS/ADC, prioridades, perfis, airtime/gate, falta de ACK, perda de sessao, jitter, snapshot/I2C, contadores ECG, limpeza e rollover. O formatter le o schema real do backend, sem o alterar. Requer dependencias Node do backend, g++ e TinyGPSPlus instalado no Arduino. Testes nao provam concorrencia SMP, temporizacao RF ou consumo.
+As suites usam codigo real de eventos, buzzer, encoder, radio, ECG, ADXL, OLED e GPS/TinyGPS++, com FreeRTOS/perifericos/NVS simulados. Cobrem a Fase 1, referencias zero, reset tipo 5, reboot/falhas NVS/ADC, prioridades, perfis, airtime/gate, falta de ACK, perda de sessao, jitter, snapshot/I2C, contadores ECG, limpeza e rollover. O formatter le o schema real do backend, sem o alterar. Requer dependencias Node do backend, g++, TinyGPSPlus e RadioLib 8.0.0 instalados no Arduino. Testes nao provam concorrencia SMP, temporizacao RF ou consumo.
+
+A suite verifica tambem a sintaxe de `lorawan.cpp` contra os headers reais da RadioLib instalada, em ambos os perfis, para detetar assinaturas incompativeis e acessos `protected`. As restantes APIs Arduino/ESP32 continuam simuladas neste teste. O callback cooperativo usa um `Module` explicito e a sua API publica: uma unica leitura de modo por chamada distingue espera temporal (sleep) de espera por DIO (TX/RX, incluindo standby apos TxDone), sem SPI dentro do ciclo de espera.
 
 A compilacao ESP32 foi tentada: o compilador Xtensa instalado continua a falhar ao arrancar com erro Windows 623 (reposicionamento ilegal de DLL). Resolver o toolchain, compilar para a placa e executar:
 

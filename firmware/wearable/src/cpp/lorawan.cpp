@@ -9,6 +9,7 @@
 #include <atomic>
 #include <esp_timer.h>
 #include <esp_system.h>
+#include <esp_random.h>
 #include "../headers/network_policy.h"
 
 #include <Preferences.h>
@@ -76,10 +77,11 @@ public:
   }
 };
 
-RadioRegulado radio = new Module(configuracao::PINO_LORA_CS,
-                          configuracao::PINO_LORA_DIO0,
-                          configuracao::PINO_LORA_RESET,
-                          configuracao::PINO_LORA_DIO1);
+Module moduloRadio(configuracao::PINO_LORA_CS,
+                   configuracao::PINO_LORA_DIO0,
+                   configuracao::PINO_LORA_RESET,
+                   configuracao::PINO_LORA_DIO1);
+RadioRegulado radio(&moduloRadio);
 const LoRaWANBand_t regiao = EU868;
 class RedeRegulada : public LoRaWANNode {
 public:
@@ -94,7 +96,10 @@ RedeRegulada noLoRaWAN(&radio, &regiao, 0);
 void esperarRadio(RadioLibTime_t ms) {
   // RadioLib poe o SX1276 em sleep nas esperas SEM IRQ. Em TX/RX devemos
   // regressar logo que DIO0/DIO1 suba, ou o timestamp TX/RX ficaria atrasado.
-  const int16_t modo = radio.getMod()->SPIgetRegValue(RADIOLIB_SX127X_REG_OP_MODE, 2, 0);
+  // SleepCb_t nao recebe wfi na RadioLib 8.0.0: uma leitura distingue as duas
+  // esperas. Usar a API publica de Module; SX127x::getMod() e protected.
+  // Ler so uma vez, fora do ciclo, para nao acrescentar SPI a cada tick.
+  const int16_t modo = moduloRadio.SPIgetRegValue(RADIOLIB_SX127X_REG_OP_MODE, 2, 0);
   // TX/RX pode ja ter terminado e voltado a standby antes desta leitura.
   // So sleep (usado pela RadioLib em !wfi) permite ignorar DIO pendente.
   const bool irq = modo > RADIOLIB_SX127X_SLEEP;

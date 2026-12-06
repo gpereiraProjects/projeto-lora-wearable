@@ -3,6 +3,7 @@
 #include "../headers/config.h"
 
 #include <TinyGPS++.h>
+#include <algorithm>
 #include <freertos/task.h>
 #include <freertos/semphr.h>
 

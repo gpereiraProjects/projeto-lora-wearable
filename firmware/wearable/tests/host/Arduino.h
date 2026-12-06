@@ -21,9 +21,10 @@ inline uint16_t analogRead(int) { return 2000; }
 inline uint16_t milivoltsTeste[40] = {};
 inline uint16_t analogReadMilliVolts(int pino) { return milivoltsTeste[pino]; }
 constexpr int HIGH = 1, LOW = 0, OUTPUT = 1, INPUT_PULLUP = 2, ADC_11db = 3;
+inline void (*linhaSerieTeste)(const char*) = nullptr;
 struct SerialTeste {
   void begin(unsigned) {}
-  void println(const char*) {}
+  void println(const char* linha) { if (linhaSerieTeste) linhaSerieTeste(linha); }
   template<class... T> void printf(const char*, T...) {}
   int available() { return 0; }
   int read() { return -1; }

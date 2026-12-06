@@ -115,8 +115,13 @@ int main() {
   nvsTeste::grava = true;
   passoDelayTeste = [](uint32_t ms) { relogioTeste += ms; };
   const uint32_t inicio = millis();
+  // DIO pendente nao termina uma espera temporal com o radio em sleep.
+  modoRadioTeste = RADIOLIB_SX127X_SLEEP;
+  saidasTeste[configuracao::PINO_LORA_DIO0] = 1;
+  const unsigned leiturasAntes = leiturasModoRadioTeste;
   esperarRadio(50);
   assert(millis() - inicio >= 50 && millis() - inicio <= 51);
+  assert(leiturasModoRadioTeste == leiturasAntes + 1);
   if (!configuracao::DEMONSTRACAO) {
     const uint8_t cabecalho = 0x80;
     cfg.transmit.data = &cabecalho;
@@ -133,5 +138,14 @@ int main() {
   const uint32_t comIrq = millis();
   esperarRadio(1000);
   assert(millis() == comIrq); // Nao atrasar o timestamp TxDone nem as janelas RX.
+  assert(leiturasModoRadioTeste == leiturasAntes + 2);
+  for (int modo : {RADIOLIB_SX127X_TX, RADIOLIB_SX127X_RXCONTINUOUS, RADIOLIB_SX127X_RXSINGLE}) {
+    modoRadioTeste = modo;
+    saidasTeste[configuracao::PINO_LORA_DIO0] = 0;
+    saidasTeste[configuracao::PINO_LORA_DIO1] = 1;
+    const uint32_t antes = millis();
+    esperarRadio(1000);
+    assert(millis() == antes); // DIO1 tambem deve interromper TX/RX de imediato.
+  }
   std::cout << "Radio real: prioridade SOS, retry tipo 5, ACK, BPM e handoff RESET_NORMAL OK\n";
 }

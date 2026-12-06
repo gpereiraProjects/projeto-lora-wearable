@@ -14,6 +14,7 @@ struct RadioModeConfig_t { struct { size_t len; const uint8_t* data = nullptr; }
 struct DataRateTeste { int modem = 0, dr = 0, pc = 0; };
 inline uint32_t tempoAirtimeTeste = 0, toaTeste = 50;
 inline int modoRadioTeste = 0;
+inline unsigned leiturasModoRadioTeste = 0;
 inline unsigned joinsTeste = 0;
 inline bool sessaoTeste = false;
 constexpr int RADIOLIB_LORAWAN_NEW_SESSION = 2;
@@ -26,7 +27,10 @@ inline LoRaWANBand_t EU868;
 struct ConfigLoRa_t { int frequency; };
 struct Module {
   Module(int, int, int, int) {}
-  int16_t SPIgetRegValue(int, int, int) { return modoRadioTeste; }
+  int16_t SPIgetRegValue(uint32_t, uint8_t = 7, uint8_t = 0) {
+    ++leiturasModoRadioTeste;
+    return modoRadioTeste;
+  }
 };
 struct SX1276 {
   Module* modulo;
@@ -34,16 +38,20 @@ struct SX1276 {
   int begin(ConfigLoRa_t) { return 0; }
   virtual int16_t stageMode(RadioModeType_t, RadioModeConfig_t*) { return 0; }
   virtual int16_t launchMode() { return 0; }
-  Module* getMod() { return modulo; }
   uint32_t calculateTimeOnAir(int, int, int, size_t) { return toaTeste * 1000; }
+protected:
+  // Mesmo acesso que SX127x na RadioLib 8.0.0 instalada.
+  Module* getMod() { return modulo; }
 };
 struct LoRaWANEvent_t { uint8_t fPort = 0; bool confirming = false; };
 struct LoRaWANJoinEvent_t { uint16_t devNonce = 1; };
 inline int16_t (*transmitirTeste)(const uint8_t*, bool, uint8_t*, size_t*, LoRaWANEvent_t*) = nullptr;
 struct LoRaWANNode {
+protected:
   SX1276* phyLayer;
   const LoRaWANBand_t* band;
   struct { uint8_t dr = 0; } channels[1];
+public:
   bool duty = false;
   uint32_t budget = 0;
   void (*espera)(RadioLibTime_t) = nullptr;

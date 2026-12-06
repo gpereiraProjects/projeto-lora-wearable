@@ -13,6 +13,7 @@
 #include <Preferences.h>
 #include "../headers/log.h"
 #include <esp_system.h>
+#include <esp_random.h>
 #include <atomic>
 #include <cstring>
 #include <freertos/queue.h>
