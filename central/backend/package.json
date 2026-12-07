@@ -15,7 +15,10 @@
     "test:postgres": "node scripts/verify-postgres.js",
     "test:gps:postgres": "node scripts/verify-drone-gps-postgres.js",
     "device:tt:provision": "node scripts/provision-drone-tt.js",
-    "start:tt:https": "node --env-file=.env.drone-tt scripts/tt-gps-https.js"
+    "start:tt:https": "node --env-file=.env.drone-tt scripts/tt-gps-https.js",
+    "start:tt:console": "node --env-file=.env.drone-tt src/index.js",
+    "start:tt:video-direct": "node --env-file=.env.drone-tt --env-file=.env.tello-direct src/index.js",
+    "start:tt:xiaomi": "node --env-file=.env.drone-tt --env-file=.env.tello-router src/index.js"
   },
   "dependencies": {
     "dotenv": "^17.2.0",
