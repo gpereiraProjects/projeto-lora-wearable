@@ -51,6 +51,49 @@ test("whole probes and commands share one queue, including their two SDK request
   assert.ok(f.sockets.every(s => s.port !== 11111));
 });
 
+test("video start and stop share the serialized gateway queue without enabling flight controls", async t => {
+  const f = fixture(t);
+  await f.gateway.probe();
+  const lifecycle = [];
+  const video = { enabled: true, running: false,
+    async start() { lifecycle.push("receiver-start"); this.running = true; return this.snapshot(); },
+    async stop() { lifecycle.push("receiver-stop"); this.running = false; return this.snapshot(); },
+    snapshot() { return { enabled: true, running: this.running }; } };
+  await f.gateway.startVideo(video);
+  assert.equal(f.gateway.snapshot().flightEnabled, false);
+  assert.deepEqual(f.commands, ["command", "battery?", "streamon"]);
+  await f.gateway.stopVideo(video);
+  assert.deepEqual(f.commands, ["command", "battery?", "streamon", "streamoff"]);
+  assert.deepEqual(lifecycle, ["receiver-start", "receiver-stop"]);
+  assert.equal(video.running, false);
+});
+
+test("router discovery uses the authenticated bridge envelope and records the TT reply address", async t => {
+  const commands = [];
+  class RouterSocket extends EventEmitter {
+    setBroadcast() {}
+    bind(_port, _address, callback) { queueMicrotask(() => callback()); }
+    send(packet, port, address, callback) {
+      commands.push(packet);
+      callback?.();
+      if (address.endsWith(".255") || address === "255.255.255.255")
+        queueMicrotask(() => this.emit("message", Buffer.from("ok"), { address: "192.168.10.51", port }));
+      else queueMicrotask(() => this.emit("message", Buffer.from(packet.endsWith("battery?") ? "72" : "ok"), { address, port }));
+    }
+    close(callback) { queueMicrotask(() => { this.emit("close"); callback?.(); }); }
+  }
+  const gateway = new TelloGateway({ enabled: true, routerMode: true, relayToken: "a-secure-bridge-token", timeoutMs: 20,
+    interfaces: () => ({ wifi: [{ family: "IPv4", address: "192.168.10.2", internal: false }] }), socketFactory: () => new RouterSocket() });
+  t.after(() => gateway.stop());
+  const found = await gateway.discover();
+  assert.equal(found.host, "192.168.10.51");
+  assert.ok(commands.length >= 1);
+  assert.ok(commands.every(command => command === "a-secure-bridge-token|command"));
+  const discoveryCount = commands.length;
+  await gateway.probe();
+  assert.deepEqual(commands.slice(discoveryCount), ["a-secure-bridge-token|command", "a-secure-bridge-token|battery?"]);
+});
+
 test("enabled gateway still blocks physical commands by default and motion never refreshes battery age", async t => {
   const f = fixture(t);
   const status = await f.gateway.probe();

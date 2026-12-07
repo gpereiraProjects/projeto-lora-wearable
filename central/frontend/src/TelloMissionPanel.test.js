@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { after, before } from "node:test";
 import { createRequire } from "node:module";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { build } from "esbuild";
 
@@ -84,4 +84,16 @@ test("manual controls retain nine commands in three named groups and destination
   const altitude = html.match(/<legend>Altitude<\/legend>(.*?)<\/fieldset>/s)[1];
   assert.match(altitude, /data-tello-action="up_20"/);
   assert.match(altitude, /data-tello-action="down_20"/);
+});
+
+test("video and router controls use protected API routes and accessible confirmation without native confirm", () => {
+  const source = readFileSync(join(process.cwd(), "src", "TelloMissionPanel.jsx"), "utf8");
+  const html = render({});
+  assert.match(html, /Vídeo do Tello/);
+  assert.match(html, /aria-labelledby="[^"]+-router"/);
+  assert.match(source, /src="\/api\/tello\/video"/);
+  assert.match(source, /api\(`tello\/video\/\$\{action\}`/);
+  assert.match(source, /api\("tello\/router"/);
+  assert.match(source, /api\("tello\/discover"/);
+  assert.doesNotMatch(source, /window\.confirm/);
 });

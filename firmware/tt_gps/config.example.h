@@ -8,6 +8,10 @@
 // HTTPS GPS ingress (3443), not Vite (5173), nor the Tello Interface B (192.168.10.x).
 #define GUARDIAN_GPS_URL "https://192.168.1.100:3443/api/ingest/drones/drone-tt-01/gps"
 // Raw Bearer token here; only its SHA-256 goes in backend DRONE_TT_TOKEN_SHA256.
+#define GUARDIAN_TT_AP_SSID "RMTT-Guardian"
+#define GUARDIAN_TT_AP_PASSWORD "CHANGE_ME"
+// Generate a random value of at least 16 characters. It must match TELLO_RELAY_TOKEN on the backend PC.
+#define GUARDIAN_TELLO_BRIDGE_TOKEN "CHANGE_ME"
 #define GUARDIAN_DEVICE_TOKEN "CHANGE_ME"
 // Set true only for an isolated trusted LAN test. Prefer HTTPS outside that LAN.
 #define GUARDIAN_ALLOW_HTTP false

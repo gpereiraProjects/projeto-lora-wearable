@@ -1,4 +1,4 @@
-// Phase 1: ESP32 GPS telemetry only. No Tello SDK, arm, takeoff or flight commands.
+// Guardian TT bridge and GPS telemetry. The allowlisted UDP bridge requires a shared token.
 #include <Arduino.h>
 #include <esp_arduino_version.h>
 #include <esp_system.h>
@@ -7,6 +7,7 @@
 #include <esp_sntp.h>
 #include <atomic>
 #include <WiFi.h>
+#include <WiFiUdp.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <TinyGPS++.h>
@@ -21,11 +22,37 @@
 // Native TT RGB is three PWM channels, not a WS2812/NeoPixel.
 #ifndef GUARDIAN_RGB_RED_PIN
 #define GUARDIAN_RGB_RED_PIN 32
+#endif
+#ifndef GUARDIAN_RGB_GREEN_PIN
 #define GUARDIAN_RGB_GREEN_PIN 33
+#endif
+#ifndef GUARDIAN_RGB_BLUE_PIN
 #define GUARDIAN_RGB_BLUE_PIN 25
+#endif
+#ifndef GUARDIAN_TT_AP_SSID
+#define GUARDIAN_TT_AP_SSID "RMTT-Guardian"
+#endif
+#ifndef GUARDIAN_TT_AP_PASSWORD
+#define GUARDIAN_TT_AP_PASSWORD "CHANGE_ME"
+#endif
+#ifndef GUARDIAN_TELLO_BRIDGE_TOKEN
+#define GUARDIAN_TELLO_BRIDGE_TOKEN ""
+#endif
+#ifndef GUARDIAN_ALLOW_HTTP
+#define GUARDIAN_ALLOW_HTTP false
+#endif
+#ifndef GUARDIAN_GPS_BAUD
+#define GUARDIAN_GPS_BAUD 9600
+#endif
+#ifndef GUARDIAN_ROOT_CA
+#define GUARDIAN_ROOT_CA ""
+#endif
+#if ESP_ARDUINO_VERSION < ESP_ARDUINO_VERSION_VAL(2, 0, 17)
+#error "Use ESP32 Arduino core 2.0.17 or a newer supported core"
 #endif
 
 HardwareSerial gpsUart(2); // UART2 RX=GPIO26; do not use the Tello Serial1 pins.
+HardwareSerial telloUart(1); // Internal TT link: RX=GPIO23, TX=GPIO18 at 1 Mbps.
 TinyGPSPlus gps;
 QueueHandle_t packets;
 char bootId[37];
@@ -115,6 +142,73 @@ void logHttpFailure(HTTPClient &http, int status) {
   }
   excerpt[used] = '\0';
   Serial.printf("GPS HTTP rejection %d: %.160s\n", status, excerpt);
+}
+
+WiFiUDP telloBridge;
+IPAddress telloClientIp;
+uint16_t telloClientPort = 0;
+constexpr uint16_t TELLO_BRIDGE_PORT = 8889;
+constexpr size_t TELLO_BRIDGE_MAX_PACKET = 180;
+constexpr size_t TELLO_REPLY_BUFFER_SIZE = 128;
+char telloReply[TELLO_REPLY_BUFFER_SIZE];
+size_t telloReplyLength = 0;
+
+bool allowedTelloCommand(const String &command) {
+  static const char *const allowed[] = {
+    "command", "battery?", "speed?", "wifi?", "time?", "sdk?", "hardware?",
+    "streamon", "streamoff", "takeoff", "land", "stop",
+    "forward 20", "back 20", "left 20", "right 20", "up 20", "down 20", "router"
+  };
+  for (const char *candidate : allowed) if (command == candidate) return true;
+  return false;
+}
+
+void forwardTelloReply() {
+  while (telloUart.available()) {
+    const char value = static_cast<char>(telloUart.read());
+    if (value == '\r') continue;
+    if (value == '\n') {
+      if (!telloReplyLength || !telloClientPort) continue;
+      telloReply[telloReplyLength] = '\0';
+      String response(telloReply);
+      if (response.startsWith("ETT ")) response.remove(0, 4);
+      telloBridge.beginPacket(telloClientIp, telloClientPort);
+      telloBridge.print(response);
+      telloBridge.endPacket();
+      telloReplyLength = 0;
+      continue;
+    }
+    if (telloReplyLength + 1 < sizeof(telloReply)) telloReply[telloReplyLength++] = value;
+    else telloReplyLength = 0;
+  }
+}
+
+void processTelloBridge() {
+  const int packetLength = telloBridge.parsePacket();
+  if (packetLength <= 0 || packetLength > TELLO_BRIDGE_MAX_PACKET) return;
+  char packet[TELLO_BRIDGE_MAX_PACKET + 1];
+  const int length = telloBridge.read(packet, sizeof(packet) - 1);
+  if (length <= 0) return;
+  packet[length] = '\0';
+  const String wire(packet);
+  const String prefix = String(GUARDIAN_TELLO_BRIDGE_TOKEN) + "|";
+  if (strlen(GUARDIAN_TELLO_BRIDGE_TOKEN) < 16 || !wire.startsWith(prefix)) return;
+  const String command = wire.substring(prefix.length());
+  if (!allowedTelloCommand(command)) return;
+  telloClientIp = telloBridge.remoteIP();
+  telloClientPort = telloBridge.remotePort();
+  telloReplyLength = 0;
+  telloUart.print("[TELLO] ");
+  // This is intentionally an opaque command: Wi-Fi credentials remain only in
+  // guardian_tt_config.h and are never accepted from the dashboard or logged.
+  if (command == "router") {
+    // multiwifi is the RoboMaster TT controller command for station/router
+    // mode. The generic Tello `ap` command does not configure the TT bridge.
+    telloUart.print("multiwifi ");
+    telloUart.print(GUARDIAN_WIFI_SSID);
+    telloUart.print(' ');
+    telloUart.print(GUARDIAN_WIFI_PASSWORD);
+  } else telloUart.print(command);
 }
 
 void makeBootId() {
@@ -208,6 +302,7 @@ void setup() {
   // No I2C/Matrix/ToF/Drone initialization: GPIO26 belongs to the GPS UART.
   if (!initRgb()) Serial.println("RGB PWM initialization failed");
   setRgb(20,0,0);
+  // Do not initialise RMTT peripherals here: they can claim GPIO26, used by GPS UART.
   if (strlen(GUARDIAN_DEVICE_TOKEN) < 32 || String(GUARDIAN_WIFI_SSID) == "CHANGE_ME") {
     Serial.println("Configure guardian_tt_config.h before connecting the module.");
     while (true) delay(1000);
@@ -217,7 +312,13 @@ void setup() {
   Serial.printf("GPS UART2 RX buffer requested=2048 actual=%u\n", (unsigned)rxBuffer);
   if (rxBuffer < 2048) Serial.println("WARNING: GPS RX buffer allocation below requested size");
   gpsUart.begin(GUARDIAN_GPS_BAUD,SERIAL_8N1,26,-1); // GPS TX -> GPIO26; common GND; no TX required.
-  WiFi.mode(WIFI_STA); WiFi.setAutoReconnect(true);
+  telloUart.setRxBufferSize(1024);
+  telloUart.begin(1000000, SERIAL_8N1, 23, 18);
+  WiFi.mode(WIFI_AP_STA); WiFi.setAutoReconnect(true);
+  if (WiFi.softAP(GUARDIAN_TT_AP_SSID, GUARDIAN_TT_AP_PASSWORD))
+    Serial.printf("ESP32 access point ready: %s\n", GUARDIAN_TT_AP_SSID);
+  else
+    Serial.println("Unable to start ESP32 access point");
   WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
     if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED)
       Serial.printf("Wi-Fi disconnected; reason=%u\n", info.wifi_sta_disconnected.reason);
@@ -226,6 +327,9 @@ void setup() {
   });
   WiFi.begin(GUARDIAN_WIFI_SSID,GUARDIAN_WIFI_PASSWORD);
   sntp_set_time_sync_notification_cb(onNtpSync);
+  telloBridge.begin(TELLO_BRIDGE_PORT);
+  Serial.println(strlen(GUARDIAN_TELLO_BRIDGE_TOKEN) >= 16
+    ? "Tello command bridge ready on UDP 8889" : "Tello command bridge disabled: set GUARDIAN_TELLO_BRIDGE_TOKEN");
   configTime(0,0,"pool.ntp.org","time.cloudflare.com");
   packets = xQueueCreate(1,sizeof(Packet));
   if (!packets || xTaskCreate(senderTask,"gps-http",8192,nullptr,1,&senderHandle) != pdPASS) {
@@ -237,6 +341,8 @@ void loop() {
   while (gpsUart.available()) {
     if (gps.encode(gpsUart.read())) tryGnssClock();
   }
+  processTelloBridge();
+  forwardTelloReply();
   static uint32_t lastSample = 0, lastReconnect = 0;
   static uint32_t lastDiagnostics = 0;
   const uint32_t now = millis();

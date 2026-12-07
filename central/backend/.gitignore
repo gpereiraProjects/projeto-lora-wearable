@@ -7,5 +7,6 @@ dist/
 *.log
 coverage/
 .npm-cache/
+.tools/ffmpeg-9.1-full_build.zip
 .DS_Store
 Thumbs.db

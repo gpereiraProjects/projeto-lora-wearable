@@ -69,8 +69,9 @@ function MissionMap({ drone, fresh, target }) {
 
 export function TelloMissionPanel({ drones = [], incidents = [], connected = false, technicians = new Map(), sessions = new Map(), devices = new Map() }) {
   const [view, setView] = useState(initialTelloState), [selectedId, setSelectedId] = useState("");
-  const [confirmation, setConfirmation] = useState(null), [, setTick] = useState(0);
-  const requests = useRef(null), consoleRef = useRef(null), dialog = useRef(null), cancelButton = useRef(null);
+  const [confirmation, setConfirmation] = useState(null), [routerConfirmation, setRouterConfirmation] = useState(false),
+    [videoStatus, setVideoStatus] = useState(null), [videoBusy, setVideoBusy] = useState(false), [, setTick] = useState(0);
+  const requests = useRef(null), consoleRef = useRef(null), dialog = useRef(null), routerDialog = useRef(null), cancelButton = useRef(null);
   const origin = useRef(null), confirmationLock = useRef(null), gpsClock = useRef({ serverTime: null, start: 0 });
   const titleId = useId(), descriptionId = useId(), keyboardId = useId();
   const targets = useMemo(() => incidents.filter((incident) => validMissionLocation(incident.location)), [incidents]);
@@ -81,6 +82,19 @@ export function TelloMissionPanel({ drones = [], incidents = [], connected = fal
     requests.current = controller;
     void controller.refresh();
     return () => { controller.dispose(); requests.current = null; };
+  }, []);
+  useEffect(() => {
+    let active = true, inFlight = false;
+    const refreshVideo = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try { const next = await api("tello/video/status"); if (active) setVideoStatus(next); }
+      catch { if (active) setVideoStatus(null); }
+      finally { inFlight = false; }
+    };
+    void refreshVideo();
+    const timer = setInterval(() => { void refreshVideo(); }, 3000);
+    return () => { active = false; clearInterval(timer); };
   }, []);
   useEffect(() => {
     gpsClock.current = { serverTime: gpsDrone?.serverTime, start: performance.now() };
@@ -101,6 +115,9 @@ export function TelloMissionPanel({ drones = [], incidents = [], connected = fal
   useEffect(() => {
     if (confirmation && !dialog.current.open) { dialog.current.showModal(); cancelButton.current?.focus(); }
   }, [confirmation]);
+  useEffect(() => {
+    if (routerConfirmation && !routerDialog.current.open) routerDialog.current.showModal();
+  }, [routerConfirmation]);
   useEffect(() => {
     if (confirmation || !origin.current) return;
     const trigger = origin.current;
@@ -129,6 +146,22 @@ export function TelloMissionPanel({ drones = [], incidents = [], connected = fal
     const action = confirmationLock.current;
     if (action && await requests.current?.execute(action)) dialog.current?.close();
   }
+  async function videoAction(action) {
+    if (videoBusy) return;
+    setVideoBusy(true);
+    try { setVideoStatus(await api(`tello/video/${action}`, {})); }
+    catch (requestError) { setView(current => ({ ...current, error: requestError.message })); }
+    finally { setVideoBusy(false); }
+  }
+  async function configureRouter() {
+    setRouterConfirmation(false); routerDialog.current?.close();
+    try { const next = await api("tello/router", {}); setView(current => ({ ...current, status: next, error: null })); }
+    catch (requestError) { setView(current => ({ ...current, error: requestError.message })); }
+  }
+  async function discoverTello() {
+    try { const next = await api("tello/discover", {}); setView(current => ({ ...current, status: next, error: null })); }
+    catch (requestError) { setView(current => ({ ...current, error: requestError.message })); }
+  }
   function keyDown(event) {
     const action = telloShortcut(event, {
       inConsole: event.currentTarget.contains(event.target), enabled: availability.enabled,
@@ -148,7 +181,12 @@ export function TelloMissionPanel({ drones = [], incidents = [], connected = fal
       <span role="status" className={`badge ${availability.connected ? "good" : "work-badge-warning"}`}>{badgeLabel}</span>
     </div>
     <div className="tello-mission-grid">
-      <div className="tello-video-placeholder"><strong>Vídeo do Tello</strong><p>O stream ao vivo será ligado a um gateway local de vídeo quando a ligação ao drone estiver validada.</p></div>
+      <div className="tello-video-placeholder"><strong>Vídeo do Tello</strong>
+        {videoStatus?.running ? <img className="tello-video" src="/api/tello/video" alt="Vídeo em direto da câmara do Tello" onError={() => setView(current => ({ ...current, error: "O navegador não recebeu vídeo do Tello." }))} /> : <p>{videoStatus?.enabled ? "Gateway de vídeo pronto para o stream ao vivo." : "O stream ao vivo está indisponível até ativar o gateway de vídeo."}</p>}
+        <div className="actions"><button type="button" disabled={videoBusy || !videoStatus?.enabled || videoStatus?.running || !availability.connected} onClick={() => { void videoAction("start"); }}>Iniciar vídeo</button><button type="button" disabled={videoBusy || !videoStatus?.running} onClick={() => { void videoAction("stop"); }}>Parar vídeo</button></div>
+        {status?.routerMode && <div className="actions"><button type="button" disabled={pending || !availability.connected} onClick={() => setRouterConfirmation(true)}>Configurar TT para router</button><button type="button" disabled={pending} onClick={() => { void discoverTello(); }}>Procurar TT na rede</button></div>}
+        {videoStatus?.lastError && <p className="operator-field-error" role="alert">Vídeo: {videoStatus.lastError}</p>}
+      </div>
       <div className="tello-map-panel">
         <MissionMap drone={gps.position} fresh={gps.fresh} target={target?.location} />
         <p className="tello-map-key"><span data-gps={gps.fresh ? "fresh" : "stale"}>{gps.position ? gps.fresh ? "GPS ESP32 recente" : "GPS ESP32 desatualizado" : "ESP32 sem posição válida"}</span><span>Local do alerta</span></p>
@@ -197,6 +235,10 @@ export function TelloMissionPanel({ drones = [], incidents = [], connected = fal
           <button type="button" className="primary" disabled={!availability.enabled} onClick={() => { void confirmCommand(); }}>{pending ? "A enviar…" : `Confirmar: ${commandLabel}`}</button>
         </div>
       </div>
+    </dialog>
+    <dialog ref={routerDialog} className="operator-device-dialog" aria-labelledby={`${titleId}-router`} onClose={() => setRouterConfirmation(false)}>
+      <div className="operator-device-dialog-heading"><h2 id={`${titleId}-router`}>Configurar TT para a rede router?</h2></div>
+      <div className="operator-device-dialog-form"><p>O TT vai mudar para o modo router e a ligação atual pode ser interrompida. Confirma que o hotspot configurado está disponível.</p><div className="operator-buttons operator-device-dialog-actions"><button type="button" onClick={() => { setRouterConfirmation(false); routerDialog.current?.close(); }}>Cancelar</button><button type="button" className="primary" disabled={pending} onClick={() => { void configureRouter(); }}>Configurar router</button></div></div>
     </dialog>
   </section>;
 }

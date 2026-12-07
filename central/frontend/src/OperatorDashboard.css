@@ -555,6 +555,7 @@
 .tello-mission-grid > *, .tello-map-panel, .tello-mission-controls { min-width: 0; }
 .tello-video-placeholder { min-height: 300px; display: grid; place-content: center; padding: var(--lg-space-6); text-align: center; border: 1px dashed var(--lg-divider); border-radius: var(--lg-radius-panel); background: var(--lg-raised); }
 .tello-video-placeholder p { max-width: 330px; color: var(--lg-secondary); }
+.tello-video-placeholder .tello-video { display: block; width: min(100%, 640px); max-height: 360px; object-fit: contain; border-radius: var(--lg-radius-control); background: var(--lg-ink); }
 .tello-mission-map { min-height: 300px; border-radius: var(--lg-radius-panel); overflow: hidden; }
 .tello-map-key { display: flex; flex-wrap: wrap; gap: var(--lg-space-2) var(--lg-space-4); margin: var(--lg-space-2) 0; color: var(--lg-secondary); font-size: 13px; }
 .tello-map-key span::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: var(--lg-space-2); border: 2px solid currentColor; border-radius: 50%; }
