@@ -6,6 +6,7 @@ export const telloCommands = [
   ["left_20", "Esquerda 20 cm"], ["right_20", "Direita 20 cm"],
   ["up_20", "Subir 20 cm"], ["down_20", "Descer 20 cm"],
 ];
+export const isRecoveryAction = action => action === "stop" || action === "land";
 
 export function validMissionLocation(location) {
   return Number.isFinite(location?.latitude) && Math.abs(location.latitude) <= 90 &&
@@ -24,7 +25,12 @@ export const initialTelloState = {
 export function telloAvailability(view, now = Date.now()) {
   const fresh = view.phase === "fresh" && view.updatedAt !== null && now - view.updatedAt >= 0 && now - view.updatedAt <= 6000;
   const connected = Boolean(fresh && view.status?.enabled !== false && view.status?.connected && !view.status?.lastError);
-  return { fresh, connected, enabled: Boolean(connected && view.status?.flightEnabled && !view.pending) };
+  const uncertain = view.status?.uncertain || view.status?.lastCommand?.state === "uncertain" && !view.status?.lastCommand?.resolvedAt;
+  const battery = telloTelemetryView(view.status, view.updatedAt === null ? 0 : now - view.updatedAt, fresh);
+  return { fresh, connected,
+    enabled: Boolean(connected && view.status?.flightEnabled && !view.pending && !uncertain && !view.status?.movementInProgress &&
+      battery.batteryFresh && view.status?.batteryPercent >= 20),
+    recoveryEnabled: Boolean(view.status?.enabled !== false && view.status?.flightEnabled && !isRecoveryAction(view.pending)) };
 }
 
 export function telloTelemetryView(status, elapsedMs = 0, gatewayFresh = true) {
@@ -42,17 +48,18 @@ const keys = {
   ArrowUp: "up_20", ArrowDown: "down_20", " ": "stop", l: "land",
 };
 
-export function telloShortcut(event, { inConsole, enabled, busy, modalOpen }) {
-  if (!inConsole || !enabled || busy || modalOpen || event.defaultPrevented || event.repeat || event.isComposing ||
+export function telloShortcut(event, { inConsole, enabled, recoveryEnabled = enabled, busy, modalOpen }) {
+  const action = keys[event.key];
+  if (!action || !inConsole || (isRecoveryAction(action) ? !recoveryEnabled : !enabled || busy) || modalOpen || event.defaultPrevented || event.repeat || event.isComposing ||
       event.ctrlKey || event.altKey || event.metaKey) return null;
   if (event.target?.isContentEditable || event.target?.closest?.(
     'input, select, textarea, button, a, summary, .leaflet-container, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"], [role="listbox"], [role="option"], dialog, [role="dialog"]',
   )) return null;
-  return keys[event.key] ?? null;
+  return action;
 }
 
 // Owns the request lock independently of React renders. Commands are never retried.
-export function createTelloController({ request, onChange, clock = Date.now, schedule = setTimeout, cancel = clearTimeout, timeoutMs = 10000 }) {
+export function createTelloController({ request, onChange, clock = Date.now, schedule = setTimeout, cancel = clearTimeout, timeoutMs = 25000 }) {
   let view = { ...initialTelloState }, active = true, sequence = 0, poll = null, operation = null, timer = null;
   const publish = (patch) => { if (active) { view = { ...view, ...patch }; onChange(view); } };
   const schedulePoll = () => {
@@ -86,9 +93,13 @@ export function createTelloController({ request, onChange, clock = Date.now, sch
     return true;
   }
   async function execute(action) {
-    if (!active || operation || (action !== "probe" &&
-        (!telloCommands.some(([key]) => key === action) || !telloAvailability(view, clock()).enabled))) return false;
+    const recovery = isRecoveryAction(action), availability = telloAvailability(view, clock());
+    if (!active || (recovery ? !availability.recoveryEnabled : operation || (action !== "probe" &&
+        (!telloCommands.some(([key]) => key === action) || !availability.enabled)))) return false;
     const ticket = ++sequence, controller = new AbortController();
+    // Cancel only the browser's wait. The priority recovery request reaches the server,
+    // which serializes transport and isolates the previous command's late ACK.
+    if (recovery) operation?.abort();
     operation = controller;
     poll?.abort(); poll = null; cancel(timer);
     publish({ pending: action, updating: false, feedback: "", error: "" });
@@ -97,14 +108,18 @@ export function createTelloController({ request, onChange, clock = Date.now, sch
       const status = await send(action === "probe" ? "tello/probe" : "tello/command", body, controller);
       if (!active || ticket !== sequence) return false;
       const disabled = status.enabled === false;
-      const success = !disabled && !status.lastError && status.connected === true;
+      const success = !disabled && (recovery ? status.lastCommand?.state === "acked" && status.lastCommand.action === action :
+        !status.lastError && status.connected === true);
       publish({ status, phase: "fresh", updatedAt: clock(), feedback: disabled ?
-        (status.disabledReason || "Gateway Tello desativado no backend (TELLO_ENABLED=false).") : !success ?
+        (status.disabledReason || "Gateway Tello desativado no backend (TELLO_ENABLED=false).") : recovery && success ?
+          "Recuperação aceite pelo Tello. Testa a ligação antes de novos movimentos; confirma o estado pela telemetria." : !success ?
           "O diagnóstico não confirmou a ligação ao Tello." : action === "probe" ?
             "Handshake SDK confirmado (command → ok) e bateria recebida. Consulta separadamente o estado UDP 8890." : "Comando aceite pelo gateway." });
       return success;
     } catch (error) {
       if (active && ticket === sequence) publish({ phase: "error", error: error.message,
+        ...(action !== "probe" && !(error.status >= 400 && error.status < 500) ? { status: { ...view.status, connected: false, uncertain: true,
+          lastCommand: { state: "uncertain", action } } } : {}),
         feedback: action === "probe" ? "Não foi possível concluir o diagnóstico." : "Resultado do comando não confirmado. Verifica o Tello antes de voltar a comandar." });
       return false;
     } finally {

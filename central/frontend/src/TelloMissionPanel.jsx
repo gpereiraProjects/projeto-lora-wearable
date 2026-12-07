@@ -7,6 +7,7 @@ import { CustomSelect } from "./CustomSelect.jsx";
 import {
   createTelloController, initialTelloState, telloAvailability, telloCommands,
   telloGpsView, telloShortcut, validMissionLocation, telloTelemetryView,
+  isRecoveryAction,
 } from "./telloControl.js";
 
 const controlGroups = [
@@ -15,6 +16,17 @@ const controlGroups = [
   { label: "Altitude", actions: ["up_20", "down_20"] },
 ];
 const openDialogSelector = 'dialog[open], [role="dialog"]:not([hidden]):not([aria-hidden="true"]), [role="alertdialog"]:not([hidden]):not([aria-hidden="true"])';
+
+export function TelloSafetyStatus({ status }) {
+  const command = status?.lastCommand;
+  const uncertain = status?.uncertain || command?.state === "uncertain" && !command?.resolvedAt;
+  const uncertainAction = status?.uncertainCommand?.action ?? (command?.state === "uncertain" ? command.action : "comando físico anterior");
+  return <>
+    {uncertain && <p className="drone-notice orange" role="alert">Resultado incerto (uncertain) de {uncertainAction}. Usa Testar ligação Tello antes de novos movimentos. Parar movimento e Aterrar continuam disponíveis para recuperação.</p>}
+    <p className="drone-notice" role="status">Keepalive supervisionado: {status?.keepalive?.active ? "ativo" : "suspenso"}. {status?.keepalive?.reason ?? "A aguardar estado do gateway."} Último envio: {date(status?.keepalive?.lastSentAt)}.</p>
+    {command?.action && <p className="drone-notice">Último comando: {command.action} — {command.state}.{command.resolvedAt ? " Diagnóstico posterior confirmado." : ""} O ACK não confirma o estado físico do voo.</p>}
+  </>;
+}
 
 export function TelloTelemetry({ status, elapsedMs = 0, fresh = false }) {
   const telemetry = telloTelemetryView(status, elapsedMs, fresh);
@@ -25,7 +37,7 @@ export function TelloTelemetry({ status, elapsedMs = 0, fresh = false }) {
     <div><dt>Handshake SDK (command)</dt><dd>{status?.sdkConfirmedAt ? `Último ok: ${date(status.sdkConfirmedAt)}` : "Ainda não confirmado"}{status?.sdkConfirmedAt && (!fresh || !status?.sdkConnected) ? " — ligação não confirmada atualmente" : ""}</dd></div>
     <div><dt>Bateria Tello{status?.batteryPercent != null && !telemetry.batteryFresh ? " (última leitura)" : ""}</dt><dd>{status?.batteryPercent == null ? "Não disponível" : `${status.batteryPercent}%`}<br /><small>Idade: {age(telemetry.batteryAgeMs)}{telemetry.batteryFresh ? " — recente" : " — sem leitura recente"}</small></dd></div>
     <div><dt>Estado UDP 8890</dt><dd>{telemetry.stateFresh ? "Telemetria recente" : status?.stateListening ? "A aguardar telemetria recente" : "Recetor indisponível"}<br /><small>{status?.statePackets ?? 0} pacotes válidos · idade: {age(telemetry.stateAgeMs)}</small></dd></div>
-    <div><dt>Altitude Tello (relativa)</dt><dd>{state?.h == null ? "Não disponível" : `${(state.h / 100).toFixed(2)} m${telemetry.stateFresh ? "" : " — última leitura"}`}<br /><small>O estado de voo permanece por confirmar.</small></dd></div>
+    <div><dt>Altitude Tello (relativa)</dt><dd>{state?.h == null ? "Não disponível" : `${(state.h / 100).toFixed(2)} m${telemetry.stateFresh ? "" : " - última leitura"}`}<br /><small>O estado de voo permanece por confirmar.{telemetry.stateFresh && status?.flightState === "likely_airborne" ? " Telemetria sugere voo." : telemetry.stateFresh && status?.flightState === "likely_grounded" ? " Telemetria sugere solo." : ""}</small></dd></div>
     <div><dt>ToF / tempo dos motores / temperatura</dt><dd>{state?.tof == null ? "—" : `${(state.tof / 100).toFixed(2)} m`} / {state?.time == null ? "—" : `${state.time} s`} / {state?.temp != null ? `${state.temp} °C` : state?.templ != null && state?.temph != null ? `${state.templ}–${state.temph} °C` : "—"}{state && !telemetry.stateFresh ? " — últimas leituras" : ""}</dd></div>
     <div><dt>Última resposta</dt><dd>{date(status?.lastSeen)}</dd></div>
   </dl>;
@@ -74,6 +86,7 @@ export function TelloMissionPanel({ drones = [], incidents = [], connected = fal
   const requests = useRef(null), consoleRef = useRef(null), dialog = useRef(null), routerDialog = useRef(null), cancelButton = useRef(null);
   const origin = useRef(null), confirmationLock = useRef(null), gpsClock = useRef({ serverTime: null, start: 0 });
   const titleId = useId(), descriptionId = useId(), keyboardId = useId();
+  const recoveryConfirm = useRef(null);
   const targets = useMemo(() => incidents.filter((incident) => validMissionLocation(incident.location)), [incidents]);
   const target = targets.find((incident) => String(incident.id) === selectedId) ?? targets[0];
   const gpsDrone = drones[0];
@@ -111,9 +124,11 @@ export function TelloMissionPanel({ drones = [], incidents = [], connected = fal
   const pending = Boolean(view.pending);
   const status = view.status;
   const commandLabel = telloCommands.find(([action]) => action === confirmation)?.[1];
+  const recoveryConfirmation = isRecoveryAction(confirmation);
 
   useEffect(() => {
-    if (confirmation && !dialog.current.open) { dialog.current.showModal(); cancelButton.current?.focus(); }
+    if (isRecoveryAction(confirmation)) recoveryConfirm.current?.focus();
+    else if (confirmation && !dialog.current.open) { dialog.current.showModal(); cancelButton.current?.focus(); }
   }, [confirmation]);
   useEffect(() => {
     if (routerConfirmation && !routerDialog.current.open) routerDialog.current.showModal();
@@ -127,16 +142,17 @@ export function TelloMissionPanel({ drones = [], incidents = [], connected = fal
   }, [confirmation]);
 
   function openCommand(action, trigger) {
+    const available = requests.current && telloAvailability(requests.current.getSnapshot());
     if (confirmationLock.current || document.querySelector(openDialogSelector) ||
-        !requests.current || !telloAvailability(requests.current.getSnapshot()).enabled) return;
+        !available || !(isRecoveryAction(action) ? available.recoveryEnabled : available.enabled)) return;
     confirmationLock.current = action;
     origin.current = trigger;
     requests.current.clearFeedback();
     setConfirmation(action);
   }
   function closeConfirmation() {
-    if (requests.current?.getSnapshot().pending) return;
-    dialog.current.close();
+    if (isRecoveryAction(confirmationLock.current)) restoreFocus();
+    else dialog.current.close();
   }
   function restoreFocus() {
     confirmationLock.current = null;
@@ -144,7 +160,11 @@ export function TelloMissionPanel({ drones = [], incidents = [], connected = fal
   }
   async function confirmCommand() {
     const action = confirmationLock.current;
-    if (action && await requests.current?.execute(action)) dialog.current?.close();
+    if (!action) return;
+    // Close before waiting for UDP: the console's recovery controls must stay reachable.
+    if (isRecoveryAction(action)) restoreFocus();
+    else dialog.current?.close();
+    await requests.current?.execute(action);
   }
   async function videoAction(action) {
     if (videoBusy) return;
@@ -165,6 +185,7 @@ export function TelloMissionPanel({ drones = [], incidents = [], connected = fal
   function keyDown(event) {
     const action = telloShortcut(event, {
       inConsole: event.currentTarget.contains(event.target), enabled: availability.enabled,
+      recoveryEnabled: availability.recoveryEnabled,
       busy: pending || Boolean(confirmationLock.current),
       modalOpen: Boolean(document.querySelector(openDialogSelector)),
     });
@@ -201,6 +222,7 @@ export function TelloMissionPanel({ drones = [], incidents = [], connected = fal
         {targets.map((incident) => <option value={incident.id} key={incident.id}>{telloDestinationLabel(incident, { technicians, sessions, devices })}</option>)}
       </CustomSelect>
       <TelloTelemetry status={status} elapsedMs={view.updatedAt === null ? 0 : Math.max(0, Date.now() - view.updatedAt)} fresh={availability.fresh} />
+      <TelloSafetyStatus status={status} />
       <div className="tello-command-actions tello-command-groups" aria-busy={pending}>
         {controlGroups.map((group) => <fieldset className="tello-command-group" key={group.label}>
           <legend>{group.label}</legend>
@@ -208,16 +230,22 @@ export function TelloMissionPanel({ drones = [], incidents = [], connected = fal
             {group.connection && <button className="tello-connection-action" type="button" disabled={pending || Boolean(confirmation)} onClick={() => { void requests.current?.execute("probe"); }}>{view.pending === "probe" ? "A testar ligação." : "Testar ligação Tello"}</button>}
             {group.actions.map((action) => {
               const label = telloCommands.find(([key]) => key === action)[1];
-              return <button type="button" key={action} data-tello-action={action} aria-haspopup="dialog" disabled={!availability.enabled || Boolean(confirmation)} onClick={(event) => openCommand(action, event.currentTarget)}>{view.pending === action ? `${label} — a enviar.` : label}</button>;
+              return <button type="button" key={action} data-tello-action={action} aria-haspopup="dialog" disabled={!(isRecoveryAction(action) ? availability.recoveryEnabled : availability.enabled) || Boolean(confirmation)} onClick={(event) => openCommand(action, event.currentTarget)}>{view.pending === action ? `${label} - a enviar.` : label}</button>;
             })}
           </div>
         </fieldset>)}
       </div>
-      {!availability.fresh && <p className="drone-notice orange">{view.phase === "loading" ? "A consultar o gateway." : "Estado do gateway desatualizado ou indisponível. Os últimos dados podem estar desatualizados."} Os comandos ficam bloqueados até existir uma atualização válida.</p>}
+      {recoveryConfirmation && <div role="alertdialog" aria-labelledby={`${titleId}-recovery`} aria-describedby={`${descriptionId}-recovery`} aria-modal="false"
+        onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeConfirmation(); } }}>
+        <h3 id={`${titleId}-recovery`}>Recuperação rápida: {commandLabel}</h3>
+        <p id={`${descriptionId}-recovery`}>Enviar {commandLabel} prioritariamente ao Tello? A espera pelo comando anterior pode ser interrompida. Confirma o resultado no drone e na telemetria.</p>
+        <div className="operator-buttons"><button type="button" onClick={closeConfirmation}>Cancelar</button><button ref={recoveryConfirm} type="button" className="primary" disabled={!availability.recoveryEnabled} onClick={() => { void confirmCommand(); }}>Confirmar: {commandLabel}</button></div>
+      </div>}
+      {!availability.fresh && <p className="drone-notice orange">{view.phase === "loading" ? "A consultar o gateway." : "Estado do gateway desatualizado ou indisponível. Os últimos dados podem estar desatualizados."} Os movimentos ficam bloqueados; Parar movimento e Aterrar permanecem disponíveis se o voo estiver ativo na configuração.</p>}
       {status?.enabled === false && <p className="drone-notice orange">{status.disabledReason || "Gateway Tello desativado no backend (TELLO_ENABLED=false)."}</p>}
       {availability.fresh && status?.enabled !== false && !availability.connected && <p className="drone-notice orange">Ligação recente ao Tello não confirmada. Testa a ligação antes de comandar.</p>}
       {availability.fresh && !status?.flightEnabled && <p className="drone-notice">Os comandos físicos estão bloqueados na configuração do gateway deste PC.</p>}
-      <p id={keyboardId} className="drone-notice">Com o foco na consola e fora dos campos e botões: W/A/S/D para deslocar, ↑/↓ para altitude, Espaço para parar e L para aterrar. Cada comando pede confirmação.</p>
+      <p id={keyboardId} className="drone-notice">Com o foco na consola e fora dos campos e botões: W/A/S/D para deslocar, ↑/↓ para altitude, Espaço para parar e L para aterrar. Cada comando pede confirmação; Parar e Aterrar usam confirmação rápida de recuperação.</p>
       {error && <p className="operator-field-error" role="alert">{error}</p>}
       <p className="tello-feedback" role="status">{pending ? view.pending === "probe" ? "Diagnóstico em curso…" : "A aguardar confirmação do gateway…" : view.feedback}</p>
     </div>

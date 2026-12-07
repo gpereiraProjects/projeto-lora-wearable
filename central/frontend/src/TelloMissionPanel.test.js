@@ -14,9 +14,10 @@ before(async () => {
     stdin: { contents: `
       import React from "react";
       import { renderToStaticMarkup } from "react-dom/server";
-      import { TelloMissionPanel, TelloTelemetry } from "./src/TelloMissionPanel.jsx";
+      import { TelloMissionPanel, TelloTelemetry, TelloSafetyStatus } from "./src/TelloMissionPanel.jsx";
       export function panel(props) { return renderToStaticMarkup(<TelloMissionPanel {...props}/>); }
       export function telemetry(props) { return renderToStaticMarkup(<TelloTelemetry {...props}/>); }
+      export function safety(props) { return renderToStaticMarkup(<TelloSafetyStatus {...props}/>); }
     `, loader: "jsx", resolveDir: process.cwd() },
     bundle: true, platform: "node", format: "cjs", jsx: "automatic", outfile: output, logLevel: "silent",
     loader: { ".css": "empty" },
@@ -96,4 +97,25 @@ test("video and router controls use protected API routes and accessible confirma
   assert.match(source, /api\("tello\/router"/);
   assert.match(source, /api\("tello\/discover"/);
   assert.doesNotMatch(source, /window\.confirm/);
+});
+
+test("uncertainty and supervised keepalive are visible without claiming confirmed physical flight", () => {
+  const safety = require(output).safety;
+  const html = safety({ status: { uncertain: true, lastCommand: { state: "uncertain", action: "takeoff" },
+    keepalive: { active: false, lastSentAt: 10000, reason: "Sem operador recente" } } });
+  assert.match(html, /role="alert"/); assert.match(html, /Resultado incerto \(uncertain\)/);
+  assert.match(html, /Testar ligação Tello antes de novos movimentos/);
+  assert.match(html, /Aterrar continuam disponíveis/);
+  assert.match(html, /Keepalive supervisionado: suspenso/); assert.match(html, /Sem operador recente/);
+  assert.match(safety({ status: { keepalive: { active: true } } }), /Keepalive supervisionado: ativo/);
+  assert.doesNotMatch(safety({ status: { uncertain: false, lastCommand: { state: "uncertain", resolvedAt: 20000 } } }), /role="alert"/);
+});
+
+test("recovery has accessible quick confirmation and the movement modal closes before awaiting transport", () => {
+  const source = readFileSync(join(process.cwd(), "src", "TelloMissionPanel.jsx"), "utf8");
+  assert.match(source, /role="alertdialog" aria-labelledby=\{`\$\{titleId\}-recovery`\} aria-describedby=/);
+  assert.match(source, /Recuperação rápida:/);
+  assert.match(source, /isRecoveryAction\(action\) \? availability.recoveryEnabled : availability.enabled/);
+  const confirm = source.slice(source.indexOf("async function confirmCommand"), source.indexOf("async function videoAction"));
+  assert.ok(confirm.indexOf("dialog.current?.close()") < confirm.indexOf("await requests.current?.execute(action)"));
 });

@@ -5,18 +5,21 @@ import {
   telloGpsView, telloShortcut, validMissionLocation, telloTelemetryView,
 } from "./telloControl.js";
 
-const ready = { configured: true, connected: true, flightEnabled: true, lastError: null, batteryPercent: 75 };
+const ready = { enabled: true, configured: true, connected: true, flightEnabled: true, lastError: null,
+  batteryPercent: 75, batteryFresh: true, serverTime: 1000, batteryUpdatedAt: 1000 };
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
-function harness(t) {
+function harness(t, options = {}) {
   let now = 1000, nextTimer = 0;
   const calls = [], timers = new Map(), updates = [];
   const controller = createTelloController({
+    timeoutMs: 10000,
     request(path, body, { signal }) {
       return new Promise((resolve, reject) => calls.push({ path, body, signal, resolve, reject }));
     },
     onChange: (view) => updates.push(view), clock: () => now,
     schedule(fn, delay) { const id = ++nextTimer; timers.set(id, { fn, at: now + delay }); return id; },
     cancel(id) { timers.delete(id); },
+    ...options,
   });
   t.after(() => controller.dispose());
   return {
@@ -44,7 +47,7 @@ test("all nine manual commands keep their endpoint and exact confirmation contra
     assert.equal(call.path, "tello/command");
     assert.deepEqual(call.body, { action, confirmation: `COMANDAR TELLO ${action}` });
     assert.equal(h.controller.getSnapshot().pending, action);
-    call.resolve(ready);
+    call.resolve({ ...ready, lastCommand: { state: "acked", action } });
     assert.equal(await pending, true);
   }
 });
@@ -55,7 +58,7 @@ test("pending commands reject repeated clicks, other commands, diagnostics and p
   const command = h.controller.execute("takeoff");
   const count = h.calls.length;
   assert.equal(await h.controller.execute("takeoff"), false);
-  assert.equal(await h.controller.execute("land"), false);
+  assert.equal(h.available().recoveryEnabled, true);
   assert.equal(await h.controller.execute("probe"), false);
   assert.equal(await h.controller.refresh(), false);
   assert.equal(h.available().enabled, false);
@@ -74,7 +77,7 @@ test("a pending diagnostic holds the same lock and uses the existing probe endpo
   assert.equal(call.path, "tello/probe");
   assert.deepEqual(call.body, {});
   assert.equal(await h.controller.execute("probe"), false);
-  assert.equal(await h.controller.execute("stop"), false);
+  assert.equal(h.available().recoveryEnabled, true);
   call.resolve(ready);
   assert.equal(await diagnostic, true);
   assert.match(h.controller.getSnapshot().feedback, /Handshake SDK confirmado/);
@@ -106,7 +109,7 @@ test("failed updates preserve last readings as stale and block commands until a 
   assert.equal(h.controller.getSnapshot().phase, "error");
   assert.match(h.controller.getSnapshot().error, /Sem ligação/);
   assert.equal(h.controller.getSnapshot().status.batteryPercent, 75);
-  assert.deepEqual(h.available(), { fresh: false, connected: false, enabled: false });
+  assert.deepEqual(h.available(), { fresh: false, connected: false, enabled: false, recoveryEnabled: true });
   assert.equal(await h.controller.execute("takeoff"), false);
   await h.connect();
   assert.equal(h.available().enabled, true);
@@ -251,4 +254,64 @@ test("mission GPS uses the shared fix/age/connection criteria and rejects invali
     assert.equal(validMissionLocation(location), false);
     assert.equal(telloGpsView({ ...d, lastPosition: location }, 0, true).position, null);
   }
+});
+
+test("land preempts the browser wait for movement and late results cannot overwrite recovery", async t => {
+  const h = harness(t); await h.connect();
+  const moving = h.controller.execute("forward_20"), old = h.calls.at(-1);
+  assert.equal(h.available().enabled, false); assert.equal(h.available().recoveryEnabled, true);
+  const recovering = h.controller.execute("land"), current = h.calls.at(-1);
+  assert.equal(old.signal.aborted, true);
+  assert.deepEqual(current.body, { action: "land", confirmation: "COMANDAR TELLO land" });
+  assert.equal(await h.controller.execute("land"), false);
+  assert.equal(await moving, false);
+  current.resolve({ ...ready, connected: false, uncertain: true, lastError: "ACK anterior perdido",
+    lastCommand: { state: "acked", action: "land" } });
+  assert.equal(await recovering, true);
+  assert.equal(h.available().enabled, false); assert.equal(h.available().recoveryEnabled, true);
+  old.resolve(ready); await flush();
+  assert.equal(h.controller.getSnapshot().status.lastCommand.action, "land");
+  assert.match(h.controller.getSnapshot().feedback, /Recuperação aceite/);
+  assert.equal(h.calls.filter(call => call.path === "tello/command").length, 2);
+});
+
+test("recovery is independent of fresh SDK/battery/status; uncertainty blocks normal commands until diagnostic", async t => {
+  const h = harness(t);
+  await h.connect({ ...ready, connected: false, batteryFresh: false, uncertain: true,
+    lastCommand: { state: "uncertain", action: "forward_20" } });
+  const count = h.calls.length;
+  assert.equal(await h.controller.execute("takeoff"), false);
+  assert.equal(await h.controller.execute("up_20"), false);
+  assert.equal(h.calls.length, count);
+  await h.advance(16000);
+  assert.equal(h.available().recoveryEnabled, true);
+  const stop = h.controller.execute("stop");
+  h.calls.at(-1).resolve({ ...ready, connected: false, uncertain: true, lastCommand: { action: "stop", state: "acked" } });
+  assert.equal(await stop, true);
+  assert.equal(h.available().enabled, false);
+  const probe = h.controller.execute("probe"); h.calls.at(-1).resolve(ready); await probe;
+  assert.equal(h.available().enabled, true);
+  for (const status of [{ ...ready, flightEnabled: false }, { ...ready, enabled: false }])
+    assert.equal(telloAvailability({ ...initialTelloState, status, phase: "error" }, 1000).recoveryEnabled, false);
+  const staleBattery = telloAvailability({ ...initialTelloState, status: ready, phase: "fresh", updatedAt: 1000 }, 6001);
+  assert.equal(staleBattery.enabled, false); assert.equal(staleBattery.recoveryEnabled, true);
+});
+
+test("recovery shortcuts remain available during movement while retaining modal/editable/modifier protections", () => {
+  const recovering = { ...context, enabled: false, recoveryEnabled: true, busy: true };
+  assert.equal(telloShortcut({ key: " " }, recovering), "stop");
+  assert.equal(telloShortcut({ key: "l" }, recovering), "land");
+  assert.equal(telloShortcut({ key: "w" }, recovering), null);
+  assert.equal(telloShortcut({ key: "l" }, { ...recovering, modalOpen: true }), null);
+  assert.equal(telloShortcut({ key: "l", ctrlKey: true }, recovering), null);
+  assert.equal(telloShortcut({ key: "l", target: { closest: () => ({}) } }, recovering), null);
+});
+
+test("long flight ACKs fit inside the client deadline without retries", async t => {
+  const h = harness(t, { timeoutMs: 25000 }); await h.connect();
+  const takingOff = h.controller.execute("takeoff"), call = h.calls.at(-1);
+  await h.advance(12000); assert.equal(call.signal.aborted, false);
+  call.resolve({ ...ready, lastCommand: { state: "acked", action: "takeoff" } });
+  assert.equal(await takingOff, true);
+  assert.equal(h.calls.filter(call => call.path === "tello/command").length, 1);
 });
