@@ -1,5 +1,9 @@
 # Primeiro ensaio real do Tello: comunicação e vídeo, no solo
 
+Para o backend/dashboard atual, seguir a [Fase 1 com duas interfaces](drone-bench-phase1.md).
+Não executar o CLI abaixo em simultâneo com o gateway integrado: ambos ocupam
+UDP 8890 e enviam comandos SDK.
+
 Este diagnóstico prepara a ligação ao Tello real, separada do adaptador MAVLink/ArduCopter existente. Não implementa navegação por GPS nem desvio de obstáculos. O drone fica pousado durante o ensaio.
 
 O SDK Tello usa comandos UDP na porta 8889, estado na porta 8890 e vídeo na porta 11111. O script só permite enviar `command`, `battery?`, `streamon` e `streamoff`. Não contém comandos de armamento, descolagem, aterragem, emergência, rotação ou deslocação. `--video` ativa o vídeo durante o ensaio e tenta desligá-lo no final; fechar previamente outras aplicações que estejam a usar as portas de estado/vídeo.

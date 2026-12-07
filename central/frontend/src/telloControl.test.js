@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   createTelloController, initialTelloState, telloAvailability, telloCommands,
-  telloGpsView, telloShortcut, validMissionLocation,
+  telloGpsView, telloShortcut, validMissionLocation, telloTelemetryView,
 } from "./telloControl.js";
 
 const ready = { configured: true, connected: true, flightEnabled: true, lastError: null, batteryPercent: 75 };
@@ -77,7 +77,7 @@ test("a pending diagnostic holds the same lock and uses the existing probe endpo
   assert.equal(await h.controller.execute("stop"), false);
   call.resolve(ready);
   assert.equal(await diagnostic, true);
-  assert.match(h.controller.getSnapshot().feedback, /Diagnóstico concluído/);
+  assert.match(h.controller.getSnapshot().feedback, /Handshake SDK confirmado/);
 });
 
 test("polling never overlaps and an aborted late response cannot overwrite a diagnostic result", async (t) => {
@@ -192,6 +192,33 @@ test("an unresponsive status poll times out and exposes an error instead of an i
 });
 
 const context = { inConsole: true, enabled: true, busy: false, modalOpen: false };
+test("disabled gateway never reports successful diagnostics or enables controls", async t => {
+  const h = harness(t);
+  const probe = h.controller.execute("probe");
+  h.calls.at(-1).resolve({ enabled: false, configured: false, connected: false, lastError: null,
+    disabledReason: "Gateway Tello desativado no backend (TELLO_ENABLED=false)." });
+  assert.equal(await probe, false);
+  assert.match(h.controller.getSnapshot().feedback, /desativado no backend/);
+  assert.doesNotMatch(h.controller.getSnapshot().feedback, /concluído|confirmado/);
+  assert.equal(h.available().enabled, false);
+  assert.equal(telloAvailability({ ...initialTelloState, phase: "fresh", updatedAt: 1000,
+    status: { ...ready, enabled: false } }, 1000).enabled, false);
+});
+
+test("battery and UDP state age independently and expire locally between polls", () => {
+  const status = { enabled: true, configured: true, serverTime: 10000, connected: true,
+    batteryFresh: true, stateFresh: true, stateListening: true, batteryUpdatedAt: 6000, lastStateAt: 9000 };
+  assert.equal(telloTelemetryView(status, 1000).batteryFresh, true);
+  assert.equal(telloTelemetryView(status, 1001).batteryFresh, false);
+  assert.equal(telloTelemetryView(status, 1001).stateFresh, true);
+  assert.equal(telloTelemetryView(status, 4001).stateFresh, false);
+  assert.equal(telloTelemetryView(status, 0, false).stateFresh, false);
+  assert.equal(telloTelemetryView({ ...status, enabled: false }).batteryFresh, false);
+  assert.equal(telloTelemetryView({ ...status, stateFresh: false }).stateFresh, false);
+  assert.equal(telloTelemetryView({ ...status, batteryUpdatedAt: null }).batteryAgeMs, null);
+  assert.equal(telloTelemetryView({ ...status, lastStateAt: 20000 }).stateFresh, false);
+});
+
 test("all original shortcuts resolve only in the enabled console", () => {
   for (const [key, action] of Object.entries({ w: "forward_20", a: "left_20", s: "back_20", d: "right_20", ArrowUp: "up_20", ArrowDown: "down_20", " ": "stop", l: "land" })) {
     assert.equal(telloShortcut({ key }, context), action);

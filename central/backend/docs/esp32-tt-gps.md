@@ -65,11 +65,12 @@ Esta fase segue a arquitetura existente de **um processo backend**. A escrita Po
 
 ## Firmware e UART
 
-Abrir `firmware/tt_gps/tt_gps.ino`, usar ESP32 Arduino core **2.0.17**, as bibliotecas já instaladas **RMTT_Libs** e **TinyGPSPlus**. Neste TT foi confirmada flash de **2 MB**. Usar `esp32:esp32:esp32:FlashSize=2M,PartitionScheme=minimal`, conforme `firmware/tt_gps/sketch.yaml`. Não atualizar o core para 3.x nesta fase.
+O sketch atual usa LEDC nativo compatível com Arduino-ESP32 **2.x/3.x** e **TinyGPSPlus 1.0.3**, sem RMTT_Libs. O core de referência instalado é **3.3.12**. Manter a flash de **2 MB** e `esp32:esp32:esp32:FlashSize=2M,PartitionScheme=minimal`. Ver [compilação e diagnóstico](../../../firmware/tt_gps/README.md) e [duas interfaces](drone-bench-phase1.md).
 
 - NEO-M8N TX → **GPIO26** do TT, GND comum, alimentação de acordo com a placa GPS já ensaiada e sinal UART com nível compatível com 3,3 V. Não assumir que qualquer breakout tolera a mesma alimentação.
 - UART2, RX=26, TX não usado, **9600 baud** no exemplo; ajustar só se o GPS ensaiado tiver outra velocidade.
 - A RMTT define GPIO26 como SCL I²C. O sketch inicializa **apenas RGB**, nunca `Drone`, `Drone.Init`, matriz, ToF ou `Wire.begin`. Estes inicializadores colidem com o RX já testado.
+- RGB PWM nativo: R=GPIO32, G=GPIO33, B=GPIO25. Na ausência de NTP, UTC GNSS recente e coerente pode inicializar o relógio; a validação TLS permanece estrita.
 - Leitura contínua NMEA na tarefa principal; HTTP numa tarefa separada, fila com uma amostra substituível, timeouts e uma repetição idêntica em erro temporário. Sem rede não se acumula histórico para reproduzir depois.
 - Envia heartbeat a cada 2 s mesmo sem fix. RGB: vermelho sem Wi-Fi, amarelo com Wi-Fi e sem fix recente, verde com Wi-Fi e fix recente. **A cor não confirma aceitação HTTP**; consultar `GPS HTTP status` a 115200 baud e o dashboard.
 - Não existe inicialização de comunicação com o Tello nem comandos de voo. Não carregar no dispositivo sem verificar primeiro o config local e as ligações. O firmware foi carregado e a ligação física HTTPS validada em 11/11/2026; ver o guia HTTPS abaixo. O fix de posição ainda estava pendente no ensaio.

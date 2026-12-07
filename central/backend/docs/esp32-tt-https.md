@@ -14,9 +14,9 @@ A entrada HTTPS aceita o POST autenticado de GPS. A API principal escuta em `127
 
 A palavra-passe Wi-Fi e o token estão apenas no `firmware/tt_gps/guardian_tt_config.h` privado. As chaves HTTPS estão em `central/backend/.tt-tls/`. Estes ficheiros são ignorados pelo Git. Não partilhar os ficheiros nem o binário compilado, que contém as credenciais do ESP32.
 
-Este TT foi identificado como **ESP32-D2WD com flash de 2 MB**. Usar ESP32 core **2.0.17**, RMTT_Libs, TinyGPSPlus e as opções `FlashSize=2M,PartitionScheme=minimal`. O perfil está guardado em `firmware/tt_gps/sketch.yaml`. O perfil genérico de 4 MB provoca reinícios neste módulo.
+Este TT foi identificado como **ESP32-D2WD com flash de 2 MB**. O sketch atual remove RMTT_Libs e suporta LEDC nativo dos cores **2.x/3.x**, com TinyGPSPlus 1.0.3 e `FlashSize=2M,PartitionScheme=minimal`. Ver [firmware atual](../../../firmware/tt_gps/README.md) e [duas interfaces](drone-bench-phase1.md). O ensaio histórico abaixo usou core 2.0.17; não valida fisicamente o firmware atual.
 
-O TT sincroniza a hora por NTP antes de fazer HTTPS. Se a hora ainda não estiver sincronizada, aguarda e regista o motivo no Monitor Série.
+O TT sincroniza por NTP ou inicializa o relógio com UTC GNSS recente e coerente quando NTP não chega. Sem uma fonte válida, aguarda e regista o motivo no Monitor Série; nunca ignora o certificado TLS.
 
 ## Retomar o ensaio
 

@@ -14,8 +14,9 @@ before(async () => {
     stdin: { contents: `
       import React from "react";
       import { renderToStaticMarkup } from "react-dom/server";
-      import { TelloMissionPanel } from "./src/TelloMissionPanel.jsx";
+      import { TelloMissionPanel, TelloTelemetry } from "./src/TelloMissionPanel.jsx";
       export function panel(props) { return renderToStaticMarkup(<TelloMissionPanel {...props}/>); }
+      export function telemetry(props) { return renderToStaticMarkup(<TelloTelemetry {...props}/>); }
     `, loader: "jsx", resolveDir: process.cwd() },
     bundle: true, platform: "node", format: "cjs", jsx: "automatic", outfile: output, logLevel: "silent",
     loader: { ".css": "empty" },
@@ -26,6 +27,22 @@ before(async () => {
     } }],
   });
   render = require(output).panel;
+});
+
+test("telemetry distinguishes SDK, battery age, UDP counters, stale altitude and disabled gateway", () => {
+  const telemetry = require(output).telemetry;
+  const status = { enabled: true, configured: true, host: "192.168.10.1", serverTime: 10000,
+    sdkConfirmedAt: 9000, sdkConnected: true, batteryUpdatedAt: 6000, batteryPercent: 70,
+    batteryFresh: true, stateListening: true, stateFresh: true, statePackets: 24, lastStateAt: 9000,
+    telemetry: { h: 125, tof: 130, time: 12, templ: 30, temph: 35 } };
+  const html = telemetry({ status, elapsedMs: 2000, fresh: true });
+  assert.match(html, /Handshake SDK \(command\)/); assert.match(html, /Estado UDP 8890/);
+  assert.match(html, /Bateria Tello \(última leitura\)/); assert.match(html, /Idade: 6 s/);
+  assert.match(html, /24 pacotes válidos/); assert.match(html, /1\.25 m/);
+  assert.match(html, /estado de voo permanece por confirmar/);
+  const stale = telemetry({ status, elapsedMs: 6000, fresh: true });
+  assert.match(stale, /A aguardar telemetria recente/); assert.match(stale, /última leitura/);
+  assert.match(telemetry({ status: { enabled: false }, fresh: true }), /Desativado no backend/);
 });
 after(() => rmSync(output, { force: true }));
 

@@ -3,12 +3,14 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:https";
 import { request } from "node:http";
 import { timingSafeEqual, createHash } from "node:crypto";
+import { gpsProxyTarget } from "../src/gpsProxyTarget.js";
 
 // A LAN-only TLS entrance for GPS ingestion. The dashboard and flight APIs stay on localhost.
 const host = process.env.TT_HTTPS_HOST;
 const tokenHash = process.env.DRONE_TT_TOKEN_SHA256;
 if (!host || !/^[a-f0-9]{64}$/i.test(tokenHash ?? "")) throw new Error("Configurar TT_HTTPS_HOST e DRONE_TT_TOKEN_SHA256");
 const endpoint = "/api/ingest/drones/drone-tt-01/gps";
+const target = gpsProxyTarget();
 export function gpsHttpsHandler(req, res) {
   const reply = (status, error) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify({ error })); };
   if (req.url !== endpoint || req.method !== "POST") { reply(404, "Endpoint indisponível"); return; }
@@ -24,7 +26,7 @@ export function gpsHttpsHandler(req, res) {
   });
   req.on("end", () => {
     if (size > 65536) { reply(413, "Payload demasiado grande"); return; }
-    const upstream = request({ hostname: "127.0.0.1", port: 3001, path: endpoint, method: "POST", timeout: 4000,
+    const upstream = request({ ...target, path: endpoint, method: "POST", timeout: 4000,
       headers: { "Content-Type": "application/json", authorization: bearer, "Content-Length": size } }, response => {
       res.writeHead(response.statusCode, { "Content-Type": "application/json", ...(response.headers["retry-after"] ? { "Retry-After": response.headers["retry-after"] } : {}) });
       response.pipe(res);

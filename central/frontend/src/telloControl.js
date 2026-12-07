@@ -23,8 +23,18 @@ export const initialTelloState = {
 
 export function telloAvailability(view, now = Date.now()) {
   const fresh = view.phase === "fresh" && view.updatedAt !== null && now - view.updatedAt >= 0 && now - view.updatedAt <= 6000;
-  const connected = Boolean(fresh && view.status?.connected && !view.status?.lastError);
+  const connected = Boolean(fresh && view.status?.enabled !== false && view.status?.connected && !view.status?.lastError);
   return { fresh, connected, enabled: Boolean(connected && view.status?.flightEnabled && !view.pending) };
+}
+
+export function telloTelemetryView(status, elapsedMs = 0, gatewayFresh = true) {
+  const now = status?.serverTime + Math.max(0, elapsedMs);
+  const age = at => Number.isFinite(at) && Number.isFinite(now) && now >= at ? now - at : null;
+  const batteryAgeMs = age(status?.batteryUpdatedAt), stateAgeMs = age(status?.lastStateAt);
+  const enabled = status?.enabled !== false && Boolean(status?.configured);
+  return { batteryAgeMs, stateAgeMs,
+    batteryFresh: enabled && gatewayFresh && status?.batteryFresh === true && batteryAgeMs !== null && batteryAgeMs <= 5000,
+    stateFresh: enabled && gatewayFresh && status?.stateListening === true && status?.stateFresh === true && stateAgeMs !== null && stateAgeMs <= 5000 };
 }
 
 const keys = {
@@ -86,9 +96,13 @@ export function createTelloController({ request, onChange, clock = Date.now, sch
       const body = action === "probe" ? {} : { action, confirmation: `COMANDAR TELLO ${action}` };
       const status = await send(action === "probe" ? "tello/probe" : "tello/command", body, controller);
       if (!active || ticket !== sequence) return false;
-      publish({ status, phase: "fresh", updatedAt: clock(), feedback: status.lastError ? "O diagnóstico não confirmou a ligação ao Tello." :
-        action === "probe" ? "Diagnóstico concluído." : "Comando aceite pelo gateway." });
-      return !status.lastError;
+      const disabled = status.enabled === false;
+      const success = !disabled && !status.lastError && status.connected === true;
+      publish({ status, phase: "fresh", updatedAt: clock(), feedback: disabled ?
+        (status.disabledReason || "Gateway Tello desativado no backend (TELLO_ENABLED=false).") : !success ?
+          "O diagnóstico não confirmou a ligação ao Tello." : action === "probe" ?
+            "Handshake SDK confirmado (command → ok) e bateria recebida. Consulta separadamente o estado UDP 8890." : "Comando aceite pelo gateway." });
+      return success;
     } catch (error) {
       if (active && ticket === sequence) publish({ phase: "error", error: error.message,
         feedback: action === "probe" ? "Não foi possível concluir o diagnóstico." : "Resultado do comando não confirmado. Verifica o Tello antes de voltar a comandar." });

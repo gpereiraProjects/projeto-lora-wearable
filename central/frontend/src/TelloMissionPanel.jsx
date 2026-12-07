@@ -6,7 +6,7 @@ import { telloDestinationLabel } from "./operatorPresentation.js";
 import { CustomSelect } from "./CustomSelect.jsx";
 import {
   createTelloController, initialTelloState, telloAvailability, telloCommands,
-  telloGpsView, telloShortcut, validMissionLocation,
+  telloGpsView, telloShortcut, validMissionLocation, telloTelemetryView,
 } from "./telloControl.js";
 
 const controlGroups = [
@@ -15,6 +15,21 @@ const controlGroups = [
   { label: "Altitude", actions: ["up_20", "down_20"] },
 ];
 const openDialogSelector = 'dialog[open], [role="dialog"]:not([hidden]):not([aria-hidden="true"]), [role="alertdialog"]:not([hidden]):not([aria-hidden="true"])';
+
+export function TelloTelemetry({ status, elapsedMs = 0, fresh = false }) {
+  const telemetry = telloTelemetryView(status, elapsedMs, fresh);
+  const age = value => value === null ? "sem leitura" : `${Math.floor(value / 1000)} s`;
+  const state = status?.telemetry;
+  return <dl className="tello-gateway-values">
+    <div><dt>Gateway</dt><dd className={status?.host ? "operator-identifier" : undefined}>{status?.enabled === false ? "Desativado no backend" : status?.configured ? status.host : "Não configurado"}</dd></div>
+    <div><dt>Handshake SDK (command)</dt><dd>{status?.sdkConfirmedAt ? `Último ok: ${date(status.sdkConfirmedAt)}` : "Ainda não confirmado"}{status?.sdkConfirmedAt && (!fresh || !status?.sdkConnected) ? " — ligação não confirmada atualmente" : ""}</dd></div>
+    <div><dt>Bateria Tello{status?.batteryPercent != null && !telemetry.batteryFresh ? " (última leitura)" : ""}</dt><dd>{status?.batteryPercent == null ? "Não disponível" : `${status.batteryPercent}%`}<br /><small>Idade: {age(telemetry.batteryAgeMs)}{telemetry.batteryFresh ? " — recente" : " — sem leitura recente"}</small></dd></div>
+    <div><dt>Estado UDP 8890</dt><dd>{telemetry.stateFresh ? "Telemetria recente" : status?.stateListening ? "A aguardar telemetria recente" : "Recetor indisponível"}<br /><small>{status?.statePackets ?? 0} pacotes válidos · idade: {age(telemetry.stateAgeMs)}</small></dd></div>
+    <div><dt>Altitude Tello (relativa)</dt><dd>{state?.h == null ? "Não disponível" : `${(state.h / 100).toFixed(2)} m${telemetry.stateFresh ? "" : " — última leitura"}`}<br /><small>O estado de voo permanece por confirmar.</small></dd></div>
+    <div><dt>ToF / tempo dos motores / temperatura</dt><dd>{state?.tof == null ? "—" : `${(state.tof / 100).toFixed(2)} m`} / {state?.time == null ? "—" : `${state.time} s`} / {state?.temp != null ? `${state.temp} °C` : state?.templ != null && state?.temph != null ? `${state.templ}–${state.temph} °C` : "—"}{state && !telemetry.stateFresh ? " — últimas leituras" : ""}</dd></div>
+    <div><dt>Última resposta</dt><dd>{date(status?.lastSeen)}</dd></div>
+  </dl>;
+}
 
 function MissionMap({ drone, fresh, target }) {
   const element = useRef(null), instance = useRef(null), layer = useRef(null);
@@ -124,7 +139,7 @@ export function TelloMissionPanel({ drones = [], incidents = [], connected = fal
     event.preventDefault();
     openCommand(action, consoleRef.current.querySelector(`[data-tello-action="${action}"]`));
   }
-  const badgeLabel = !availability.fresh ? (view.phase === "loading" ? "A consultar gateway" : "Estado desatualizado") :
+  const badgeLabel = status?.enabled === false ? "Gateway desativado" : !availability.fresh ? (view.phase === "loading" ? "A consultar gateway" : "Estado desatualizado") :
     availability.connected ? "Tello disponível" : "Tello não confirmado";
   const error = view.error || status?.lastError;
 
@@ -147,10 +162,7 @@ export function TelloMissionPanel({ drones = [], incidents = [], connected = fal
         {!targets.length && <option value="">Sem alerta com GPS válido</option>}
         {targets.map((incident) => <option value={incident.id} key={incident.id}>{telloDestinationLabel(incident, { technicians, sessions, devices })}</option>)}
       </CustomSelect>
-      <dl className="tello-gateway-values"><div><dt>Gateway</dt><dd className={status?.host ? "operator-identifier" : undefined}>{status?.configured ? status.host : "Não configurado"}</dd></div>
-        <div><dt>Bateria Tello{!availability.connected && status?.batteryPercent != null ? " (última leitura)" : ""}</dt><dd>{status?.batteryPercent == null ? "Não disponível" : `${status.batteryPercent}%`}</dd></div>
-        <div><dt>Última resposta</dt><dd>{date(status?.lastSeen)}</dd></div>
-      </dl>
+      <TelloTelemetry status={status} elapsedMs={view.updatedAt === null ? 0 : Math.max(0, Date.now() - view.updatedAt)} fresh={availability.fresh} />
       <div className="tello-command-actions tello-command-groups" aria-busy={pending}>
         {controlGroups.map((group) => <fieldset className="tello-command-group" key={group.label}>
           <legend>{group.label}</legend>
@@ -164,7 +176,8 @@ export function TelloMissionPanel({ drones = [], incidents = [], connected = fal
         </fieldset>)}
       </div>
       {!availability.fresh && <p className="drone-notice orange">{view.phase === "loading" ? "A consultar o gateway." : "Estado do gateway desatualizado ou indisponível. Os últimos dados podem estar desatualizados."} Os comandos ficam bloqueados até existir uma atualização válida.</p>}
-      {availability.fresh && !availability.connected && <p className="drone-notice orange">Ligação recente ao Tello não confirmada. Testa a ligação antes de comandar.</p>}
+      {status?.enabled === false && <p className="drone-notice orange">{status.disabledReason || "Gateway Tello desativado no backend (TELLO_ENABLED=false)."}</p>}
+      {availability.fresh && status?.enabled !== false && !availability.connected && <p className="drone-notice orange">Ligação recente ao Tello não confirmada. Testa a ligação antes de comandar.</p>}
       {availability.fresh && !status?.flightEnabled && <p className="drone-notice">Os comandos físicos estão bloqueados na configuração do gateway deste PC.</p>}
       <p id={keyboardId} className="drone-notice">Com o foco na consola e fora dos campos e botões: W/A/S/D para deslocar, ↑/↓ para altitude, Espaço para parar e L para aterrar. Cada comando pede confirmação.</p>
       {error && <p className="operator-field-error" role="alert">{error}</p>}
