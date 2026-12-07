@@ -1,6 +1,8 @@
 ﻿param(
     [switch]$Demo,
     [switch]$NoBrowser,
+    [switch]$WithoutDrone,
+    [switch]$ValidateOnly,
     [ValidateRange(0, 86400)]
     [int]$StopAfterSeconds = 0
 )
@@ -17,13 +19,20 @@ $expectedStorage = if ($Demo) { 'memory' } else { 'postgres' }
 $expectedPostgresMajor = 17
 $backendProcess = $null
 $frontendProcess = $null
+$gpsProcess = $null
+$droneEnvPath = Join-Path $backendDir '.env.drone-tt'
+$useDrone = -not $Demo -and -not $WithoutDrone -and (Test-Path -LiteralPath $droneEnvPath -PathType Leaf)
+$droneConfiguration = $null
+$gpsUrl = $null
 $logId = [guid]::NewGuid().ToString('N')
 $backendLog = Join-Path ([System.IO.Path]::GetTempPath()) "lora-guardian-backend-$logId.log"
 $backendErrorLog = Join-Path ([System.IO.Path]::GetTempPath()) "lora-guardian-backend-$logId-error.log"
 $frontendLog = Join-Path ([System.IO.Path]::GetTempPath()) "lora-guardian-frontend-$logId.log"
 $frontendErrorLog = Join-Path ([System.IO.Path]::GetTempPath()) "lora-guardian-frontend-$logId-error.log"
+$gpsLog = Join-Path ([System.IO.Path]::GetTempPath()) "lora-guardian-gps-$logId.log"
+$gpsErrorLog = Join-Path ([System.IO.Path]::GetTempPath()) "lora-guardian-gps-$logId-error.log"
 $savedEnvironment = @{}
-foreach ($name in @('Path', 'STORAGE', 'GUARDIAN_DOCKER_DATABASE', 'PORT', 'HOST', 'API_PROXY_TARGET')) {
+foreach ($name in @('Path', 'STORAGE', 'GUARDIAN_DOCKER_DATABASE', 'PORT', 'HOST', 'API_PROXY_TARGET', 'DOTENV_CONFIG_OVERRIDE', 'DOTENV_CONFIG_PATH')) {
     $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
 }
 
@@ -146,8 +155,8 @@ function Get-NodeExecutable {
     return $binary
 }
 
-function Assert-PortAvailable([int]$Port) {
-    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $Port)
+function Assert-PortAvailable([int]$Port, [Net.IPAddress]$Address = [Net.IPAddress]::Loopback) {
+    $listener = [Net.Sockets.TcpListener]::new($Address, $Port)
     try {
         $listener.ExclusiveAddressUse = $true
         $listener.Start()
@@ -156,6 +165,94 @@ function Assert-PortAvailable([int]$Port) {
     } finally {
         $listener.Stop()
     }
+}
+
+function Get-DroneConfiguration {
+    Push-Location $backendDir
+    try {
+        $output = & $nodeExecutable 'scripts/launcher-drone.js'
+        $result = $output | ConvertFrom-Json
+        if ($LASTEXITCODE -ne 0 -or $result.error) { throw $result.error }
+        return $result
+    } finally { Pop-Location }
+}
+
+function Use-DroneEnvironment {
+    # Node --env-file must win over inherited shell values. Values stay in the
+    # private file; particularly, never assign flight safeguards in this script.
+    foreach ($name in @($droneConfiguration.environmentKeys) + @('DOTENV_CONFIG_OVERRIDE', 'DOTENV_CONFIG_PATH')) {
+        if (!$savedEnvironment.ContainsKey($name)) {
+            $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+        }
+        [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+    }
+}
+
+function Start-NpmService {
+    param([string]$Script, [string]$OutputLog, [string]$ErrorLog)
+    $npmCommand = Get-Command npm.cmd -ErrorAction Stop
+    $npmCli = Join-Path (Split-Path -Parent $npmCommand.Source) 'node_modules\npm\bin\npm-cli.js'
+    if (!(Test-Path -LiteralPath $npmCli -PathType Leaf)) { throw 'Não foi possível localizar o npm-cli.js junto do npm.cmd.' }
+    # Equivalent to npm run <script>, with a concrete root PID for tree cleanup.
+    return Start-Process -FilePath $nodeExecutable -ArgumentList @(('"' + $npmCli + '"'), 'run', $Script) `
+        -WorkingDirectory $backendDir -WindowStyle Hidden -PassThru `
+        -RedirectStandardOutput $OutputLog -RedirectStandardError $ErrorLog
+}
+
+function Wait-ForGpsListener {
+    $deadline = (Get-Date).AddSeconds(15)
+    while ((Get-Date) -lt $deadline) {
+        $gpsProcess.Refresh()
+        if ($gpsProcess.HasExited) { throw "O proxy GPS terminou antes de iniciar. Consulta $gpsErrorLog" }
+        $client = [Net.Sockets.TcpClient]::new()
+        try {
+            $connection = $client.BeginConnect($droneConfiguration.host, $droneConfiguration.port, $null, $null)
+            if ($connection.AsyncWaitHandle.WaitOne(500)) {
+                $client.EndConnect($connection)
+                return
+            }
+        } catch { } finally { $client.Dispose() }
+        Start-Sleep -Milliseconds 250
+    }
+    throw "A porta HTTPS GPS não ficou à escuta. Consulta $gpsErrorLog"
+}
+
+function Stop-OwnedProcessTree($Process) {
+    if ($null -eq $Process) { return }
+    # Capture descendants even if npm already exited: its server can still be
+    # alive with the original parent PID. Never kill processes by port/name.
+    $Process.Refresh()
+    try {
+        $all = @(Get-CimInstance Win32_Process -ErrorAction Stop)
+        $parents = @([int]$Process.Id)
+        $seen = @{}
+        $children = @()
+        while ($parents.Count) {
+            $next = @()
+            foreach ($item in $all) {
+                if ($parents -contains [int]$item.ParentProcessId -and !$seen.ContainsKey([int]$item.ProcessId)) {
+                    if ($item.ProcessId -eq $PID) { continue }
+                    if ($item.ParentProcessId -eq $Process.Id -and $Process.HasExited -and $item.CreationDate -gt $Process.ExitTime) { continue }
+                    $seen[[int]$item.ProcessId] = $true
+                    $children += $item; $next += [int]$item.ProcessId
+                }
+            }
+            $parents = $next
+        }
+        [array]::Reverse($children)
+        foreach ($item in $children) {
+            $child = Get-Process -Id $item.ProcessId -ErrorAction SilentlyContinue
+            if ($child -and [math]::Abs(($child.StartTime.ToUniversalTime() - $item.CreationDate.ToUniversalTime()).TotalSeconds) -lt 1) {
+                Stop-Process -InputObject $child -ErrorAction SilentlyContinue
+                $child.WaitForExit(5000) | Out-Null
+            }
+        }
+    } catch {
+        # Windows fallback still targets only this launcher's process tree.
+        if (!$Process.HasExited) { & taskkill.exe /PID $Process.Id /T /F 2>$null | Out-Null }
+    }
+    $Process.Refresh()
+    if (!$Process.HasExited) { Stop-Process -InputObject $Process -ErrorAction SilentlyContinue; $Process.WaitForExit(5000) | Out-Null }
 }
 
 function Wait-ForService {
@@ -208,7 +305,9 @@ function Ensure-Dependencies {
 function Invoke-DatabaseProbe([string]$Command) {
     Push-Location $backendDir
     try {
-        $output = & $nodeExecutable 'scripts/launcher-db.js' $Command
+        $arguments = @('scripts/launcher-db.js', $Command)
+        if ($useDrone) { $arguments = @('--env-file=.env.drone-tt') + $arguments }
+        $output = & $nodeExecutable @arguments
         if ($LASTEXITCODE -ne 0) { throw 'Falhou a verificação da configuração do PostgreSQL.' }
         return $output | ConvertFrom-Json
     } finally {
@@ -273,7 +372,9 @@ function Offer-OperatorAccount {
     $displayName = Read-Host 'Nome do operador'
     Push-Location $backendDir
     try {
-        & $nodeExecutable 'scripts/create-user.js' operator $email $displayName
+        $arguments = @('scripts/create-user.js', 'operator', $email, $displayName)
+        if ($useDrone) { $arguments = @('--env-file=.env.drone-tt') + $arguments }
+        & $nodeExecutable @arguments
         if ($LASTEXITCODE -ne 0) { throw 'Falhou a criação da conta de operador.' }
     } finally {
         Pop-Location
@@ -281,6 +382,19 @@ function Offer-OperatorAccount {
 }
 
 try {
+    if ($ValidateOnly) {
+        $nodeExecutable = Find-CompatibleNode
+        if (!$nodeExecutable) { throw 'Validação requer Node.js 22.12+ e npm já instalados.' }
+        if ($useDrone) {
+            $droneConfiguration = Get-DroneConfiguration
+            foreach ($warning in $droneConfiguration.warnings) { Write-Warning $warning }
+            Write-Host 'Backend planeado: npm run start:tt:console (perfil .env.drone-tt).'
+            if ($droneConfiguration.proxyReady) { Write-Host "Proxy planeado: npm run start:tt:https em $($droneConfiguration.host):$($droneConfiguration.port)." }
+            else { Write-Warning 'Proxy GPS omitido; o restante dashboard pode arrancar.' }
+        } else { Write-Host 'Integração drone não selecionada; arranque habitual do dashboard.' }
+        Write-Host 'Validação concluída sem iniciar serviços, instalar dependências ou contactar hardware.'
+        return
+    }
     Assert-PortAvailable 3001
     Assert-PortAvailable 5173
     if (!$Demo) {
@@ -295,10 +409,15 @@ try {
     $env:GUARDIAN_DOCKER_DATABASE = '0'
 
     Ensure-Dependencies -Directory $backendDir
+    if ($useDrone) {
+        $droneConfiguration = Get-DroneConfiguration
+        Use-DroneEnvironment
+        foreach ($warning in $droneConfiguration.warnings) { Write-Warning $warning }
+    }
     $backendArguments = @('src/index.js')
     if ($Demo) {
         Write-Host 'A iniciar o backend em modo de demonstração...'
-        $backendArguments = @('--env-file=.env.demo', 'src/index.js')
+        if (Test-Path -LiteralPath (Join-Path $backendDir '.env.demo')) { $backendArguments = @('--env-file=.env.demo', 'src/index.js') }
     } else {
         $configuration = Invoke-DatabaseProbe 'configuration'
         if (!$configuration.docker) {
@@ -313,13 +432,32 @@ try {
         Write-Host 'A iniciar o backend com PostgreSQL...'
     }
 
-    $backendProcess = Start-Process -FilePath $nodeExecutable -ArgumentList $backendArguments `
+    if ($useDrone) {
+        Write-Host 'A iniciar o backend com npm run start:tt:console...'
+        $backendProcess = Start-NpmService -Script 'start:tt:console' -OutputLog $backendLog -ErrorLog $backendErrorLog
+    } else {
+        $backendProcess = Start-Process -FilePath $nodeExecutable -ArgumentList $backendArguments `
         -WorkingDirectory $backendDir -WindowStyle Hidden -PassThru `
         -RedirectStandardOutput $backendLog -RedirectStandardError $backendErrorLog
+    }
     Wait-ForService -Name 'O backend' -Url "$backendBase/api/health" -Process $backendProcess -ErrorLog $backendErrorLog -Api
     if (!$Demo) { Offer-OperatorAccount }
 
+    if ($useDrone -and $droneConfiguration.proxyReady) {
+        try {
+            Assert-PortAvailable -Port $droneConfiguration.port -Address ([Net.IPAddress]::Parse($droneConfiguration.host))
+            Write-Host 'A iniciar o proxy GPS com npm run start:tt:https...'
+            $gpsProcess = Start-NpmService -Script 'start:tt:https' -OutputLog $gpsLog -ErrorLog $gpsErrorLog
+            Wait-ForGpsListener
+            $gpsUrl = "https://$($droneConfiguration.host):$($droneConfiguration.port)/api/ingest/drones/drone-tt-01/gps"
+        } catch {
+            Write-Warning "GPS HTTPS indisponível: $($_.Exception.Message). O dashboard continua a arrancar."
+            Stop-OwnedProcessTree $gpsProcess; $gpsProcess = $null
+        }
+    } elseif ($useDrone) { Write-Warning 'GPS HTTPS não iniciado. Corrige os avisos acima e reinicia o lançador; o dashboard continua disponível.' }
+
     Ensure-Dependencies -Directory $frontendDir
+    $env:API_PROXY_TARGET = $backendBase
     Write-Host 'A iniciar o dashboard...'
     $frontendProcess = Start-Process -FilePath $nodeExecutable `
         -ArgumentList @('node_modules/vite/bin/vite.js', '--host', '127.0.0.1') `
@@ -329,6 +467,9 @@ try {
     Wait-ForService -Name 'O proxy do dashboard' -Url "${dashboardUrl}api/health" -Process $frontendProcess -ErrorLog $frontendErrorLog -Api
 
     Write-Host "Dashboard disponível em $dashboardUrl"
+    Write-Host "Backend disponível em $backendBase"
+    if ($gpsUrl) { Write-Host "GPS HTTPS disponível em $gpsUrl" }
+    elseif ($useDrone) { Write-Host 'GPS HTTPS: inativo nesta execução.' }
     if ($Demo) { Write-Host 'Modo de demonstração. Os dados em memória desaparecem ao parar o backend.' }
     if (-not $NoBrowser) {
         try { Start-Process $dashboardUrl | Out-Null }
@@ -344,22 +485,22 @@ try {
         if ($backendProcess.HasExited -or $frontendProcess.HasExited) {
             throw 'O backend ou o dashboard terminou inesperadamente.'
         }
+        if ($gpsProcess) {
+            $gpsProcess.Refresh()
+            if ($gpsProcess.HasExited) {
+                Write-Warning "O proxy GPS terminou. Consulta $gpsErrorLog; backend/dashboard continuam ativos."
+                Stop-OwnedProcessTree $gpsProcess; $gpsProcess = $null; $gpsUrl = $null
+            }
+        }
         if ($StopAfterSeconds -gt 0 -and ((Get-Date) - $startedAt).TotalSeconds -ge $StopAfterSeconds) { break }
     }
 } catch {
     Write-Host "Erro: $($_.Exception.Message)" -ForegroundColor Red
-    @($backendLog, $backendErrorLog, $frontendLog, $frontendErrorLog) | Where-Object { Test-Path -LiteralPath $_ } |
+    @($backendLog, $backendErrorLog, $frontendLog, $frontendErrorLog, $gpsLog, $gpsErrorLog) | Where-Object { Test-Path -LiteralPath $_ } |
         ForEach-Object { Write-Host "Registo disponível em $_" }
     exit 1
 } finally {
-    foreach ($child in @($frontendProcess, $backendProcess)) {
-        if ($null -eq $child) { continue }
-        $child.Refresh()
-        if (-not $child.HasExited) {
-            Stop-Process -Id $child.Id -ErrorAction SilentlyContinue
-            $child.WaitForExit(5000) | Out-Null
-        }
-    }
+    foreach ($child in @($frontendProcess, $gpsProcess, $backendProcess)) { Stop-OwnedProcessTree $child }
     foreach ($name in $savedEnvironment.Keys) {
         [Environment]::SetEnvironmentVariable($name, $savedEnvironment[$name], 'Process')
     }
