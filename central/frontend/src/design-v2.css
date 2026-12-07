@@ -1,0 +1,559 @@
+/* LoRa Guardian v2: the single source for the interface and map palette. */
+@font-face { font-family: "Plus Jakarta Sans"; src: url("/fonts/PlusJakartaSans-Variable.ttf") format("truetype"); font-weight: 200 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url("/fonts/IBMPlexMono-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url("/fonts/IBMPlexMono-Medium.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+
+:root {
+  --lg-font-ui: "Plus Jakarta Sans", Arial, sans-serif;
+  --lg-font-data: "IBM Plex Mono", Consolas, monospace;
+  --lg-canvas: #111112;
+  --lg-panel: #18181a;
+  --lg-raised: #222225;
+  --lg-divider: #2e2e32;
+  --lg-structure: #4a4a50;
+  --lg-ink: #f2f2f0;
+  --lg-secondary: #b0b0aa;
+  --lg-action: #f2f2f0;
+  --lg-on-action: #111112;
+  --lg-emergency: #ff6257;
+  --lg-warning: #f79009;
+  --lg-confirmed: #32d583;
+  --lg-radius-control: 6px;
+  --lg-radius-panel: 8px;
+  --lg-block-gap: 20px;
+  --lg-space-1: 4px;
+  --lg-space-2: 8px;
+  --lg-space-3: 12px;
+  --lg-space-4: 16px;
+  --lg-space-6: 24px;
+  --lg-space-8: 32px;
+  --lg-space-12: 48px;
+  --lg-page-gutter: clamp(16px, 3vw, 40px);
+  --lg-backdrop: rgb(0 0 0 / .65);
+  /* Cartography stays light in both themes; symbols must contrast with OSM. */
+  --lg-map-surface: #fff;
+  --lg-map-ink: #121212;
+  --lg-map-secondary: #52524e;
+  --lg-map-divider: #d5d4ce;
+  --lg-map-hover: #f4f3ef;
+  --lg-map-emergency: #c8281b;
+  --lg-map-warning: #b54708;
+  --lg-map-confirmed: #067647;
+}
+:root[data-theme="light"] {
+  --lg-canvas: #f4f3ef;
+  --lg-panel: #fff;
+  --lg-raised: #eae8e1;
+  --lg-divider: #d5d4ce;
+  --lg-structure: #121212;
+  --lg-ink: #121212;
+  --lg-secondary: #52524e;
+  --lg-action: #121212;
+  --lg-on-action: #fff;
+  --lg-emergency: #c8281b;
+  --lg-warning: #aa4105;
+  --lg-confirmed: #067647;
+}
+html { font: 400 14px/1.5 var(--lg-font-ui); font-variant-numeric: tabular-nums; background: var(--lg-canvas); color: var(--lg-ink); color-scheme: dark; }
+html[data-theme="light"] { color-scheme: light; }
+body { min-width: 0; }
+::selection { background: var(--lg-action); color: var(--lg-on-action); }
+:root :is(button, input, textarea, summary, a) { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+:root :is(button, input, textarea, summary, a):focus-visible { outline: 2px solid var(--lg-ink); outline-offset: 3px; }
+.skip-link { position: fixed; top: 8px; left: 8px; z-index: 3000; min-height: 44px; padding: 12px var(--lg-space-4); background: var(--lg-panel); color: var(--lg-ink); border: 1px solid var(--lg-secondary); border-radius: var(--lg-radius-control); transform: translateY(calc(-100% - 16px)); }
+.skip-link:focus { transform: translateY(0); }
+:root :is(.lg-scope, .lg-chrome) button:disabled,
+:root .lg-field .lg-field-trigger:disabled { opacity: 1; background: var(--lg-panel); color: var(--lg-secondary); border-color: var(--lg-secondary); }
+:root :is(.lg-scope, .lg-chrome) button.primary:disabled { background: var(--lg-panel); color: var(--lg-secondary); border-color: var(--lg-secondary); }
+:root .lg-select-menu .lg-select-option[aria-disabled="true"] { opacity: 1; color: var(--lg-secondary); }
+:root .lg-calendar :is(.lg-calendar-day, .lg-calendar-navigation, .lg-calendar-action):disabled { opacity: 1; color: var(--lg-secondary); }
+:root .lg-calendar [aria-selected="true"] > .lg-calendar-day:disabled { background: var(--lg-panel); color: var(--lg-secondary); }
+.lg-calendar .lg-calendar-footer { display: flex; justify-content: space-between; gap: var(--lg-space-2); margin-top: var(--lg-space-3); padding-top: var(--lg-space-2); border-top: 1px solid var(--lg-divider); }
+.leaflet-container :is(.leaflet-tooltip, .leaflet-popup-content-wrapper, .leaflet-popup-tip) { background: var(--lg-map-surface); color: var(--lg-map-ink); border-color: var(--lg-map-divider); box-shadow: none; font-family: var(--lg-font-ui); }
+.leaflet-container .leaflet-control-attribution { font: 400 12px/1.4 var(--lg-font-ui); background: var(--lg-map-surface); color: var(--lg-map-secondary); }
+.leaflet-container .leaflet-control-attribution a { color: var(--lg-map-ink); }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .leaflet-zoom-animated, .leaflet-fade-anim .leaflet-popup { transition: none; }
+}
+.lg-scope, .lg-chrome { font-family: var(--lg-font-ui); color: var(--lg-ink); }
+.lg-scope { font-size: 14px; line-height: 1.5; }
+.lg-scope ::selection, .lg-chrome ::selection { background: var(--lg-ink); color: var(--lg-canvas); }
+.lg-number { font-family: var(--lg-font-ui); font-variant-numeric: tabular-nums; }
+.lg-data { font-family: var(--lg-font-data); font-variant-numeric: tabular-nums lining-nums; font-feature-settings: "tnum" 1, "lnum" 1, "liga" 0; }
+.lg-scope :is(button, input, summary, a):focus-visible, .lg-chrome :is(button, input, summary, a):focus-visible { outline: 2px solid var(--lg-ink); outline-offset: 3px; }
+:is(.lg-scope, .lg-chrome) .lg-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 8px var(--lg-space-4); border: 1px solid var(--lg-secondary);
+  border-radius: var(--lg-radius-control); background: var(--lg-panel); color: var(--lg-ink);
+  font: 500 14px/1.4 var(--lg-font-ui); text-decoration: none; box-shadow: none;
+}
+:is(.lg-scope, .lg-chrome) .lg-button:hover:not(:disabled) { background: var(--lg-raised); filter: none; }
+:is(.lg-scope, .lg-chrome) .lg-button.primary { background: var(--lg-action); color: var(--lg-on-action); border-color: var(--lg-action); }
+:is(.lg-scope, .lg-chrome) .lg-button.primary:hover:not(:disabled) { background: var(--lg-action); text-decoration: underline; text-underline-offset: 4px; }
+
+/* Shared v2 fields, including popovers in the document top layer. */
+:root .lg-field { position: relative; display: inline-grid; gap: var(--lg-space-2); min-width: 0; width: 100%; color: var(--lg-ink); font: 400 14px/1.5 var(--lg-font-ui); font-variant-numeric: tabular-nums; text-align: left; }
+:root .lg-field .lg-field-label { color: var(--lg-secondary); font: 500 13px/1.5 var(--lg-font-ui); }
+:root .lg-field .lg-field-trigger {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--lg-space-3);
+  width: 100%; min-width: 0; min-height: 44px; margin: 0; padding: 10px 12px;
+  border: 1px solid var(--lg-secondary); border-radius: var(--lg-radius-control);
+  color: var(--lg-ink); background: var(--lg-panel); box-shadow: none;
+  font: 400 14px/1.5 var(--lg-font-ui); font-variant-numeric: tabular-nums; text-align: left;
+  text-decoration: none; cursor: pointer; touch-action: manipulation;
+}
+:root .lg-field .lg-field-trigger > svg { flex: 0 0 auto; color: var(--lg-secondary); }
+:root .lg-field .lg-field-trigger:hover:not(:disabled) { filter: none; background: var(--lg-raised); text-decoration: none; }
+:root .lg-field .lg-field-trigger:disabled { opacity: 1; cursor: default; }
+:root .lg-field .lg-field-trigger[aria-invalid="true"] { border-color: var(--lg-warning); }
+:root .lg-field .lg-field-value { display: block; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+:root .lg-field ::selection { color: var(--lg-on-action); background: var(--lg-action); }
+:root .lg-field [data-placeholder="true"] { color: var(--lg-secondary); }
+:root .lg-field > input.lg-field-proxy {
+  position: absolute; inset: 0 auto auto 0; width: 1px; min-width: 0; max-width: 1px;
+  height: 1px; min-height: 0; max-height: 1px; padding: 0; margin: 0; border: 0;
+  opacity: 0; pointer-events: none; clip-path: inset(50%);
+}
+:root .lg-field-sr { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; white-space: nowrap; clip-path: inset(50%); }
+:root .lg-field-popover {
+  position: fixed; inset: auto; z-index: 2000; box-sizing: border-box; margin: 0;
+  padding: var(--lg-space-1); overflow: auto; overscroll-behavior: contain;
+  border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-panel);
+  color: var(--lg-ink); background: var(--lg-raised); box-shadow: none;
+  font: 400 14px/1.5 var(--lg-font-ui); font-variant-numeric: tabular-nums;
+  scrollbar-width: thin; scrollbar-color: var(--lg-divider) var(--lg-raised);
+}
+:root .lg-field-popover ::selection { color: var(--lg-on-action); background: var(--lg-action); }
+:root .lg-field .lg-field-trigger:focus-visible, :root .lg-field-popover :is(button, input):focus-visible { outline: 2px solid var(--lg-ink); outline-offset: -3px; }
+:root .lg-field .lg-field-trigger:focus-visible { outline-offset: 3px; }
+:root .lg-select-menu .lg-select-option {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--lg-space-3);
+  min-height: 44px; padding: 10px 12px; border: 1px solid transparent; border-radius: var(--lg-radius-control);
+  color: var(--lg-ink); background: transparent; cursor: pointer; overflow-wrap: anywhere;
+}
+:root .lg-select-menu .lg-select-option > span { min-width: 0; }
+:root .lg-select-menu .lg-select-option > svg { flex-shrink: 0; }
+:root .lg-select-menu .lg-select-option[aria-selected="true"] { background: var(--lg-panel); font-weight: 600; }
+:root .lg-select-menu .lg-select-option[data-active="true"] { border-color: var(--lg-ink); background: var(--lg-panel); }
+:root .lg-select-menu .lg-select-option[aria-disabled="true"] { color: var(--lg-secondary); opacity: 1; cursor: default; }
+:root .lg-select-menu .lg-select-empty { padding: var(--lg-space-3); color: var(--lg-secondary); }
+:root .lg-calendar { padding: var(--lg-space-3); }
+:root .lg-calendar .lg-calendar-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--lg-space-2); margin-bottom: var(--lg-space-2); }
+:root .lg-calendar .lg-calendar-heading h2 { margin: 0; color: var(--lg-ink); font: 600 14px/1.4 var(--lg-font-ui); text-align: center; letter-spacing: 0; }
+:root .lg-calendar :is(.lg-calendar-navigation, .lg-calendar-action, .lg-calendar-day) {
+  display: inline-flex; align-items: center; justify-content: center; margin: 0; box-shadow: none;
+  border: 1px solid transparent; border-radius: var(--lg-radius-control);
+  background: transparent; color: var(--lg-ink); font: 400 14px/1.5 var(--lg-font-ui);
+  font-variant-numeric: tabular-nums; text-decoration: none; touch-action: manipulation;
+}
+:root .lg-calendar .lg-calendar-navigation { flex: 0 0 40px; min-width: 40px; min-height: 44px; padding: var(--lg-space-2); }
+:root .lg-calendar .lg-calendar-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+:root .lg-calendar [role="columnheader"] { padding-block: var(--lg-space-2); color: var(--lg-secondary); font-size: 12px; font-weight: 500; text-align: center; }
+:root .lg-calendar [role="gridcell"] { display: block; min-width: 0; }
+:root .lg-calendar .lg-calendar-day { width: 100%; min-height: 36px; padding: var(--lg-space-1); }
+:root .lg-calendar .lg-calendar-day[data-outside="true"] { color: var(--lg-secondary); }
+:root .lg-calendar .lg-calendar-day[aria-current="date"] { border-color: var(--lg-ink); }
+:root .lg-calendar [aria-selected="true"] > .lg-calendar-day { background: var(--lg-action); color: var(--lg-on-action); font-weight: 600; }
+:root .lg-calendar :is(.lg-calendar-day, .lg-calendar-navigation, .lg-calendar-action):hover:not(:disabled) { filter: none; border-color: var(--lg-ink); background: var(--lg-panel); color: var(--lg-ink); text-decoration: none; }
+:root .lg-calendar [aria-selected="true"] > .lg-calendar-day:hover:not(:disabled) { background: var(--lg-action); color: var(--lg-on-action); }
+:root .lg-calendar :is(.lg-calendar-day, .lg-calendar-navigation, .lg-calendar-action):disabled { opacity: 1; cursor: default; }
+:root .lg-calendar .lg-calendar-action { min-height: 44px; padding: var(--lg-space-2) var(--lg-space-3); }
+:root .lg-calendar .lg-calendar-time { display: grid; gap: var(--lg-space-2); margin-top: var(--lg-space-3); font: 400 12px/1.5 var(--lg-font-ui); color: var(--lg-secondary); }
+:root .lg-calendar .lg-calendar-time input { min-width: 0; width: 100%; min-height: 44px; padding: var(--lg-space-2) var(--lg-space-3); border: 1px solid var(--lg-secondary); border-radius: var(--lg-radius-control); background: var(--lg-panel); color: var(--lg-ink); font: 400 14px/1.5 var(--lg-font-ui); font-variant-numeric: tabular-nums; caret-color: var(--lg-ink); }
+:root .lg-calendar .lg-calendar-time input[aria-invalid="true"] { border-color: var(--lg-warning); }
+:root .operator-record-controls > .lg-date-field { width: auto; min-width: min(100%, 150px); flex: 0 1 190px; }
+@media (max-width: 620px) {
+  :root .operator-record-controls > .lg-date-field { width: 100%; flex-basis: 100%; }
+}
+
+/* Shared operator data surface. All pages use v2 tokens directly. */
+.operator-shell.operator-v2-shell .wearable-content.operator-data-page {
+  background: var(--lg-canvas);
+  color: var(--lg-ink);
+  font-family: var(--lg-font-ui);
+  font-variant-numeric: tabular-nums;
+  gap: var(--lg-block-gap);
+  color-scheme: dark;
+}
+:root[data-theme="light"] .operator-shell.operator-v2-shell .wearable-content.operator-data-page { color-scheme: light; }
+.operator-v2-shell .operator-data-page :is(.panel, .wearable-card) {
+  background: var(--lg-panel); color: var(--lg-ink);
+  border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-panel);
+  box-shadow: none; min-width: 0; margin: 0; padding: var(--lg-space-6);
+}
+.operator-v2-shell .operator-data-page :is(h2, h3) { font-family: var(--lg-font-ui); font-weight: 600; letter-spacing: -.015em; text-wrap: balance; }
+.operator-v2-shell .operator-data-page h2 { font-size: 17px; line-height: 1.4; margin: 0 0 var(--lg-space-4); }
+.operator-v2-shell .operator-data-page h3 { font-size: 15px; line-height: 1.4; }
+.operator-v2-shell .operator-data-page :is(p, dd) { font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.operator-v2-shell .operator-data-page :is(small, dt, .operator-term-help) { color: var(--lg-secondary); font-size: 12px; line-height: 1.6; }
+.operator-v2-shell .operator-data-page .operator-panel-heading { align-items: flex-start; flex-wrap: wrap; gap: var(--lg-space-4) var(--lg-space-6); }
+.operator-v2-shell .operator-data-page .operator-panel-heading h2 { margin: 0; }
+.operator-v2-shell .operator-data-page .operator-panel-heading p { color: var(--lg-secondary); margin-top: 6px; }
+.operator-v2-shell .operator-data-page :is(button, input, textarea) {
+  font-family: var(--lg-font-ui); font-variant-numeric: tabular-nums;
+  min-height: 44px; border: 1px solid var(--lg-secondary); border-radius: var(--lg-radius-control);
+  background: var(--lg-panel); color: var(--lg-ink); font-size: 14px;
+}
+.operator-v2-shell .operator-data-page button { font-weight: 500; box-shadow: none; }
+.operator-v2-shell .operator-data-page button:hover:not(:disabled) { background: var(--lg-raised); filter: none; }
+.operator-v2-shell .operator-data-page button.primary { background: var(--lg-action); border-color: var(--lg-action); color: var(--lg-on-action); }
+.operator-v2-shell .operator-data-page button.primary:hover:not(:disabled) { background: var(--lg-action); text-decoration: underline; text-underline-offset: 4px; }
+.operator-v2-shell .operator-data-page :is(input, textarea) { caret-color: var(--lg-ink); max-width: 100%; }
+.operator-v2-shell .operator-data-page input::placeholder { color: var(--lg-secondary); opacity: 1; }
+.operator-v2-shell .operator-data-page :is(input)[aria-invalid="true"] { border-color: var(--lg-warning); }
+.operator-v2-shell .operator-data-page :is(button, input, textarea, summary, a):focus-visible, .operator-v2-shell .operator-data-page [tabindex]:focus-visible { outline: 2px solid var(--lg-ink); outline-offset: 3px; }
+.operator-v2-shell .operator-data-page :is(.operator-identifier, input.operator-identifier) {
+  font-family: var(--lg-font-data); font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1, "liga" 0; overflow-wrap: anywhere;
+}
+.operator-v2-shell .operator-data-page span.operator-identifier { display: inline; }
+.operator-v2-shell .operator-data-page .operator-notice {
+  background: var(--lg-panel); border-color: var(--lg-divider); border-radius: var(--lg-radius-panel); padding: var(--lg-space-4) 20px; color: var(--lg-ink);
+}
+.operator-v2-shell .operator-data-page .operator-notice svg { color: var(--lg-ink); }
+.operator-v2-shell .operator-data-page .operator-assignment-notice { border-color: var(--lg-warning); }
+.operator-v2-shell .operator-data-page .operator-notice[data-error="true"] { border-color: var(--lg-warning); }
+.operator-v2-shell .operator-data-page .operator-action-feedback { color: var(--lg-ink); font-size: 12px; }
+.operator-v2-shell .operator-data-page :is(.operator-field-error, .error-text), .operator-v2-shell .operator-data-page .operator-action-feedback[data-error="true"] { color: var(--lg-warning); }
+.operator-v2-shell .operator-data-page .good-text { color: var(--lg-confirmed); }
+.operator-v2-shell .operator-data-page .badge {
+  min-height: 26px; padding: 3px 8px; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control);
+  background: var(--lg-panel); color: var(--lg-secondary); font: 400 12px/1.5 var(--lg-font-ui);
+}
+.operator-v2-shell .operator-data-page .badge::before { content: none; }
+.operator-v2-shell .operator-data-page .badge.good, .operator-v2-shell .operator-data-page .badge[data-connection="subscribed"] { color: var(--lg-confirmed); border-color: currentColor; }
+.operator-v2-shell .operator-data-page .badge.danger { color: var(--lg-emergency); border-color: currentColor; }
+.operator-v2-shell .operator-data-page .badge.work-badge-warning, .operator-v2-shell .operator-data-page .badge:is([data-connection="connecting"], [data-connection="subscribing"], [data-connection="disconnected"], [data-connection="reconnecting"], [data-connection="subscription-failed"]) { color: var(--lg-warning); border-color: currentColor; }
+.operator-v2-shell .operator-data-page .operator-origin[data-source] {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 20px; padding: 0; border: 0;
+  background: transparent; color: var(--lg-secondary); flex-shrink: 0;
+}
+.operator-v2-shell .operator-data-page .operator-origin[data-source="real"]::before {
+  content: ""; width: 8px; height: 8px; border: 1px solid currentColor; border-radius: 50%; flex-shrink: 0;
+}
+.operator-v2-shell .operator-data-page .operator-origin[data-source="simulated"]::before {
+  content: ""; width: 8px; height: 8px; border: 1px solid currentColor; transform: rotate(45deg); flex-shrink: 0;
+}
+.operator-v2-shell .operator-data-page .operator-mode { overflow: hidden; }
+.operator-v2-shell .operator-data-page .operator-mode button { border: 0; border-radius: 0; background: transparent; }
+.operator-v2-shell .operator-data-page .operator-mode button + button { border-left: 1px solid var(--lg-secondary); }
+.operator-v2-shell .operator-data-page .operator-mode button[aria-pressed="true"] { background: var(--lg-action); color: var(--lg-on-action); }
+
+/* Incidents: the operational summary leads; technical context stays collapsible. */
+.operator-v2-shell .operator-data-page .lg-incident-group { display: grid; gap: var(--lg-space-4); padding: 0; background: transparent; border: 0; }
+.operator-v2-shell .operator-data-page .lg-incident-group > h2 { margin: 4px 0 0; }
+.operator-v2-shell .operator-data-page .wearable-incident { display: grid; gap: 20px; }
+.operator-v2-shell .operator-data-page .wearable-incident[data-tone="danger"] { border-color: var(--lg-emergency); }
+.operator-v2-shell .operator-data-page .wearable-incident[data-tone="warning"] { border-color: var(--lg-warning); }
+.operator-v2-shell .operator-data-page .wearable-incident:focus { outline-color: var(--lg-ink); }
+.operator-v2-shell .operator-data-page .wearable-card-heading > strong { min-width: 0; font-size: 16px; font-weight: 600; line-height: 1.5; }
+.operator-v2-shell .operator-data-page .operator-incident-summary { gap: 20px; }
+.operator-v2-shell .operator-data-page .operator-incident-summary > span { gap: 6px; }
+.operator-v2-shell .operator-data-page .operator-incident-summary strong { font-weight: 500; color: var(--lg-secondary); }
+.operator-v2-shell .operator-data-page .operator-incident-next { margin: 0; font-weight: 600; }
+.operator-v2-shell .operator-data-page .operator-incident-controls { width: 100%; padding-top: 20px; gap: 20px; border-color: var(--lg-divider); }
+.operator-v2-shell .operator-data-page .operator-incident-controls > div { width: 100%; }
+.operator-v2-shell .operator-data-page .operator-incident-outcome { gap: 12px var(--lg-space-4); }
+.operator-v2-shell .operator-data-page .operator-incident-outcome button { margin-top: var(--lg-space-6); }
+.operator-v2-shell .operator-data-page .operator-details { padding-top: var(--lg-space-4); border-color: var(--lg-divider); margin-top: 4px; }
+.operator-v2-shell .operator-data-page .operator-details summary { display: list-item; width: auto; min-height: 44px; align-content: center; padding-block: 10px; color: var(--lg-ink); font-size: 14px; }
+.operator-v2-shell .operator-data-page .operator-details summary:hover { text-decoration: underline; text-underline-offset: 4px; }
+.operator-v2-shell .operator-data-page .operator-incident-technical-content { padding: var(--lg-space-4); gap: 12px; border-radius: var(--lg-radius-control); background: var(--lg-raised); }
+.operator-v2-shell .operator-data-page .operator-reset-confirmation { background: var(--lg-raised); border-color: var(--lg-warning); border-radius: var(--lg-radius-control); padding: var(--lg-space-4); }
+.operator-v2-shell .operator-data-page .operator-reset-confirmation p { margin-bottom: 12px; }
+.operator-v2-shell .operator-data-page .operator-contact { margin: 0; padding: 0; border: 0; }
+.operator-v2-shell .operator-data-page .operator-empty { margin: 0; padding: 20px; background: var(--lg-panel); color: var(--lg-secondary); border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-panel); }
+
+/* Devices: expansion is local to one card. Never stretch its neighbours. */
+.operator-v2-shell .operator-data-page .operator-device-grid { align-items: start; gap: var(--lg-block-gap); }
+.operator-v2-shell .operator-data-page .operator-device-grid > .operator-device-card { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 12px; }
+.operator-v2-shell .operator-data-page .operator-device-card > * { flex: 0 0 auto; }
+.operator-v2-shell .operator-data-page .operator-device-card > .wearable-card-heading { align-items: center; justify-content: flex-start; flex-wrap: nowrap; gap: 12px; }
+.operator-v2-shell .operator-data-page .operator-device-card .operator-origin { margin-left: auto; }
+.operator-v2-shell .operator-data-page .operator-device-card p { margin: 0; }
+.operator-v2-shell .operator-data-page .operator-device-card .operator-form { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--lg-space-4); margin-top: 12px; }
+.operator-v2-shell .operator-data-page .operator-form label { gap: 8px; }
+.operator-v2-shell .operator-data-page .operator-form button { justify-self: start; }
+.operator-v2-shell .operator-data-page .operator-destruction { color: var(--lg-emergency); border-color: currentColor; background: var(--lg-panel); }
+.operator-v2-shell .operator-data-page .operator-destruction:hover:not(:disabled) { background: var(--lg-panel); text-decoration: underline; text-underline-offset: 4px; }
+.operator-v2-shell .operator-data-page .operator-delete-warning { color: var(--lg-warning); }
+.operator-v2-shell .operator-data-page .operator-device-dialog { border-color: var(--lg-divider); border-radius: var(--lg-radius-panel); background: var(--lg-panel); color: var(--lg-ink); box-shadow: none; overscroll-behavior: contain; }
+.operator-v2-shell .operator-data-page .operator-device-dialog::backdrop { background: #000a; }
+.operator-v2-shell .operator-data-page :is(.operator-device-dialog-heading, .operator-device-dialog-form) { padding: var(--lg-space-6); }
+.operator-v2-shell .operator-data-page .operator-device-dialog-heading { border-color: var(--lg-divider); }
+.operator-v2-shell .operator-data-page .operator-device-dialog-heading h2 { margin: 0; font-size: 20px; }
+.operator-v2-shell .operator-data-page .operator-device-dialog-form { gap: 20px; }
+.operator-v2-shell .operator-data-page .operator-device-dialog-form p { margin: 0; }
+.operator-v2-shell .operator-data-page .operator-device-dialog-form label { gap: 8px; }
+
+/* TTN: counts and timestamps use UI numerals; only identities use mono. */
+.operator-v2-shell .operator-data-page .operator-monitor-status { gap: var(--lg-space-4); margin-top: 20px; }
+.operator-v2-shell .operator-data-page .operator-monitor-status > div { padding: var(--lg-space-4); border-color: var(--lg-divider); border-radius: var(--lg-radius-control); background: var(--lg-panel); }
+.operator-v2-shell .operator-data-page .operator-monitor-status dd { margin-top: 8px; }
+.operator-v2-shell .operator-data-page .operator-monitor-status dd strong { font-weight: 500; }
+.operator-v2-shell .operator-data-page .operator-mqtt-counts dd { font-size: 28px; }
+.operator-v2-shell .operator-data-page .operator-mqtt-filters { gap: var(--lg-space-4); margin-block: var(--lg-space-6); }
+.operator-v2-shell .operator-data-page .operator-mqtt-filters label { gap: 8px; }
+.operator-v2-shell .operator-data-page .operator-identity-link { display: block; min-height: 44px; padding: 8px 0; text-align: left; border: 0; border-radius: 0; color: var(--lg-ink); background: transparent; text-decoration: underline; text-underline-offset: 4px; }
+.operator-v2-shell .operator-data-page .operator-mqtt-table { max-height: 70dvh; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--lg-divider) transparent; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control); }
+.operator-v2-shell .operator-data-page .operator-mqtt-table table { font-size: 13px; }
+.operator-v2-shell .operator-data-page .operator-mqtt-table :is(th, td) { padding: 14px var(--lg-space-4); border-color: var(--lg-divider); }
+.operator-v2-shell .operator-data-page .operator-mqtt-table th { position: sticky; top: 0; z-index: 1; background: var(--lg-raised); color: var(--lg-secondary); font-size: 12px; letter-spacing: 0; }
+.operator-v2-shell .operator-data-page .operator-mqtt-table tbody tr:hover { background: var(--lg-raised); }
+
+/* Monitoring: selection, contact/GPS and event history are separate panels. */
+.operator-v2-shell .operator-data-page .lg-monitor-identity { margin: var(--lg-space-4) 0 0; color: var(--lg-secondary); font-size: 12px; }
+.operator-v2-shell .operator-data-page .lg-monitor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lg-block-gap); }
+.operator-v2-shell .operator-data-page .lg-monitor-grid p { margin: 8px 0; }
+.operator-v2-shell .operator-data-page .operator-record-controls { gap: var(--lg-space-4); padding-bottom: 20px; margin: 0 0 4px; }
+.operator-v2-shell .operator-data-page .operator-record-controls label { gap: 8px; }
+.operator-v2-shell .operator-data-page .wearable-row { padding-block: 20px; gap: 8px; border-color: var(--lg-divider); }
+.operator-v2-shell .operator-data-page .lg-event-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px var(--lg-space-4); }
+.operator-v2-shell .operator-data-page .lg-event-heading strong { font-size: 14px; font-weight: 600; }
+.operator-v2-shell .operator-data-page .lg-event-heading > span { color: var(--lg-secondary); font-size: 12px; }
+.operator-v2-shell .operator-data-page .operator-device-select { min-width: min(100%, 240px); gap: 8px; }
+@media (max-width: 620px) {
+  .operator-v2-shell .operator-data-page :is(.panel, .wearable-card, .operator-device-dialog-heading, .operator-device-dialog-form) { padding: 20px var(--lg-space-4); }
+  .operator-v2-shell .operator-data-page .lg-incident-group { padding: 0; }
+  .operator-v2-shell .operator-data-page .lg-monitor-grid { grid-template-columns: minmax(0, 1fr); }
+  .operator-v2-shell .operator-data-page .operator-incident-outcome button { margin-top: 0; }
+  .operator-v2-shell .operator-data-page .operator-device-dialog-actions { align-items: stretch; }
+  .operator-v2-shell .operator-data-page .operator-device-dialog-actions button { flex: 1 1 140px; }
+  .operator-v2-shell .operator-data-page :is(.operator-device-select, .operator-record-controls label, .operator-mqtt-filters label) { width: 100%; }
+}
+
+/* Phase 3: work operations stay separate from the administrative catalogue. */
+.operator-v2-shell .operator-phase3-page .operator-work-sections {
+  display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(280px, 1fr);
+  align-items: start; gap: var(--lg-block-gap); min-width: 0;
+}
+.operator-v2-shell .operator-phase3-page :is(.operator-work-operation, .operator-work-administration) { display: grid; align-content: start; gap: var(--lg-block-gap); min-width: 0; }
+.operator-v2-shell .operator-phase3-page .operator-work-heading h2 { margin: 0; }
+.operator-v2-shell .operator-phase3-page .operator-work-heading p { margin: 8px 0 0; color: var(--lg-secondary); font-size: 13px; }
+.operator-v2-shell .operator-phase3-page :is(.operator-work-panel, .operator-task-catalog, .operator-assignments-panel) h3 { margin: 0 0 var(--lg-space-4); font-size: 17px; }
+.operator-v2-shell .operator-phase3-page .operator-panel-heading h3 { margin: 0; }
+.operator-v2-shell .operator-phase3-page .wearable-grid { align-items: start; gap: var(--lg-space-4); }
+.operator-v2-shell .operator-phase3-page :is(.operator-work-card, .operator-assignment-card) { display: flex; flex-direction: column; justify-content: flex-start; gap: 12px; padding: 20px; }
+.operator-v2-shell .operator-phase3-page :is(.operator-work-card, .operator-assignment-card) > * { flex: 0 0 auto; }
+.operator-v2-shell .operator-phase3-page .operator-work-card[data-overdue="true"], .operator-v2-shell .operator-phase3-page .operator-assignment-card { border-color: var(--lg-warning); }
+.operator-v2-shell .operator-phase3-page .operator-assignment-form { width: 100%; gap: var(--lg-space-4); }
+.operator-v2-shell .operator-phase3-page .operator-assignment-form fieldset { gap: 12px; min-width: 0; }
+.operator-v2-shell .operator-phase3-page .operator-assignment-form legend { padding-bottom: 12px; font-size: 14px; font-weight: 500; }
+.operator-v2-shell .operator-phase3-page .operator-assignment-option {
+  align-items: flex-start; padding: 12px var(--lg-space-4); gap: 12px; border: 1px solid var(--lg-divider);
+  border-radius: var(--lg-radius-control); background: var(--lg-panel);
+}
+.operator-v2-shell .operator-phase3-page .operator-assignment-option > span { min-width: 0; overflow-wrap: anywhere; }
+.operator-v2-shell .operator-phase3-page .operator-assignment-option:has(input:checked) { border-color: var(--lg-ink); background: var(--lg-raised); }
+.operator-v2-shell .operator-phase3-page .operator-assignment-option input[type="radio"] {
+  min-height: 0; width: 18px; height: 18px; flex-shrink: 0; margin: 3px 0 0; padding: 0; accent-color: var(--lg-ink);
+}
+.operator-v2-shell .operator-phase3-page .work-location-map { border-color: var(--lg-divider); border-radius: var(--lg-radius-control); margin-block: 12px; }
+.operator-v2-shell .operator-phase3-page .work-location-map .leaflet-control-zoom { box-shadow: none; border: 1px solid #52524e; border-radius: 6px; overflow: hidden; }
+.operator-v2-shell .operator-phase3-page .work-location-map .leaflet-tooltip { font-family: var(--lg-font-data); color: #121212; background: #fff; border: 1px solid #d5d4ce; border-radius: 6px; box-shadow: none; }
+.operator-v2-shell .operator-phase3-page .task-catalog-form { display: grid; gap: var(--lg-space-4); }
+.operator-v2-shell .operator-phase3-page .task-catalog-form label { display: grid; gap: 8px; min-width: 0; font-size: 14px; }
+.operator-v2-shell .operator-phase3-page .task-catalog-form input { width: 100%; min-width: 0; }
+.operator-v2-shell .operator-phase3-page .task-catalog-form button { justify-self: start; max-width: 100%; }
+.operator-v2-shell .operator-phase3-page .operator-task-catalog ul { list-style: none; padding: 0; margin: 20px 0 0; }
+.operator-v2-shell .operator-phase3-page .operator-task-catalog .wearable-row { padding-block: var(--lg-space-4); font-size: 14px; }
+
+/* Technician account flows share v2 controls; only the final delete action is red. */
+.operator-v2-shell .operator-phase3-page .operator-technicians-panel > .operator-notice { margin-top: 20px; }
+.operator-v2-shell .operator-phase3-page .operator-technician-list { margin-top: var(--lg-space-4); }
+.operator-v2-shell .operator-phase3-page .operator-technician-list .wearable-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--lg-space-4); }
+.operator-v2-shell .operator-phase3-page .operator-technician-identity { display: grid; min-width: 0; gap: 6px; }
+.operator-v2-shell .operator-phase3-page .operator-technician-identity strong { font-size: 14px; font-weight: 600; }
+.operator-v2-shell .operator-phase3-page .operator-technician-delete { flex: 0 0 auto; }
+.operator-v2-shell .operator-phase3-page .operator-technician-impact { padding: var(--lg-space-4); border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control); background: var(--lg-raised); }
+
+/* Archived occurrences describe the past; active emergency styling stays outside these lists. */
+.operator-v2-shell .operator-history-page .operator-work-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.operator-v2-shell .operator-history-page :is(.operator-work-card, .wearable-incident) {
+  margin: 0; padding: 20px 0; background: transparent; border: 0; border-top: 1px solid var(--lg-divider); border-radius: 0; gap: var(--lg-space-4);
+}
+.operator-v2-shell .operator-history-page .operator-work-card:first-child, .operator-v2-shell .operator-history-page .wearable-incident:first-of-type { border-top: 0; }
+.operator-v2-shell .operator-history-page .badge:is(.good, .danger, .work-badge-warning, .work-badge-neutral) { color: var(--lg-secondary); border: 0; background: transparent; padding-inline: 0; }
+.operator-v2-shell .operator-history-page .wearable-incident :is(.good-text, .error-text) { color: var(--lg-secondary); }
+.operator-v2-shell .operator-history-page .operator-incident-next { color: var(--lg-secondary); font-weight: 400; }
+.operator-v2-shell .operator-history-page .operator-history-event > .wearable-card-heading { margin-bottom: 4px; }
+.operator-v2-shell .operator-history-page .operator-record-controls { padding-bottom: 0; margin: 0; }
+.operator-v2-shell .operator-history-page .operator-record-pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; padding-top: var(--lg-space-4); margin-top: 20px; border-top: 1px solid var(--lg-divider); }
+.operator-v2-shell .operator-history-page .operator-record-pagination p { margin: 0; color: var(--lg-secondary); font-size: 12px; }
+@media (max-width: 1200px) {
+  .operator-v2-shell .operator-phase3-page .operator-work-sections { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 620px) {
+  .operator-v2-shell .operator-phase3-page :is(.operator-work-card, .operator-assignment-card) { padding: 20px var(--lg-space-4); }
+  .operator-v2-shell .operator-history-page :is(.operator-work-card, .wearable-incident) { padding: 20px 0; }
+  .operator-v2-shell .operator-history-page .operator-record-pagination .operator-buttons { width: 100%; }
+  .operator-v2-shell .operator-history-page .operator-record-pagination button { flex: 1; }
+}
+
+/* Phase 4: Drone and Simulator opt into the shared operator data surface. */
+.operator-v2-shell .operator-phase4-page :is(.lg-drone-stack, .lg-drone-telemetry, .lg-drone-operations, .drone-mission, .lg-simulator, .lg-simulation-list) { display: grid; min-width: 0; gap: var(--lg-block-gap); }
+.operator-v2-shell .operator-phase4-page .drone-panel { margin: 0; }
+.operator-v2-shell .operator-phase4-page :is(.panel-head, .drone-mission-head, .drone-mission-body, .drone-position, .gps-tt-values, .drone-map) { padding: 0; }
+.operator-v2-shell .operator-phase4-page :is(.panel-head, .drone-mission-head) h2 { margin: 0; }
+.operator-v2-shell .operator-phase4-page :is(.panel-head, .drone-mission-head) p { margin: 8px 0; color: var(--lg-secondary); }
+.operator-v2-shell .operator-phase4-page .panel-head { align-items: flex-start; gap: var(--lg-space-4); flex-wrap: wrap; }
+.operator-v2-shell .operator-phase4-page :is(.orange, .error) { color: var(--lg-warning); }
+.operator-v2-shell .operator-phase4-page :is(.drone-notice, .drone-mission-safety, .drone-planning-limit) {
+  margin: 0; padding: 12px var(--lg-space-4); border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control);
+  background: var(--lg-panel); color: var(--lg-secondary); font-size: 13px; line-height: 1.6;
+}
+.operator-v2-shell .operator-phase4-page :is(.drone-planning-limit, .drone-notice.orange) { border-color: var(--lg-warning); color: var(--lg-ink); }
+.operator-v2-shell .operator-phase4-page .drone-metrics { gap: var(--lg-space-4); margin: 0; border: 0; }
+.operator-v2-shell .operator-phase4-page .drone-metrics article { min-width: 0; padding: 0; border: 0; }
+.operator-v2-shell .operator-phase4-page .drone-label { margin-bottom: 8px; color: var(--lg-secondary); }
+.operator-v2-shell .operator-phase4-page .drone-metrics strong { margin-bottom: 8px; font-size: 18px; font-weight: 600; }
+.operator-v2-shell .operator-phase4-page .drone-position { gap: var(--lg-space-4); padding-top: 20px; border-top: 1px solid var(--lg-divider); }
+.operator-v2-shell .operator-phase4-page .drone-position > div { min-width: 0; }
+.operator-v2-shell .operator-phase4-page .drone-coordinates { font-family: var(--lg-font-data); font-size: 14px; }
+.operator-v2-shell .operator-phase4-page .drone-map-link { display: inline-flex; align-items: center; min-height: 44px; border-color: var(--lg-secondary); border-radius: var(--lg-radius-control); color: var(--lg-ink); }
+.operator-v2-shell .operator-phase4-page .drone-map-link:hover { background: var(--lg-raised); }
+.operator-v2-shell .operator-phase4-page .drone-panel-foot { padding: var(--lg-space-4) 0 0; border-color: var(--lg-divider); color: var(--lg-secondary); font-size: 12px; }
+.operator-v2-shell .operator-phase4-page :is(.drone-mission-body, .drone-mission-review) { display: grid; gap: 20px; }
+.operator-v2-shell .operator-phase4-page .drone-mission-review { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.operator-v2-shell .operator-phase4-page .drone-map-empty { margin: 0; padding: var(--lg-space-6) var(--lg-space-4); border-color: var(--lg-divider); border-radius: var(--lg-radius-control); color: var(--lg-secondary); }
+.operator-v2-shell .operator-phase4-page .drone-review-values { gap: var(--lg-space-4) 20px; }
+.operator-v2-shell .operator-phase4-page .drone-review-values dd { margin: 6px 0 0; }
+.operator-v2-shell .operator-phase4-page .drone-mission-row { gap: var(--lg-space-4); flex-wrap: wrap; padding-block: var(--lg-space-4); border-color: var(--lg-divider); }
+.operator-v2-shell .operator-phase4-page :is(.drone-execution, .lg-drone-test .dispatch-review) { padding: 0; border: 0; border-radius: 0; background: transparent; gap: var(--lg-space-4); }
+.operator-v2-shell .operator-phase4-page .lg-drone-test { padding-top: 20px; border-top: 1px solid var(--lg-divider); }
+.operator-v2-shell .operator-phase4-page .lg-drone-test .dispatch-review { margin-top: var(--lg-space-4); }
+.operator-v2-shell .operator-phase4-page .drone-execution > h3 { margin: 0; }
+.operator-v2-shell .operator-phase4-page .drone-execution .drone-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
+.operator-v2-shell .operator-phase4-page .drone-execution .drone-metrics article > small { margin-bottom: 8px; }
+.operator-v2-shell .operator-phase4-page .mission-flight-steps { gap: 8px; margin: 0; }
+.operator-v2-shell .operator-phase4-page .mission-flight-steps li { border-color: var(--lg-divider); border-radius: var(--lg-radius-control); background: var(--lg-panel); color: var(--lg-secondary); }
+.operator-v2-shell .operator-phase4-page .mission-flight-steps li.reached { color: var(--lg-ink); background: var(--lg-raised); }
+.operator-v2-shell .operator-phase4-page .mission-flight-steps li[aria-current="step"] { border-color: var(--lg-ink); font-weight: 600; box-shadow: none; }
+.operator-v2-shell .operator-phase4-page .mission-return-control { position: static; display: grid; gap: var(--lg-space-4); margin: 0; padding: var(--lg-space-4); border-color: var(--lg-warning); border-radius: var(--lg-radius-control); background: var(--lg-panel); box-shadow: none; }
+:root .operator-v2-shell .operator-phase4-page .mission-return-control button { color: var(--lg-ink); border-color: var(--lg-secondary); background: var(--lg-panel); font-weight: 600; }
+.operator-v2-shell .operator-phase4-page .mission-return-control button:hover:not(:disabled) { background: var(--lg-raised); }
+.operator-v2-shell .operator-phase4-page .mission-flight-result { border-radius: var(--lg-radius-control); background: var(--lg-raised); color: var(--lg-ink); }
+.operator-v2-shell .operator-phase4-page .gps-tt-panel { display: grid; gap: 20px; }
+.operator-v2-shell .operator-phase4-page .gps-tt-values { margin: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 20px; }
+.operator-v2-shell .operator-phase4-page :is(.drone-map-canvas, .work-location-map) { border-color: var(--lg-divider); border-radius: var(--lg-radius-control); }
+.operator-v2-shell .operator-phase4-page .leaflet-tile-pane, .technician-v2-shell .leaflet-tile-pane { filter: none; }
+.operator-v2-shell .operator-phase4-page .leaflet-container, .technician-v2-shell .leaflet-container { font-family: var(--lg-font-ui); }
+.operator-v2-shell .operator-phase4-page .leaflet-control-zoom a, :root .technician-v2-shell .leaflet-control-zoom a { width: 44px; height: 44px; line-height: 44px; background: #fff; color: #121212; }
+.operator-v2-shell .operator-phase4-page .leaflet-control-zoom a:focus-visible, :root .technician-v2-shell .leaflet-control-zoom a:focus-visible { outline: 2px solid #121212; outline-offset: -3px; }
+.operator-v2-shell .operator-phase4-page summary { min-height: 44px; align-content: center; color: var(--lg-ink); cursor: pointer; }
+.operator-v2-shell .operator-phase4-page :is(.check-row, .dispatch-confirm, .lg-simulation-checks label) { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 14px; line-height: 1.6; }
+.operator-v2-shell .operator-phase4-page input[type="checkbox"] { flex: 0 0 20px; width: 20px; height: 20px; min-height: 20px; margin: 0; accent-color: var(--lg-action); }
+.operator-v2-shell .operator-phase4-page .lg-simulation-global { display: grid; gap: var(--lg-space-4); }
+.operator-v2-shell .operator-phase4-page .lg-simulation-global :is(h2, p) { margin: 0; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-global > label { display: grid; gap: 8px; max-width: 480px; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-list > h2 { margin: 0; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-wearable { padding: 0; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-wearable > summary { padding: var(--lg-space-4) 20px; font-size: 14px; overflow-wrap: anywhere; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-wearable > summary .operator-origin { display: inline-flex; margin-left: 12px; }
+.operator-v2-shell .operator-phase4-page .badge.operator-origin[data-source] { min-height: 20px; border: 0; padding: 0; background: transparent; color: var(--lg-secondary); }
+.operator-v2-shell .operator-phase4-page .lg-simulation-device { padding: 0 20px 20px; border: 0; background: transparent; gap: 20px; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-group { min-width: 0; padding: 0; margin: 0; border: 0; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-group legend { padding: 0; margin-bottom: 12px; color: var(--lg-ink); font-size: 14px; font-weight: 600; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-checks { display: grid; gap: 4px; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-group .wearable-form-grid { gap: var(--lg-space-4); margin: 12px 0; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-group label { min-width: 0; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-events { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 12px; }
+.operator-v2-shell .operator-phase4-page .lg-simulation-events button { min-width: 0; padding: 10px 12px; white-space: normal; }
+
+/* Technician: shared v2 surface with the existing offline/map flow. */
+:root .technician-v2-shell {
+  background: var(--lg-canvas); color: var(--lg-ink); font-family: var(--lg-font-ui);
+  font-variant-numeric: tabular-nums; min-width: 0; color-scheme: dark;
+}
+:root[data-theme="light"] .technician-v2-shell { color-scheme: light; }
+:root .technician-v2-shell .technician-header { height: auto; min-height: 76px; padding-block: 12px; display: flex; flex-wrap: wrap; gap: 12px 20px; border-color: var(--lg-divider); background: var(--lg-panel); }
+:root .technician-v2-shell .guardian-wordmark { min-width: 0; }
+:root .technician-v2-shell .guardian-wordmark strong { font-size: 18px; }
+:root .technician-v2-shell .header-actions { gap: 12px; flex-wrap: wrap; }
+:root .technician-v2-shell .technician-main { gap: 20px; width: 100%; min-width: 0; }
+:root .technician-v2-shell :is(.technician-setup, .technician-form) { display: grid; min-width: 0; gap: 20px; }
+:root .technician-v2-shell :is(.technician-card, .notice, .technician-main > .error) { min-width: 0; margin: 0; padding: var(--lg-space-6); border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-panel); background: var(--lg-panel); box-shadow: none; }
+:root .technician-v2-shell .technician-card { gap: 20px; }
+:root .technician-v2-shell :is(h1, h2, h3) { font-family: var(--lg-font-ui); font-weight: 600; letter-spacing: -.015em; overflow-wrap: anywhere; }
+:root .technician-v2-shell h1 { margin: 0; font-size: clamp(24px, 5vw, 30px); }
+:root .technician-v2-shell h2 { margin: 0; font-size: 17px; line-height: 1.5; }
+:root .technician-v2-shell h3 { font-size: 14px; line-height: 1.5; }
+:root .technician-v2-shell :is(p, small) { overflow-wrap: anywhere; }
+:root .technician-v2-shell p { margin: 0; font-size: 14px; line-height: 1.65; }
+:root .technician-v2-shell small { font-size: 13px; line-height: 1.6; color: var(--lg-secondary); }
+:root .technician-v2-shell .technician-status { gap: 8px var(--lg-space-4); }
+:root .technician-v2-shell .technician-status p { color: var(--lg-secondary); font-size: 13px; }
+:root .technician-v2-shell :is(button, input:not(.lg-field-proxy), textarea) {
+  min-width: 0; max-width: 100%; min-height: 44px; border: 1px solid var(--lg-secondary); border-radius: var(--lg-radius-control);
+  background: var(--lg-panel); color: var(--lg-ink); box-shadow: none; font: 400 16px/1.5 var(--lg-font-ui); font-variant-numeric: tabular-nums;
+}
+:root .technician-v2-shell button { padding: 10px var(--lg-space-4); font-weight: 500; white-space: normal; overflow-wrap: anywhere; }
+:root .technician-v2-shell input:not([type="checkbox"]):not(.lg-field-proxy) { padding: 10px 12px; caret-color: var(--lg-ink); }
+:root .technician-v2-shell input::placeholder { color: var(--lg-secondary); opacity: 1; }
+:root .technician-v2-shell button:hover:not(:disabled) { background: var(--lg-raised); filter: none; }
+:root .technician-v2-shell button.primary { color: var(--lg-on-action); background: var(--lg-action); border-color: var(--lg-action); }
+:root .technician-v2-shell button.primary:hover:not(:disabled) { background: var(--lg-action); text-decoration: underline; text-underline-offset: 4px; }
+:root .technician-v2-shell :is(button, input):disabled { opacity: 1; cursor: default; }
+:root .technician-v2-shell .lg-field .lg-field-trigger { font-size: 16px; }
+:root .technician-v2-shell :is(button, input, summary, a, [tabindex]):focus-visible { outline: 2px solid var(--lg-ink); outline-offset: 3px; }
+:root .technician-v2-shell :is(label, legend) { font-size: 14px; line-height: 1.5; }
+:root .technician-v2-shell :is(.technician-fields, .technician-summary, .technician-checks-grid) { gap: var(--lg-space-4); }
+:root .technician-v2-shell :is(.technician-field, .technician-form label) { min-width: 0; gap: 8px; }
+:root .technician-v2-shell :is(.technician-metric, .technician-check) { min-width: 0; padding: 0; border: 0; border-radius: 0; background: transparent; gap: 12px; }
+:root .technician-v2-shell :is(.technician-metric, .technician-check) > div { min-width: 0; }
+:root .technician-v2-shell :is(.technician-metric, .technician-check, .technician-position) svg { color: var(--lg-secondary); }
+:root .technician-v2-shell .technician-metric h2 { color: var(--lg-secondary); font-size: 13px; font-weight: 500; }
+:root .technician-v2-shell .technician-countdown { margin: 8px 0; font: 600 clamp(28px, 8vw, 36px)/1.2 var(--lg-font-ui); font-variant-numeric: tabular-nums; }
+:root .technician-v2-shell .technician-check h3 { margin: 0 0 8px; color: var(--lg-secondary); font-weight: 500; }
+:root .technician-v2-shell .technician-check strong { font-size: 16px; font-weight: 600; }
+:root .technician-v2-shell :is(.technician-check p, .technician-checks-heading p) { margin-top: 8px; color: var(--lg-secondary); font-size: 13px; }
+:root .technician-v2-shell .technician-check .technician-check-warning { color: var(--lg-warning); }
+:root .technician-v2-shell .technician-position { gap: var(--lg-space-4); }
+:root .technician-v2-shell :is(.work-location-picker, .work-coordinate-entry, .work-point-confirmation) { min-width: 0; }
+:root .technician-v2-shell .work-location-picker { gap: var(--lg-space-4); }
+:root .technician-v2-shell :is(.work-coordinate-entry, .work-point-confirmation, .technician-confirm, .technician-pending-review, .technician-pending-confirm) { padding: var(--lg-space-4); margin: 0; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control); background: var(--lg-panel); }
+:root .technician-v2-shell .work-coordinate-entry legend { color: var(--lg-secondary); font-weight: 500; }
+:root .technician-v2-shell .work-point-confirmation p { margin-top: 8px; }
+:root .technician-v2-shell input.lg-data { font-family: var(--lg-font-data); }
+:root .technician-v2-shell .work-location-map { min-width: 0; max-width: 100%; border-color: var(--lg-divider); border-radius: var(--lg-radius-control); }
+:root .technician-v2-shell .work-confirm-point { display: flex; align-items: center; min-height: 44px; gap: 12px; font-size: 14px; }
+:root .technician-v2-shell input[type="checkbox"] { flex: 0 0 20px; min-width: 20px; width: 20px; height: 20px; min-height: 20px; margin: 0; padding: 0; accent-color: var(--lg-action); }
+:root .technician-v2-shell :is(.technician-error, .technician-main > .error) { color: var(--lg-warning); border: 0; padding: 0; }
+:root .technician-v2-shell .technician-main > .error { padding: var(--lg-space-4); border: 1px solid var(--lg-warning); }
+:root .technician-v2-shell [aria-invalid="true"]:not(.lg-field-proxy) { border-color: var(--lg-warning); }
+:root .technician-v2-shell .technician-pending { display: grid; gap: var(--lg-space-4); border-color: var(--lg-warning); }
+:root .technician-v2-shell .technician-pending > p { margin: 0; }
+:root .technician-v2-shell .technician-pending-actions { gap: 12px; margin: 0; }
+:root .technician-v2-shell .technician-pending-confirm button { margin: 8px 8px 0 0; }
+:root .technician-v2-shell button.technician-destructive { color: var(--lg-emergency); border-color: var(--lg-emergency); background: var(--lg-panel); }
+:root .technician-v2-shell button.technician-destructive:hover:not(:disabled) { background: var(--lg-panel); text-decoration: underline; text-underline-offset: 4px; }
+:root .technician-v2-shell .technician-alert { border: 1px solid var(--lg-emergency); border-radius: var(--lg-radius-control); padding: var(--lg-space-4); background: var(--lg-panel); }
+:root .technician-v2-shell .technician-alert strong { color: var(--lg-emergency); }
+:root .technician-v2-shell .technician-alert p { margin-top: 8px; }
+:root .technician-v2-shell summary { min-height: 44px; align-content: center; cursor: pointer; }
+:root .technician-v2-shell .badge { background: var(--lg-panel); color: var(--lg-secondary); border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control); font: 400 12px/1.5 var(--lg-font-ui); }
+:root .technician-v2-shell .badge.good { color: var(--lg-ink); }
+:root .technician-v2-shell .badge.work-badge-warning { color: var(--lg-warning); border-color: var(--lg-warning); }
+:root .technician-v2-shell .badge.operator-origin[data-source] { display: inline-flex; align-items: center; gap: 6px; min-height: 20px; border: 0; padding: 0; color: var(--lg-secondary); background: transparent; }
+:root .technician-v2-shell .operator-origin[data-source="real"]::before { content: ""; width: 8px; height: 8px; border: 1px solid currentColor; border-radius: 50%; }
+:root .technician-v2-shell .operator-origin[data-source="simulated"]::before { content: ""; width: 8px; height: 8px; border: 1px solid currentColor; transform: rotate(45deg); }
+@media (max-width: 1100px) {
+  .operator-v2-shell .operator-phase4-page .lg-simulation-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 620px) {
+  .operator-v2-shell .operator-phase4-page .panel { padding: 20px var(--lg-space-4); }
+  .operator-v2-shell .operator-phase4-page .lg-simulation-wearable { padding: 0; }
+  .operator-v2-shell .operator-phase4-page .drone-execution .drone-metrics { grid-template-columns: minmax(0, 1fr); }
+  .operator-v2-shell .operator-phase4-page :is(.drone-destination-fields, .drone-review-values) { grid-template-columns: minmax(0, 1fr); }
+  :root .technician-v2-shell .technician-card, :root .technician-v2-shell .notice { padding: 20px var(--lg-space-4); }
+  :root .technician-v2-shell :is(.technician-fields, .technician-summary, .work-coordinate-fields) { grid-template-columns: minmax(0, 1fr); }
+  :root .technician-v2-shell :is(.technician-active-actions, .technician-confirm, .technician-pending-actions) { gap: 12px; }
+  :root .technician-v2-shell :is(.technician-active-actions, .technician-confirm, .technician-pending-actions) > button { width: 100%; }
+  :root .technician-v2-shell .technician-pending-confirm button { width: 100%; margin-inline: 0; }
+  :root .technician-v2-shell .technician-submit { width: 100%; }
+}
+@media (max-width: 380px) {
+  .operator-v2-shell .operator-phase4-page .lg-simulation-events { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,10 +1,9 @@
 import "dotenv/config";
-import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { text } from "node:stream/consumers";
-import { loginSchema } from "../src/domain/contracts.js";
-import { passwordRecord } from "../src/auth.js";
+import { createAccountSchema } from "../src/domain/contracts.js";
+import { PostgresAuth } from "../src/auth.js";
 import { Store } from "../src/store.js";
 
 async function readPassword() {
@@ -27,21 +26,14 @@ async function createUser() {
   if (process.env.STORAGE === "memory")
     throw new Error("Configura o PostgreSQL no .env antes de criar contas");
   const password = await readPassword();
-  const { email } = loginSchema.parse({ email: rawEmail.toLowerCase(), password });
-  if (password.length < 12) throw new Error("Usa uma palavra-passe com pelo menos 12 caracteres");
+  const account = createAccountSchema.parse({ role, email: rawEmail, name: rawName, password });
   const store = new Store(false);
   try {
     const snapshot = await store.init();
-    const legacy = role === "technician" ? snapshot?.technicians?.find(t => t.email.toLowerCase() === email) : null;
-    const { salt, hash } = passwordRecord(password);
-    const { rowCount } = await store.pool.query(`INSERT INTO users (id, email, name, role, password_salt, password_hash)
-      VALUES ($1, $2, $3, $4, $5, $6)
-      ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name, password_salt = EXCLUDED.password_salt,
-        password_hash = EXCLUDED.password_hash
-      WHERE users.password_hash IS NULL AND users.role = EXCLUDED.role`,
-      [legacy?.id ?? randomUUID(), email, rawName.trim(), role, salt, hash]);
-    if (!rowCount) throw new Error("Já existe uma conta com esse email");
-    console.log("Conta criada: " + email);
+    const legacy = role === "technician"
+      ? snapshot?.technicians?.find((technician) => technician.email.toLowerCase() === account.email) : null;
+    await new PostgresAuth(store.pool).createAccount(account, legacy?.id);
+    console.log("Conta criada: " + account.email);
   } finally {
     await store.pool.end();
   }

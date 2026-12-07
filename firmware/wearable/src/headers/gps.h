@@ -1,8 +1,21 @@
 #pragma once
 
 #include "types.h"
+#include "config.h"
 
 namespace sensorGps {
+
+inline void atualizarFrescura(LeituraGps& leitura, uint32_t agora) {
+  const uint32_t decorrido = agora - leitura.atualizadoMs;
+  const bool recente = leitura.snapshotValido && decorrido <= configuracao::FRESCURA_SNAPSHOT_GPS_MS;
+  leitura.posicaoValida = leitura.posicaoValida && recente &&
+      agora - leitura.ultimoFixMs <= configuracao::IDADE_MAXIMA_GPS_MS;
+  if (leitura.posicaoValida) leitura.idadeFixMs = agora - leitura.ultimoFixMs;
+  leitura.horaValida &= recente;
+  if (leitura.horaValida) leitura.instanteUtc += decorrido / 1000;
+  leitura.satelitesValidos &= recente;
+  leitura.hdopValido &= recente;
+}
 
 /**
  * @brief Configura UART2 e inicia tarefa de leitura do GPS.
@@ -22,5 +35,8 @@ bool iniciar();
  * @note Usada por OLED/Serial e preparação de eventos LoRaWAN.
  */
 LeituraGps obterLeitura();
+
+/** Menor margem livre observada na stack, em bytes; zero se nao iniciada. */
+uint32_t margemPilha();
 
 }  // namespace sensorGps

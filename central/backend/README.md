@@ -38,7 +38,7 @@ WEARABLE_ASSOCIATION_RADIUS_M=50
 
 Adapta a porta para `55432` se usares o Docker Compose do projeto. Mantém no mesmo ficheiro a configuração TTN existente. Codifica os caracteres reservados da palavra-passe do PostgreSQL na URL (por exemplo, `@` torna-se `%40`).
 
-Cria as contas da aplicação uma vez antes de arrancar ou reinicia o backend após as criar:
+Depois do arranque, um operador autenticado pode criar técnicos em **Técnicos → + Técnico**. A rota `POST /api/technicians` insere a conta em `users` e torna-a utilizável de imediato. O comando de terminal continua disponível para preparar contas antes do arranque:
 
 ```sh
 npm run user:create -- operator operador@guardian.local "Operador"
@@ -95,7 +95,9 @@ O último comando exige PostgreSQL e permissão para criar bases. Cria uma base 
 
 Em PostgreSQL, o técnico envia `POST /api/work/start` com `operationId`, `task`, `site`, `durationMinutes` e `plannedLocation: { latitude, longitude }`. O operador adiciona tipos de trabalho através de `POST /api/tasks` com `{ name }`. A migração `003-task-catalog.sql` cria o catálogo `task (id, name)`, conserva os quatro tipos iniciais e liga os registos existentes através de `work_sessions.task_id`. A origem pode ser indicada em `deviceSource` (`real` por defeito ou `simulated` para ensaios).
 
-Uma sessão com ponto marcado começa com `deviceId: null` e `associationStatus: "pending"`. Um heartbeat recebido após o início, com GPS válido e idade total até 60 segundos, torna candidato um wearable livre da origem escolhida dentro do raio configurado. A API observa os candidatos pelo menos 15 segundos antes de fixar uma associação única. Uma ambiguidade mantém a sessão sem wearable. A associação mantém-se até ao fim do trabalho. O ponto marcado pelo técnico continua disponível como referência.
+Uma sessão com ponto marcado começa com `deviceId: null` e `associationStatus: "pending"`. Um heartbeat recebido após o início, com GPS válido e idade total até 60 segundos, torna candidato um wearable livre da origem escolhida dentro do raio configurado. A API espera 15 segundos para reunir candidatos da mesma zona, maximiza o número de trabalhos associados e depois minimiza a soma das distâncias arredondadas ao metro.
+
+Se houver mais do que uma atribuição ótima, os trabalhos afetados aguardam confirmação em **Trabalhos → Atribuições a confirmar**. O operador consulta os candidatos e a hora do heartbeat usado. A central reserva esses candidatos até à decisão e regista o operador e a hora da atribuição manual. A associação mantém-se até ao fim do trabalho. O ponto marcado pelo técnico continua disponível como referência.
 
 O estado da API inclui os trabalhos e, para cada prazo excedido, um alerta `overdue` ligado à sessão, mesmo quando o wearable ainda está por associar. O prazo e a associação são verificados no backend a cada três segundos.
 
@@ -124,6 +126,10 @@ No ensaio empresarial, o Excel distingue os incidentes e heartbeats forçados pe
 Percurso dos uplinks: **dispositivo → SenseCAP M2 EU868 → The Things Stack Sandbox → MQTT do backend → dashboard por WebSocket**. [Gateway](../../docs/gateway.md)
 
 Para ligar o MQTT, criar ou editar `.env` na pasta do backend e definir `TTN_MQTT_ENABLED`, `TTN_MQTT_API_KEY`, `TTN_APPLICATION_ID` e `TTN_MQTT_URL` conforme o [guia de integração](docs/integracao.md). O cliente usa uma ligação TLS de saída, subscreve `v3/grupo4-pratica2@ttn/devices/+/up` com QoS 0 e volta a subscrever após reconexão. O backend valida FPort 3, a identidade da aplicação e do dispositivo, o DevEUI registado e o payload binário antes de atualizar os incidentes.
+
+O diagnóstico TTN é exclusivo do operador e mostra o estado da ligação MQTT e os últimos uplinks recebidos, aceites e rejeitados desde o arranque do backend. A central envia as atualizações por WebSocket. O diagnóstico inclui hora de receção na central, DevEUI, FPort e motivo de rejeição quando disponíveis. Os detalhes de rádio e os eventos OTAA são consultados na consola TTN.
+
+A aba **Log MQTT** mostra as últimas 200 mensagens recebidas nos tópicos de uplink da aplicação, por ordem de receção. A linha mantém a mesma hora e identidade durante a validação e após o processamento. Os contadores de recebidas, aceites, rejeitadas e duplicadas abrangem todas as mensagens desde o arranque, incluindo as que já saíram da lista. O log e os contadores ficam em memória e são reiniciados com o backend.
 
 O operador envia `RESET_NORMAL` pela API HTTPS da TTN com `TTN_API_KEY`. A confirmação chega por MQTT num evento `reset_normal` com o ID da emergência. O ensaio isolado confirmou o rádio a partir da consola TTN. A validação do percurso iniciado no dashboard continua pendente. [Guia do downlink](TTN_DOWNLINK.md) · [Resultados](../../docs/validation.md)
 

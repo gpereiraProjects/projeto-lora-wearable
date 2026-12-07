@@ -20,9 +20,10 @@ Para mudar o destino, copiar `.env.example` para `.env.local`, definir `API_PROX
 | Secção | O que podes fazer |
 | --- | --- |
 | **Visão geral** | Ver contacto, posições e incidentes. Selecionar um wearable no mapa para abrir a monitorização. |
-| **Dispositivos** | Registar wearables reais ou simulados. Configurar o DevEUI e o ID TTN dos dispositivos reais e ajustar o limiar de contacto. |
+| **Dispositivos** | Registar wearables, configurar a identidade na TTN e ajustar o limiar de contacto. Com **Real** ou **Ambos**, consultar o **Diagnóstico TTN** e abrir **Log MQTT** para pesquisar por dispositivo TTN ou DevEUI e filtrar mensagens pelo resultado. |
 | **Monitorização** | Consultar os últimos BPM e GPS válidos, a hora de receção e os eventos de um wearable. |
-| **Trabalhos** | Acompanhar prazos, pontos marcados e associações. Adicionar opções em **Tipos de trabalho**. |
+| **Trabalhos** | Acompanhar prazos e atribuições. Em caso de empate, abrir **Atribuições a confirmar** para consultar as posições e escolher o wearable do técnico. Adicionar opções em **Tipos de trabalho**. |
+| **Técnicos** | Consultar os técnicos registados e criar contas com **+ Técnico**. Cada conta tem nome, email e palavra-passe de pelo menos 12 caracteres. |
 | **Incidentes** | Assumir e encerrar emergências e alertas de atraso. Numa emergência real, pedir `RESET_NORMAL` depois de assumir o incidente. |
 | **Drone** | Consultar os painéis do ArduPilot SITL e do GPS do módulo ESP32 RoboMaster TT. |
 | **Histórico** | Consultar cancelamentos auditáveis, incidentes encerrados e trabalhos terminados. |

@@ -50,4 +50,7 @@ uint8_t mediaBpm();
  */
 void limparMediaBpm();
 
+/** Menor margem livre observada na stack, em bytes; zero se nao iniciada. */
+uint32_t margemPilha();
+
 }  // namespace ecg

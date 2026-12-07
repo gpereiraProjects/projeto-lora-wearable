@@ -3,6 +3,16 @@ import assert from "node:assert/strict";
 import { api } from "./client.js";
 import { stopSimulationAndDownloadReport } from "./enterpriseSimulation.js";
 
+test("API envia DELETE explicitamente sem criar um POST ou corpo JSON", async (t) => {
+  t.mock.method(globalThis, "fetch", async (path, options) => {
+    assert.equal(path, "/api/technicians/id");
+    assert.equal(options.method, "DELETE");
+    assert.equal(options.body, undefined);
+    return Response.json({ ok: true });
+  });
+  assert.deepEqual(await api("technicians/id", undefined, { method: "DELETE" }), { ok: true });
+});
+
 test("API explica quando a rota recebe o HTML de um backend antigo", async (t) => {
   t.mock.method(globalThis, "fetch", async () =>
     new Response("<!DOCTYPE html><title>Erro</title>", { status: 404 }));

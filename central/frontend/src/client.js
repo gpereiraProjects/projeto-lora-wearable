@@ -31,10 +31,13 @@ export function useRealtime() {
         if (message.type === "snapshot") {
           setState(message.data);
           setReady(true);
+        } else if (message.type === "ttn-diagnostics") {
+          setState((current) => ({ ...current, ttnDiagnostics: message.data }));
         }
       };
-      socket.onclose = () => {
+      socket.onclose = (event) => {
         setConnected(false);
+        if (event.code === 4001) { window.dispatchEvent(new Event("guardian-session-revoked")); return; }
         if (!stopped) timer = setTimeout(connect, 2000);
       };
     };
@@ -45,11 +48,11 @@ export function useRealtime() {
       socket?.close();
     };
   }, []);
-  return { state, connected, ready };
+  return { state, connected, ready, applySnapshot: setState };
 }
-export async function api(path, body, { signal, raw = false } = {}) {
+export async function api(path, body, { signal, raw = false, method } = {}) {
   const r = await fetch("/api/" + path, {
-    method: body === undefined ? "GET" : "POST",
+    method: method ?? (body === undefined ? "GET" : "POST"),
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal,

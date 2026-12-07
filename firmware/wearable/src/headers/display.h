@@ -3,6 +3,7 @@
 #include <Arduino.h>
 
 #include "types.h"
+#include "events.h"
 
 namespace ecra {
 
@@ -21,6 +22,16 @@ struct IndicadoresNormais {
   bool gpsOk = false;
   bool loraOk = false;
 };
+
+struct Snapshot {
+  eventos::EstadoEcran ecran;
+  eventos::EstadoEcranInicializacao inicializacao;
+  IndicadoresNormais indicadores;
+};
+// Mailbox de um snapshot substituivel; nao faz I2C nem espera pelo consumidor.
+void publicar(const Snapshot& snapshot);
+uint32_t margemPilha();
+uint32_t totalFalhasI2c();
 
 /** Avança a animação e só envia o buffer quando a grelha muda. */
 void mostrarNormal(const IndicadoresNormais& indicadores, uint32_t agora, bool entrou);

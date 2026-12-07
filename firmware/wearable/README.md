@@ -1,84 +1,98 @@
-# Firmware modular do wearable
+# Firmware do LoRa Guardian
 
-**Estado em 28 de novembro de 2026.** Os testes isolados confirmaram o botão, os padrões sonoros, OTAA, ACK da sonda, Classe C e o percurso de rádio de `RESET_NORMAL`. O GPS obteve fix e o ECG atingiu 200 Hz nos testes isolados. O grupo reportou receção de dados no dashboard e persistência da emergência após reinício. Falta validar a aquisição conjunta e registar a confirmação de uma reposição iniciada no dashboard. [Resultados de validação](../../docs/validation.md)
+Estado: Fases 1 e 2 implementadas em 6 de dezembro de 2026. A validacao nativa nao substitui os ensaios na placa. O contrato permanece FPort 3, v1, 24 bytes, tipos 1-5, big-endian; downlink ASCII `RESET_NORMAL` (12 bytes) em FPort 4. Backend e formatter TTN nao foram alterados nesta fase.
 
-## Abrir e configurar
+## Compilar e selecionar o perfil
 
-Abrir `wearable.ino` nesta pasta no Arduino IDE e selecionar **ESP32 Dev Module**. Instalar Arduino-ESP32, **RadioLib 8**, TinyGPS++, Adafruit GFX e Adafruit SSD1306. Criar o ficheiro local `src/headers/credentials.h` com `TTN_JOIN_EUI`, `TTN_DEV_EUI` e `TTN_APP_KEY` da placa. Manter as credenciais fora do Git e a opção **Erase All Flash Before Sketch Upload = Disabled** para preservar o histórico DevNonce.
+Abrir `wearable.ino`, selecionar ESP32 Dev Module e instalar Arduino-ESP32, RadioLib **8.0.0**, TinyGPSPlus, Adafruit GFX e SSD1306. A configuracao local inspecionada usa Arduino-ESP32 3.3.12 / ESP-IDF 5.5.5, dois nucleos e tick de 1 ms. As pilhas FreeRTOS abaixo sao em **bytes**. Criar as credenciais locais em `src/headers/credentials.h`; nao publicar chaves nem apagar a NVS.
 
-O sketch principal é [`wearable.ino`](wearable.ino). Os `.h` ficam em [`src/headers/`](src/headers/), os `.cpp` em [`src/cpp/`](src/cpp/) e os `.js` em [`js/`](js/). A subpasta `src` é compilada recursivamente pelo Arduino; os `.js` servem para o formatter TTN e ferramentas locais, não para o ESP32.
+| Perfil em config.h | Heartbeat solicitado | Orcamento aplicado |
+| --- | ---: | --- |
+| `GUARDIAN_DEMONSTRACAO=1` (omissao) | 60000 ms / 1 min | EU868 1%, 36000 ms de airtime/h |
+| `GUARDIAN_DEMONSTRACAO=0` | 300000 ms / 5 min | EU868 + 1250 ms/h, equivalente a 30 s/dia; ate 10 pedidos de ACK por janela de 24 h |
 
-As constantes e os GPIO ficam em [`src/headers/config.h`](src/headers/config.h). Cada sensor tem um módulo próprio (`accelerometer`, `ecg`, `gps`). `events` controla estados, botão, buzzer e prioridade; `lorawan` gere OTAA, nonces e filas; `payload` codifica FPort 3; `display` mostra diagnóstico. O contrato binário está em [`../../protocol/README.md`](../../protocol/README.md).
+A flag pode ser definida em `config.h` ou como `-DGUARDIAN_DEMONSTRACAO=0` na compilacao. **O periodo nao garante a hora de transmissao.** A SF elevado, o radio adia o heartbeat e qualquer retry ate haver airtime. Um heartbeat de 5 minutos, sozinho, nao assegura a Fair Use Policy. O perfil de 1 minuto destina-se a demonstracoes controladas; nao dispensa a FUP da TTN publica. A quota de ACK e conservadora (conta pedidos, mesmo que o ACK nao chegue); outros downlinks da rede/operador tambem contam para o limite de 10 e devem ser monitorizados na TTN. Consultar a [politica oficial de duty cycle/FUP](https://www.thethingsnetwork.org/docs/lorawan/duty-cycle/).
 
-Os identificadores criados pelo projeto (funções, variáveis, tipos e constantes) usam português de Portugal sem acentos, para serem fáceis de ler no código. Os nomes dos ficheiros mantêm-se. `setup`, `loop`, `decodeUplink`, as APIs das bibliotecas e os campos do payload TTN conservam os nomes exigidos pelas respetivas interfaces. Para testar o formatter localmente, executar `node firmware/wearable/js/test_formatter.js` a partir da raiz do repositório.
+## Escalonamento final
 
-## Estados e tempos
+O [diagrama HTML](diagrams/escalonamento_wearable.html) apresenta as mesmas tarefas e regras.
 
-O [diagrama de escalonamento](diagrams/escalonamento_wearable.html) mostra os núcleos, as prioridades e as cadências das tarefas FreeRTOS.
+| Tarefa | Core | Prioridade | Stack | Ativacao e propriedade |
+| --- | ---: | ---: | ---: | --- |
+| ECG | 1 | 5 | 6144 B | esp_timer de 5000 us; notificacao, ADC e processamento 200 Hz |
+| ADXL335 | 0 | 4 | 4096 B | vTaskDelayUntil de 10 ms; bloqueia em notificacao durante emergencia |
+| Arduino loopTask / seguranca | 1 pelo SDK local | **3**, definida no setup | 8192 B pelo SDK local | Botao, estados, NVS da aplicacao; pausa 10 ms; publica snapshots, sem I2C nem diagnostico periodico sincrono |
+| GPS | 1 | 2 | 4096 B | Bloqueia em uart_read_bytes via HardwareSerial.readBytes; parsing dos bytes; publica por frase/lote |
+| LoRaWAN | 0 | 2 | 8192 B | Notificacao por evento/mudanca de classe; timeout por retry/join/airtime; Classe C verifica rececao a cada 20 ms |
+| OLED | 1 | 1 | 6144 B | Snapshot mais recente, periodo minimo 50 ms; unico proprietario I2C/framebuffer |
+| Diagnostico | 0 | 1 | 4096 B | Mailbox publicada a cada 5 s; formatacao e Serial fora da seguranca |
+| esp_timer (servico SDK) | 0 no SDK local | 22 no SDK local | 8192 B no SDK local | Callback curto envia notificacao ao ECG; nao e ISR de aplicacao |
 
-1. Ao receber alimentação, o ESP32 inicia OLED, botão, sensores e tarefa LoRaWAN. Não é necessária uma sequência de botão para iniciar. O SOS manual exige três cliques consecutivos; uma pressão já mantida durante o arranque não conta como clique.
-2. ECG, ADXL335 e GPS começam a ser amostrados em tarefas FreeRTOS, e a tarefa LoRaWAN inicia um novo join OTAA a cada arranque. O ECG usa uma notificação periódica de 5 ms, o ADXL335 uma tarefa a 10 ms e o GPS uma UART com buffer de 2048 bytes. As leituras ADC são coordenadas por mutex. O OLED mostra primeiro o logótipo monocromático LoRa Guardian com entrada por contraste gradual; depois anima a roda dentada e apresenta `A inicializar` durante 2 s. Os testes decorrem em paralelo desde o arranque e os resultados são apresentados pela ordem de conclusão, durante 2 s cada. O ADXL335 só passa após 50 amostras recentes com os três eixos dentro da gama ADC, pouca variação entre amostras e magnitude média entre 0,5 g e 1,5 g; é uma heurística de presença/estabilidade, não um autoteste conclusivo. Um autoteste conclusivo exigiria ligar o pino ST do ADXL335, atualmente sem GPIO definido. O ECG passa com sinal válido e BPM calculado; o GPS com posição válida recente. A comunicação só passa quando a sonda enviada após o join recebe o ACK da rede. Esse teste usa um heartbeat normal em FPort 3. **Ligar a antena LoRa antes de alimentar a placa e executar o teste.** Ao fim de 30 s de testes, os itens sem confirmação entram como `PENDENTE`. A fase inicial termina quando todos os resultados foram mostrados; se os quatro ficarem pendentes até ao limite, o ecrã normal começa até 8 s depois dos 30 s. O SOS manual está disponível durante o arranque. A janela de 10 s do ECG continua a ser usada internamente para formar a referência experimental. Falta medir as cadências reais e lacunas sob rádio.
-3. Três cliques consecutivos pedem SOS manual durante o arranque, o estado normal ou uma suspeita. Uma possível queda ou alteração cardíaca inicia uma suspeita local com buzzer **0,5 s ligado / 1 s desligado**. Para cancelar, iniciar uma pressão contínua dentro da janela de 7 s e mantê-la durante 2 s, mesmo que termine depois da janela. O cancelamento gera um uplink auditável.
-4. Se não houver cancelamento, o firmware põe a emergência automática na fila de rádio. SOS manual e emergência automática tocam `...---...` uma vez e depois **1 s ligado / 5 s desligado**. O buzzer pára **30 s após ativar a emergência**; não encerra o incidente nem confirma entrega.
-5. Heartbeat a cada **5 minutos**, com média das estimativas BPM válidas desde o último envio que reiniciou essa média e com a última posição recente, quando disponível. A média é apurada antes de cada tentativa e reiniciada após êxito local nos envios que a transportam. Emergências e confirmações `reset_normal` partilham a fila prioritária, seguida das filas de cancelamento e heartbeat. A sonda de arranque pede ACK LoRaWAN. Os uplinks regulares são **não confirmados**. Falhas locais de envio de eventos regulares são reavaliadas após 60 s com o mesmo `event_id`. O backend trata possíveis duplicados. Tentativas OTAA falhadas usam espera crescente de 2 min até 1 h, preservando DevNonce na NVS. A configuração de 5 minutos ainda precisa de verificação de airtime na TTN. [Orçamento de rádio](../../docs/gateway.md#limites-e-acesso-aos-dados)
+A afinidade/stack do loopTask e do esp_timer depende das opcoes Arduino/SDK; confirmar na compilacao efetiva. Nao foram introduzidos light sleep, deep sleep, tickless idle, DFS nem alteracoes de frequencia CPU. O TWDT continua configurado para 30 s com monitorizacao dos IDLEs dos dois nucleos. Isso nao certifica prazos: medir RX1/RX2, jitter, margens de pilha e latencia fisica.
 
-Depois de um SOS ou alarme automático, o estado de emergência fica persistido na NVS e mantém-se após reinícios até o operador enviar `RESET_NORMAL` pela TTN. O firmware muda para Class C, pausa a tarefa de amostragem do ADXL335 e mantém ECG/GPS; ao aceitar o comando, volta a Class A, retoma o acelerómetro, silencia o buzzer e envia o evento `reset_normal` no FPort 3 com o ID da emergência, confirmando o regresso ao dashboard. O botão não altera uma emergência ativa. Um SOS manual requer três cliques consecutivos; durante uma suspeita automática, manter o botão premido por 2 s dentro da janela cancela a suspeita. Heartbeats periódicos ficam suspensos durante a emergência. A ativação de Classe C também depende da configuração TTN e da disponibilidade de downlink; o comando estar na fila não comprova a entrega por rádio.
+### Filas e sincronizacao
 
-As filas em RAM têm capacidade para 8 eventos prioritários (emergências e confirmações), 8 cancelamentos e 1 heartbeat substituível. O gestor de eventos reserva mais uma posição local para um evento que não coube. Uma indisponibilidade prolongada da rede ou muitos eventos seguidos podem provocar perdas. Um reinício elimina os uplinks das filas em RAM, embora o estado de emergência seja recuperado da NVS.
+- O loopTask e o unico proprietario de modo, causa, IDs, retries locais, NVS de emergencia e buzzer. O radio publica pedidos de reset (mailbox estatica de 1 ID) e ACKs (fila estatica de 16) para o proprietario.
+- Filas LoRaWAN separadas: 8 emergencias, 8 confirmacoes tipo 5, 8 cancelamentos, 1 heartbeat substituivel. Ha um pendente independente por classe. Prioridade: **SOS/alarme > reset_normal > cancelamento > heartbeat**. Um retry inferior nunca esconde um SOS; a precedencia da emergencia permanece enquanto aguarda retry/airtime. Uma transacao RadioLib ja iniciada nao e interrompida.
+- OLED usa mailbox estatica de **1 snapshot substituivel**. Copia por FreeRTOS; nenhum lock de snapshot abrange desenho, I2C ou Serial. Inicializacao e falhas do OLED tambem ocorrem na tarefa OLED. Transferencias a 400 kHz, timeout I2C de 20 ms por transacao; aborta na primeira falha detetada e tenta recuperar apos 5 s. Falha persistente deixa o controlo de seguranca ativo.
+- Diagnostico usa mailbox estatica de 1 snapshot de contadores do proprietario. Sensor/ADC continuam protegidos por mutexes curtos; flags entre nucleos usam atomics.
 
-O [sketch de simulação](../tests/README.md#simulação-de-ponta-a-ponta) também aceita `RESET_NORMAL` pelo Monitor Série. Essa reposição atua no estado de teste `guardian_sim` e fica local, sem confirmação FPort 3 tipo 5.
+## Botao, ECG, quedas e estados
 
-A RadioLib 8 guarda a persistência OTAA em `lorawan/persist_v8` e o estado da sessão em `lorawan/session_v8` na NVS. Se apenas existir `lorawan/nonces` de uma versão anterior, o firmware bloqueia o join para evitar reutilizar DevNonce; não apagar a NVS nem fazer reset dos nonces da TTN para ultrapassar o bloqueio. É necessária uma migração validada ou uma identidade TTN nova com armazenamento separado. A cada arranque, o firmware carrega `persist_v8` e faz um novo join OTAA. O buffer `session_v8` é atualizado para compatibilidade com sketches anteriores. No Monitor Série, a linha `OTAA joined: nova sessao` mostra o DevAddr e o DevNonce usados na adesão.
+SOS exige **3 cliques completos** (premir e soltar), com intervalo maximo de **700 ms entre libertacoes**, nao uma janela total fixa de 700 ms. Debounce de 35 ms. SOS funciona durante arranque e com falha ADC.
 
-### DevNonce e prevenção de reutilização
+ECG continua sempre ativo quando os recursos ADC estao disponiveis: 200 Hz, filtros, BPM, referencia, detecao e apresentacao no OLED. O arranque ECG tem latch de 10 s, que nao reabre no rollover. Por janela de cerca de 1 s exige >=150 amostras, <=2 saturadas fora de 20..4000 e amplitude de 30..2000; exige mais 2 s de sinal estavel. Intervalos de picos aceites: 333..1500 ms. Em repouso com amostra ADXL de ate 100 ms, desvio >=35 BPM da referencia ou dispersao relativa RR >=25% deve persistir por >=15 s; ha cooldown ECG de 60 s. Sao heuristicas experimentais, sem valor diagnostico. BPM medio e referencia so entram como validos no payload se ambos estiverem em 1..250 e o sinal/BPM forem validos; referencia zero nunca invalida um SOS.
 
-O **DevNonce** é o valor que o dispositivo inclui em cada JoinRequest OTAA. A TTN regista os valores usados para a identidade do dispositivo e pode rejeitar um valor repetido ou, consoante a versão LoRaWAN configurada, um valor inferior ao último aceite. A RadioLib 8 mudou o formato dos buffers de persistência e sessão. Por isso, uma NVS com apenas `lorawan/nonces` da versão anterior não prova que a RadioLib 8 consiga continuar a sequência corretamente. Consultar também as notas oficiais da [RadioLib 8.0.0](https://github.com/jgromes/RadioLib/releases/tag/8.0.0) e a [documentação de diagnóstico OTAA da TTN](https://www.thethingsindustries.com/docs/hardware/devices/troubleshooting/).
+Queda: <0,5 g por >=80 ms, impacto >=2,3 g em janela de 500 ms e 3 s de imobilidade. A fase de imobilidade tem prazo global de 10 s apos impacto, que nao reinicia com movimento. Calibrar alimentacao, seis orientacoes e limiares; nao e uma detecao fisicamente certificada.
 
-Para evitar voltar a usar um DevNonce:
+Indicacoes automaticas recebidas durante arranque ficam retidas ate modo Normal. Uma suspeita abre 7 s para **iniciar** pressao de cancelamento de 2 s, que pode terminar depois desses 7 s. Sem cancelamento, ativa emergencia. Buzzer de suspeita: 500 ms ligado / 1000 ms desligado. Emergencia: SOS Morse uma vez, depois 1000 ms ligado / 5000 ms desligado, silencia ao fim de 30 s; o incidente continua ativo. GPIO do buzzer so e escrito quando muda de nivel.
 
-1. Manter a mesma identidade TTN e migrar o estado antigo apenas com um procedimento validado para a versão concreta da RadioLib que o gravou, preservando o maior DevNonce já usado. Se esse valor não puder ser recuperado com certeza, não transmitir outro JoinRequest com essa identidade.
-2. Se não houver migração validada, criar outra identidade de dispositivo TTN com DevEUI e credenciais próprios e persistência NVS separada. Não usar a mesma identidade em duas placas em paralelo.
-3. Com a RadioLib 8, conservar `persist_v8` e `session_v8` na NVS. Ao carregar sketches no Arduino IDE, manter **Erase All Flash Before Sketch Upload = Disabled**. Não apagar, formatar, substituir por cópia antiga ou clonar a NVS de um dispositivo já usado.
-4. A implementação deve confirmar que o estado atualizado foi gravado e recuperado antes de permitir transmissão OTAA; qualquer erro de leitura, escrita, tamanho ou assinatura deve deixar o rádio bloqueado. Um erro de armazenamento não pode ser tratado como autorização para começar de novo em zero. **Limitação do código atual:** a callback de gravação apenas marca uma falha e o firmware verifica essa marca depois de `activateOTAA` retornar; como a callback da RadioLib não devolve um código de erro à biblioteca, ainda não se deve afirmar que uma falha de escrita impede o JoinRequest de sair pelo rádio. É necessário endurecer e validar este caminho antes de considerar a garantia completa.
-5. Validar após reinícios sem apagar a NVS: cada JoinRequest observado na TTN deve usar um DevNonce novo e a NVS restaurada deve manter o avanço. Guardar a identidade e o histórico de persistência juntos, sem publicar as chaves.
+Na emergencia o ADXL deixa de amostrar e a tarefa bloqueia ate notificacao de retoma; ECG/GPS continuam. Heartbeats periodicos ficam suspensos. O OLED mantem BPM atualizado a 1 s e animacao do coracao limitada pela tarefa de renderizacao, sem ler estados do proprietario diretamente.
 
-Não há garantia contra reutilização se alguém apagar a NVS, restaurar um estado antigo ou continuar a usar a mesma identidade depois de perder o contador. Nesses casos, a opção segura é bloquear novas transmissões dessa identidade até recuperar o estado ou substituí-la por uma identidade nova.
+## GPS e frescura
 
-## Parâmetros do Monitor Série
+UART2 a 9600 baud, buffer RX 2048 bytes verificado antes de iniciar. Sem bytes, a tarefa bloqueia no driver; nao ha polling de 1 ms. Parsing por byte, conversao/publicacao por frase validada ou lote de 128 caracteres para diagnostico. Snapshot tem `snapshotValido` e `atualizadoMs`; getters atualizam apenas a copia e invalidam dados se nao houver publicacao ha mais de 2 s. Posicao exige tambem idade de fix <=10 s. O timestamp do evento e capturado depois do snapshot, evitando underflow; sem fix, o byte 22 e 255. Coordenadas com flag invalida nao sao utilizaveis.
 
-O firmware imprime uma linha `diag` aproximadamente a cada 5 segundos. Frequências são calculadas a partir das amostras observadas nesse intervalo; metas do código não garantem que a placa as consiga manter durante todas as operações de rádio. Contadores com sufixo `_gaps` são cumulativos desde o arranque; `nmea_chars`, `nmea_ok`, `nmea_bad` e `nmea_fix` são diferenças desde a linha `diag` anterior.
+## Rede, airtime e persistencia
 
-| Parâmetro | Significado | Valores e interpretação |
-| --- | --- | --- |
-| `ecg_hz` | Frequência de amostragem ECG calculada | Inteiro ≥ 0; alvo 200 Hz. Zero sugere que a tarefa não amostrou no intervalo. |
-| `ecg_gaps` | Lacunas ECG superiores a 20 ms | Inteiro ≥ 0, cumulativo; deve ficar estável durante amostragem contínua. |
-| `bpm` | Estimativa atual de frequência cardíaca | 0 quando inválida; estimativas aceites pelo algoritmo entre 40 e 180 BPM. Experimental, não diagnóstica. |
-| `acc_hz` | Frequência de amostragem dos três eixos do ADXL335 | Inteiro ≥ 0; alvo 100 Hz. |
-| `acc_gaps` | Falhas de aquisição ADC ou intervalos acima de 30 ms | Inteiro ≥ 0, cumulativo desde o arranque. |
-| `nmea_chars` | Caracteres que o TinyGPS++ processou desde o último diagnóstico | Inteiro ≥ 0 por intervalo. Aumentar indica entrada UART, não prova posição GPS. NMEA significa National Marine Electronics Association; neste contexto, são frases de texto GNSS transmitidas por série. |
-| `nmea_ok` | Frases NMEA com checksum correto desde o último diagnóstico | Inteiro ≥ 0 por intervalo. |
-| `nmea_bad` | Frases com checksum incorreto desde o último diagnóstico | Inteiro ≥ 0 por intervalo; idealmente 0. |
-| `nmea_fix` | Frases reconhecidas que indicaram fix desde o último diagnóstico | Inteiro ≥ 0 por intervalo; não é o número de coordenadas únicas. |
-| `sats` | Número mais recente de satélites reportado pelo GPS | 0–255; só considerar atual se `sats_valid=1`. |
-| `sats_valid` | Validade/recência do valor `sats` | 0 = inválido ou antigo; 1 = válido e com idade até 10 s. |
-| `hdop` | Indicador geométrico da qualidade da posição | Número decimal ≥ 0 quando conhecido; o firmware imprime 0 quando não tem valor recente. A linha atual não tem um campo `hdop_valid`, por isso consultar também `gps_fix`. |
-| `gps_age_ms` | Idade da última posição | −1 = sem posição atual válida; 0–10000 ms = idade de uma posição aceite. |
-| `lat_e6` | Latitude em graus × 1 000 000 | Inteiro com sinal; intervalo geográfico −90 000 000 a +90 000 000. Zero é marcador quando `gps_fix=0`, não uma posição utilizável. |
-| `lon_e6` | Longitude em graus × 1 000 000 | Inteiro com sinal; intervalo geográfico −180 000 000 a +180 000 000. Dividir por 1 000 000 para obter graus. |
-| `gps_fix` | Validade de posição recente | 0 = sem fix atual; 1 = posição válida com idade até 10 s. |
-| `join` | Estado de sessão LoRaWAN conhecido localmente | 0 = sessão não ativa; 1 = sessão estabelecida neste arranque. `join=1` não prova que a TTN recebeu um uplink neste arranque. |
-| `err` | Último código de erro de rádio/rede registado | 0 = nenhum erro local registado; valor diferente de 0 = código de erro. Mensagens explícitas de erro NVS no Serial Monitor também têm de ser verificadas: `err=0` sozinho não prova que o join ocorreu. |
+- RadioLib usa `setDutyCycle(true, 36000)` e `timeUntilUplink()`. Um gate no SX1276 aplica o orcamento do perfil a **cada TX fisico**, incluindo join e repeticoes internas NbTrans. Se ainda nao puder transmitir, devolve UPLINK_UNAVAILABLE; o evento permanece pendente e o scheduler espera. Nao se reduz o payload nem se contorna o limite para SOS.
+- O gate estima airtime a partir do DR/modulacao/comprimento reais preparados pela RadioLib. Reserva `lorawan/airtime_wait` antes de TX. Apos reboot reimpoe todo o ultimo intervalo, conservadoramente, pois millis() anterior nao e recuperavel. Em producao, `ack_count` conserva pedidos de ACK e reboot reinicia conservadoramente a espera de 24 h; isto pode prolongar bastante o adiamento apos reinicios repetidos. Nao apagar NVS para acelerar demonstracoes.
+- Callback `setSleepFunction` cede CPU com vTaskDelay. Quando o radio esta em TX/RX, verifica DIO0/DIO1 em passos de um tick e regressa no IRQ; nao espera ate ao timeout completo, o que atrasaria TxDone e RX1/RX2. A margem final de ate 2 ms permanece curta e ativa para precisao. A RadioLib 8 conserva as suas esperas curtas internas. Nao e sleep do ESP32.
+- Perda de `isActivated()` ou NETWORK_NOT_JOINED repoe o fluxo OTAA sem apagar eventos. Backoff base 2,4,8,16,32,60 min com jitter +/-10%, limitado a 60 min. Falhas de envio usam 60,120,240,480,960,1800 s; o airtime/quota pode impor espera maior.
+- SOS/alarmes e tipo 5 repetem com mesmo tipo/ID ate ACK LoRaWAN. ACK confirma rede, nao tratamento pelo backend. Heartbeat/cancelamento regulares continuam nao confirmados. O backend deduplica por dispositivo/ID/tipo.
+- `guardian/delivery_v1` continua blob atomico versionado de 252 bytes da Fase 1: alarme ativo, entregas pendentes e ultima confirmacao. Guarda o alarme ativo e ate 8 entregas criticas anteriores. Em lotacao completa, reset e retido/reavaliado, sem apagar uma emergencia por entregar. ACK so altera NVS atraves do proprietario; falha de gravacao pode causar repeticao deduplicavel.
+- Reset grava atomicamente estado normal e confirmacao antes de silenciar/retomar ADXL. Confirma apenas depois de entregar o alarme correspondente. Tipo 5 sobrevive a reboot/perda de uplink e comando repetido em modo normal e idempotente. Pedidos locais ja recebidos incluem o ID observado; o comando remoto ASCII nao tem ID e nao distingue comandos antigos ainda retidos na rede.
+- Latch legado `emergency*` e migrado; o blob passa a ser autoritativo. Erro de leitura/formato nao permite sobrescrever estado desconhecido; escrita falhada impede reset mas nao impede SOS em RAM. Sem NVS funcional nao ha garantia de recuperacao apos corte de energia.
+- OTAA continua a conservar `persist_v8`/`session_v8`, bloqueando legado/inconsistencia para proteger DevNonce. **Limite existente:** RadioLib 8 transmite JoinRequest antes da callback de persistencia do nonce; a Fase 2 nao resolve essa janela de corte de alimentacao. Nao apagar, clonar nem restaurar NVS antiga; manter Erase All Flash Before Sketch Upload desativado.
 
-No OLED, a fase inicial mostra o nome do módulo e `OK` ou `PENDENTE`. `PENDENTE` significa que o critério não foi confirmado dentro dos 30 s. No modo normal, o ecrã mostra o coração e a pessoa na primeira linha, e o GPS e a antena LoRa na segunda. Os indicadores e o número de BPM são atualizados a cada segundo. O coração pulsa ao ritmo do BPM estimado e mostra uma cruz quando o BPM fica inválido. A pessoa mostra uma cruz até o acelerómetro passar a verificação de estabilidade de 50 amostras. Se o teste ficar pendente no arranque, a verificação pode concluir-se no modo normal. Após a validação, a cruz volta a aparecer se a última amostra tiver 100 ms ou mais ou se algum eixo estiver fora de 100 a 3200 mV. O GPS mostra uma cruz sem posição válida recente; a antena mostra uma cruz até o wearable receber o ACK do teste LoRaWAN de arranque. A antena indica o resultado desse teste durante o restante funcionamento. Durante a suspeita, o OLED apresenta os símbolos das causas e os segundos restantes para iniciar o cancelamento. Se o prazo terminar durante uma pressão válida, mostra «A cancelar...» enquanto aguarda o resultado. Se o cancelamento for confirmado, mostra «Protocolo de Emergência Cancelado» durante 2 s antes de voltar à grelha normal. Uma emergência confirmada ou restaurada mostra «Protocolo de Emergência Ativo» até o wearable aceitar o comando do operador. No diagnóstico série, `join=1` indica uma sessão LoRaWAN estabelecida neste arranque.
+Reset USB: Monitor Serie a 115200 baud, enviar `RESET_NORMAL` com CR/LF. Reset USB e local; a confirmacao tipo 5 continua reservada ao downlink de rede.
 
-## Algoritmos experimentais
+## Diagnostico e recursos
 
-- ADXL335: converter mV para g por eixo usando alimentação nominal de 3,3 V, zero nominal de 1,65 V e sensibilidade nominal de 330 mV/g. Calcular SVM; procurar `<0,5 g` durante 80 ms, impacto `>=2,3 g` em até 500 ms e cerca de 3 s de pouca variação nos eixos. Estes valores **não são uma calibração** da placa nem uma deteção validada de queda. Confirmar montagem, tensão, seis orientações e falsos alarmes antes de confiar nos eventos.
-- SEN0213: amostragem alvo 200 Hz, qualidade básica por janela, deteção experimental de picos e BPM. Os primeiros 10 s com sinal aceite e pouca atividade formam referência provisória; alteração persistente de 35 BPM ou dispersão relativa de intervalos entre batimentos durante 15 s pode gerar suspeita apenas com sinal aceite e pouca atividade pelo ADXL335. Estes limiares são configuráveis e **não diagnosticam arritmia**. Movimento e elétrodos soltos podem gerar falsos positivos/negativos; esta regra pode também deixar de detetar alterações durante trabalho físico. Comparar com referência independente.
-- GPS: dados NMEA pela UART a 9600 baud; fix marcado válido apenas se a posição tiver até 10 s. Hora UTC do GPS só entra no payload se estiver disponível. A TTN fornece separadamente a hora de receção.
+Linhas `diag` e `mem` a cada 5 s, com snprintf em buffer de stack e Serial.println, numa tarefa propria. Frequencias sao medidas, nao metas garantidas. `ecg_adc_timeout` e `ecg_notify_lost` distinguem timeout ADC de notificacoes acumuladas; `ecg_gaps` e `acc_gaps` sao cumulativos. Contadores NMEA desta versao sao cumulativos. GPS inclui idade do snapshot e do fix. `join` indica sessao local; o icone LoRa indica ACK da sonda, nao contacto recente permanente.
 
-## Verificação pendente
+`stack_free_min_bytes` mede uxTaskGetStackHighWaterMark para loop, ECG, ADXL, GPS, LoRaWAN, OLED e diagnostico. `heap_min` usa esp_get_minimum_free_heap_size; `heap_largest` mede maior bloco MALLOC_CAP_8BIT. Inclui recusas por classe, substituicoes de heartbeat, descartes locais, resets retidos e erros I2C. Zero de stack indica tarefa nao iniciada. Falhas parciais de criacao limpam tarefas, timers, UART e mutexes; uma falha fatal de radio conserva o handle bloqueado para evitar uso de handle eliminado por produtores/diagnostico.
 
-Confirmar a montagem e a alimentação previstas, incluindo o modelo de piezo. Após compilar e carregar o firmware principal, verificar as cadências dos sensores, a estabilidade do ECG e o fix GPS com o rádio ativo. Repetir o arranque sem apagar a NVS e registar os DevNonces e o ACK da sonda. Com a central de teste ligada por MQTT, confirmar a chegada de heartbeat, SOS e cancelamento, observar os ecrãs de emergência e pedir `RESET_NORMAL` pelo dashboard. Conferir a confirmação FPort 3 tipo 5 com o ID da emergência. [Plano e resultados](../../docs/validation.md)
+## Testes e validacao fisica pendente
 
-Não ligar os elétrodos a uma pessoa quando o circuito estiver ligado diretamente a PC ou equipamento de bancada sem isolamento adequado. O SEN0213 é para ensaio experimental, não diagnóstico médico.
+Na raiz do repositorio:
+
+```powershell
+node firmware/wearable/js/test_formatter.js
+& firmware/wearable/tests/run_host_tests.ps1 -Compiler 'C:\msys64\ucrt64\bin\g++.exe'
+```
+
+As suites usam codigo real de eventos, buzzer, encoder, radio, ECG, ADXL, OLED e GPS/TinyGPS++, com FreeRTOS/perifericos/NVS simulados. Cobrem a Fase 1, referencias zero, reset tipo 5, reboot/falhas NVS/ADC, prioridades, perfis, airtime/gate, falta de ACK, perda de sessao, jitter, snapshot/I2C, contadores ECG, limpeza e rollover. O formatter le o schema real do backend, sem o alterar. Requer dependencias Node do backend, g++, TinyGPSPlus e RadioLib 8.0.0 instalados no Arduino. Testes nao provam concorrencia SMP, temporizacao RF ou consumo.
+
+A suite verifica tambem a sintaxe de `lorawan.cpp` contra os headers reais da RadioLib instalada, em ambos os perfis, para detetar assinaturas incompativeis e acessos `protected`. As restantes APIs Arduino/ESP32 continuam simuladas neste teste. O callback cooperativo usa um `Module` explicito e a sua API publica: uma unica leitura de modo por chamada distingue espera temporal (sleep) de espera por DIO (TX/RX, incluindo standby apos TxDone), sem SPI dentro do ciclo de espera.
+
+A compilacao ESP32 foi tentada: o compilador Xtensa instalado continua a falhar ao arrancar com erro Windows 623 (reposicionamento ilegal de DLL). Resolver o toolchain, compilar para a placa e executar:
+
+1. SOS por cliques durante OLED normal, I2C lento e SDA/SCL presos; medir GPIO->evento e continuidade do buzzer/ECG.
+2. RX1/RX2, TxDone e Classe C/A com o callback cooperativo; medir margem de um tick e ausencia de TWDT, inclusive a SF alto e NbTrans>1.
+3. Perda/restauro de cobertura e sessao, airtime efetivo de todos os TX, quota de ACK, cooldown apos reboot e IDs na TTN/backend.
+4. Cortes de alimentacao antes/depois de SOS, ACK e reset; nao apagar NVS. Verificar recuperacao da Fase 1.
+5. GPS sem fix, UART desligada/religada e NMEA continuo; ADXL pausado/retomado, detecao de queda e ECG, OLED com BPM.
+6. Ensaio de 48-72 h com frequencias, lacunas, stacks e heap registados. Medir corrente na placa completa; nao inferir autonomia a partir da reducao de polling.
+
+Nao ligar eletrodos a uma pessoa com circuito ligado a PC/bancada sem isolamento adequado; SEN0213 e usado como prototipo experimental.

@@ -54,24 +54,28 @@ export function DroneMissionPlanner({ position, validPosition, online, now }) {
     setLatitude(String(mission.destination.latitude)); setLongitude(String(mission.destination.longitude)); setAltitude(String(mission.destination.relativeAltitudeM));
   }
   const marker = currentReview?.destination ?? (distance !== null ? destination : null);
-  return <div className="drone-mission">
-    <div className="drone-mission-head"><h3>Preparar missão simulada</h3><p>Escolhe o destino no mapa ou introduz as coordenadas. Limite de 500 m e altitude relativa de 2 a 50 m.</p></div>
+  return <section className="panel drone-mission" aria-labelledby="drone-planning-title">
+    <div className="drone-mission-head"><h2 id="drone-planning-title">Planeamento de missão</h2><p>Escolhe o destino no mapa ou introduz as coordenadas. Limite de 500 m e altitude relativa de 2 a 50 m.</p></div>
+    <p className="drone-mission-safety drone-planning-limit" role="note"><strong>Planeamento de ensaio.</strong> Os rascunhos criados aqui não podem iniciar um voo. A execução só está disponível no simulador SITL para missões associadas a um incidente, após aprovação e confirmação separada. Este painel não controla um drone real.</p>
     {validPosition ? <DroneMap latitude={position.latitude} longitude={position.longitude} destination={marker} onSelect={!currentReview && !busy ? select : undefined} /> : <p className="drone-map-empty">A aguardar uma posição GPS válida e recente para escolher o destino.</p>}
     <div className="drone-mission-body">
       {!ready && <p className="orange" role="status">É necessária ligação ao drone e GPS recente para criar ou aprovar uma missão.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {!currentReview ? <form onSubmit={create} className="form-stack">
         <div className="drone-destination-fields">
-          <label>Latitude do destino<input type="number" step="any" min="-90" max="90" required value={latitude} disabled={busy} onChange={e => setLatitude(e.target.value)} /></label>
-          <label>Longitude do destino<input type="number" step="any" min="-180" max="180" required value={longitude} disabled={busy} onChange={e => setLongitude(e.target.value)} /></label>
+          <label>Latitude do destino<input className="operator-identifier" type="number" step="any" min="-90" max="90" placeholder="Ex.: 40.6140" required value={latitude} disabled={busy} onChange={e => setLatitude(e.target.value)} /></label>
+          <label>Longitude do destino<input className="operator-identifier" type="number" step="any" min="-180" max="180" placeholder="Ex.: -7.9120" required value={longitude} disabled={busy} onChange={e => setLongitude(e.target.value)} /></label>
           <label>Altitude relativa (m)<input type="number" step="0.1" min="2" max="50" required value={altitude} disabled={busy} onChange={e => setAltitude(e.target.value)} /></label>
         </div>
         <p>Distância ao drone: {distance === null ? "seleciona um destino válido" : `${Math.round(distance)} m`}{distance > 500 && <span className="orange"> · fora do limite de 500 m</span>}</p>
         <div><button className="primary" disabled={busy || !canCreate}>{busy ? "A criar…" : "Criar rascunho para revisão"}</button></div>
       </form> : <div className="form-stack drone-mission-review">
         <div className="panel-head"><h3>{currentReview.status === "approved_for_simulation" ? "Aprovada para simulação" : expired ? "Rascunho expirado" : "Rever missão"}</h3><span className="badge">{currentReview.status === "approved_for_simulation" ? "Aprovada" : expired ? "Expirada" : "Rascunho"}</span></div>
-        <dl className="drone-review-values"><div><dt>Destino GPS</dt><dd>{currentReview.destination.latitude.toFixed(6)}, {currentReview.destination.longitude.toFixed(6)}</dd></div><div><dt>Altitude relativa</dt><dd>{currentReview.destination.relativeAltitudeM} m</dd></div><div><dt>Distância atual ao drone</dt><dd>{validPosition && reviewDistance !== null ? `${Math.round(reviewDistance)} m` : "Indisponível"}</dd></div><div><dt>Prazo para aprovação</dt><dd>{date(currentReview.expiresAt)}</dd></div></dl>
-        <small>Missão: {currentReview.id}</small>
+        <dl className="drone-review-values"><div><dt>Destino GPS</dt><dd className="operator-identifier">{currentReview.destination.latitude.toFixed(6)}, {currentReview.destination.longitude.toFixed(6)}</dd></div><div><dt>Altitude relativa</dt><dd>{currentReview.destination.relativeAltitudeM} m</dd></div><div><dt>Distância atual ao drone</dt><dd>{validPosition && reviewDistance !== null ? `${Math.round(reviewDistance)} m` : "Indisponível"}</dd></div><div><dt>Prazo para aprovação</dt><dd>{date(currentReview.expiresAt)}</dd></div></dl>
+        <small>Missão: <span className="operator-identifier">{currentReview.id}</span></small>
+        <p className="drone-mission-safety">{currentReview.incidentId
+          ? "Missão associada a um incidente: a aprovação permite pedir uma execução no SITL, sujeita a confirmação e às verificações do simulador."
+          : "Rascunho de ensaio sem incidente associado: pode ser aprovado para simulação, mas não pode ser executado."}</p>
         {currentReview.status === "draft" && !expired && <>
           <label className="check-row"><input type="checkbox" checked={confirmed} disabled={busy} onChange={e => setConfirmed(e.target.checked)} />Revi o destino e a altitude. Quero aprovar esta missão apenas para simulação.</label>
           {reviewDistance > 500 && <p className="orange">O destino está agora fora do limite de 500 m.</p>}
@@ -84,8 +88,8 @@ export function DroneMissionPlanner({ position, validPosition, online, now }) {
       <details><summary>Rascunhos e aprovações ({missions.length})</summary>
         {listError && <p className="orange" role="alert">Não foi possível atualizar a lista: {listError}</p>}
         {!missions.length && <p>Ainda não existem rascunhos nesta sessão do backend.</p>}
-        {missions.map(m => <div className="drone-mission-row" key={m.id}><div><strong>{m.destination.latitude.toFixed(6)}, {m.destination.longitude.toFixed(6)} · {m.destination.relativeAltitudeM} m</strong><small>{m.status === "approved_for_simulation" ? "Aprovada para simulação" : m.expiresAt <= now ? "Expirada" : "A aguardar aprovação"} · {date(m.createdAt)}</small></div><button disabled={busy} onClick={() => openReview(m)}>Ver missão</button></div>)}
+        {missions.map(m => <div className="drone-mission-row" key={m.id}><div><strong><span className="operator-identifier">{m.destination.latitude.toFixed(6)}, {m.destination.longitude.toFixed(6)}</span> · {m.destination.relativeAltitudeM} m</strong><small>{m.status === "approved_for_simulation" ? "Aprovada para simulação" : m.expiresAt <= now ? "Expirada" : "A aguardar aprovação"} · {date(m.createdAt)}</small></div><button disabled={busy} onClick={() => openReview(m)}>Ver missão</button></div>)}
       </details>
     </div>
-  </div>;
+  </section>;
 }

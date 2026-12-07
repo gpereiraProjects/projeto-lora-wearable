@@ -47,7 +47,7 @@ export function wearableAssociation(work, device) {
   if (work?.associationStatus === "ambiguous") {
     return {
       label: "Wearable não associado",
-      detail: "Associação ambígua. A aguardar um novo contacto GPS que permita distinguir os candidatos.",
+      detail: "Associação ambígua. A aguardar a atribuição do wearable pelo operador.",
     };
   }
   return {
@@ -56,3 +56,22 @@ export function wearableAssociation(work, device) {
   };
 }
 
+export function wearableContact(lastSeen, contactMissingMinutes, now) {
+  const received = Date.parse(lastSeen);
+  if (!Number.isFinite(received)) return "waiting";
+  return now - received > contactMissingMinutes * 60_000 ? "missing" : "recent";
+}
+
+export function wearableEcg(work, telemetry, contactMissingMinutes, now) {
+  if (!work.deviceId) return { status: "waiting" };
+  const associatedAt = Date.parse(work.deviceAssociatedAt ?? work.startedAt);
+  const reading = telemetry
+    .filter((event) => event.deviceId === work.deviceId &&
+      ["heartbeat", "manual_sos", "automatic_alarm", "reset_normal"].includes(event.event_type) &&
+      Number.isFinite(Date.parse(event.received_at)) && Date.parse(event.received_at) >= associatedAt)
+    .reduce((latest, event) => !latest || Date.parse(event.received_at) > Date.parse(latest.received_at) ? event : latest, null);
+  if (!reading) return { status: "waiting" };
+  const status = now - Date.parse(reading.received_at) > contactMissingMinutes * 60_000
+    ? "stale" : reading.bpm_valid === true ? "valid" : "invalid";
+  return { status, receivedAt: reading.received_at, bpm: reading.bpm_valid ? reading.bpm_mean : null };
+}

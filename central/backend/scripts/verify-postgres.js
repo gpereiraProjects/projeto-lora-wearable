@@ -4,7 +4,7 @@ import pg from "pg";
 import { Store } from "../src/store.js";
 import { Engine } from "../src/engine.js";
 import { telemetrySchema } from "../src/domain/contracts.js";
-import { PostgresAuth, passwordRecord } from "../src/auth.js";
+import { PostgresAuth } from "../src/auth.js";
 import { createApplication } from "../src/app.js";
 import { deleteEnterpriseSimulation, startEnterpriseSimulation, stopEnterpriseSimulation } from "../src/enterpriseSimulation.js";
 import { recoverFinishedSimulations, simulationReport } from "../src/simulationReport.js";
@@ -119,23 +119,30 @@ try {
   assert.deepEqual((await first.init()).tasks.find((task) => task.id === customTask.id), customTask);
 
   const password = randomUUID();
-  const { salt, hash } = passwordRecord(password);
   const email = "campo@example.test";
-  const technicianId = randomUUID();
-  await second.pool.query(
-    "INSERT INTO users (id, email, name, role, password_salt, password_hash) VALUES ($1, $2, $3, 'technician', $4, $5)",
-    [technicianId, email, "Técnico de ensaio", salt, hash],
-  );
   restored.technicians = await second.technicians();
   const auth = new PostgresAuth(second.pool);
+  const operator = await auth.createAccount({ name: "Operador de ensaio", email: "operador@example.test", role: "operator", password });
   runtime = createApplication(restored, second, auth);
   await new Promise(resolve => runtime.server.listen(0, "127.0.0.1", resolve));
   const api = "http://127.0.0.1:" + runtime.server.address().port + "/api/";
   const post = (path, body, cookie = "") => fetch(api + path, {
     method: "POST", headers: { "Content-Type": "application/json", cookie }, body: JSON.stringify(body),
   });
+  const operatorLogin = await post("auth/login", { email: operator.email, password });
+  assert.equal(operatorLogin.status, 200);
+  const operatorCookie = operatorLogin.headers.get("set-cookie").split(";")[0];
+  const result = await post("technicians", { name: "Técnico de ensaio", email, password }, operatorCookie);
+  assert.equal(result.status, 201);
+  const { id: technicianId } = await result.json();
+  assert.ok((await first.technicians()).some((account) => account.id === technicianId));
+  assert.equal((await new PostgresAuth(first.pool).login(email, password)).user.technicianId, technicianId);
+  assert.equal((await post("technicians", { name: "Duplicado", email, password }, operatorCookie)).status, 409);
   assert.equal(await auth.login(email, "incorrect"), null);
   assert.equal(await auth.login(technician.email, password), null);
+  const activation = await post("technicians", { name: technician.name, email: technician.email, password }, operatorCookie);
+  assert.equal(activation.status, 201);
+  assert.equal((await activation.json()).id, technician.id);
   const login = await post("auth/login", { email, password });
   assert.equal(login.status, 200);
   const cookie = login.headers.get("set-cookie").split(";")[0];

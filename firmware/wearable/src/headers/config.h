@@ -2,6 +2,12 @@
 
 #include <Arduino.h>
 
+// 1 = ensaio/demonstracao; definir -DGUARDIAN_DEMONSTRACAO=0 para producao.
+#ifndef GUARDIAN_DEMONSTRACAO
+#define GUARDIAN_DEMONSTRACAO 1
+#endif
+static_assert(GUARDIAN_DEMONSTRACAO == 0 || GUARDIAN_DEMONSTRACAO == 1, "Perfil invalido");
+
 namespace configuracao {
 
 // GPIO da placa, rádio, OLED e periféricos externos.
@@ -28,6 +34,16 @@ constexpr uint32_t PILHA_ECG_BYTES = 6144;
 constexpr uint32_t PILHA_ACELEROMETRO_BYTES = 4096;
 constexpr uint32_t PILHA_GPS_BYTES = 4096;
 constexpr uint32_t PILHA_REDE_BYTES = 8192;
+constexpr uint32_t PILHA_OLED_BYTES = 6144;
+constexpr uint32_t PILHA_DIAGNOSTICO_BYTES = 4096;
+constexpr uint8_t PRIORIDADE_SEGURANCA = 3;
+constexpr uint8_t PRIORIDADE_OLED = 1;
+constexpr uint8_t PRIORIDADE_DIAGNOSTICO = 1;
+constexpr uint32_t PERIODO_RENDER_MS = 50;
+constexpr uint16_t TIMEOUT_I2C_MS = 20;
+constexpr uint32_t REPETIR_OLED_MS = 5000;
+constexpr uint32_t FRESCURA_SNAPSHOT_GPS_MS = 2000;
+constexpr uint32_t POLLING_CLASSE_C_MS = 20;
 constexpr uint8_t PRIORIDADE_ECG = 5;
 constexpr uint8_t PRIORIDADE_ACELEROMETRO = 4;
 constexpr uint8_t PRIORIDADE_GPS = 2;
@@ -58,7 +74,15 @@ constexpr float MAGNITUDE_MAXIMA_TESTE_ACELEROMETRO_G = 1.5f;
 constexpr float VARIACAO_MAXIMA_TESTE_ACELEROMETRO_G = 0.3f;
 
 // Tempos dos eventos e da interface.
-constexpr uint32_t PERIODO_SINAL_MS = 5UL * 60UL * 1000UL;
+constexpr uint32_t HEARTBEAT_PRODUCAO_MS = 300000;
+constexpr uint32_t HEARTBEAT_DEMONSTRACAO_MS = 60000;
+constexpr bool DEMONSTRACAO = GUARDIAN_DEMONSTRACAO;
+constexpr uint32_t PERIODO_SINAL_MS = DEMONSTRACAO ? HEARTBEAT_DEMONSTRACAO_MS : HEARTBEAT_PRODUCAO_MS;
+// 1 min e apenas para ensaio: NAO dispensa limites legais nem a FUP da TTN publica.
+// Mesmo 5 min pode ser adiado em SF alto: 1% EU868 (36000 ms/h), e em producao
+// orcamento adicional de 1250 ms/h = 30 s/dia. ACKs/downlinks: TTN limita a 10/dia.
+constexpr uint32_t AIRTIME_EU868_MS_HORA = 36000;
+constexpr uint32_t AIRTIME_PERFIL_MS_HORA = DEMONSTRACAO ? 36000 : 1250;
 constexpr uint32_t JANELA_CANCELAMENTO_MS = 7000;
 constexpr uint32_t PRESSAO_CANCELAMENTO_MS = 2000;
 constexpr uint32_t DURACAO_ECRA_CANCELAMENTO_MS = 2000;
@@ -89,6 +113,7 @@ constexpr uint32_t DURACAO_QUEDA_LIVRE_MS = 80;
 constexpr uint32_t JANELA_IMPACTO_MS = 500;
 constexpr float LIMIAR_IMPACTO_G = 2.3f;
 constexpr uint32_t DURACAO_IMOBILIDADE_MS = 3000;
+constexpr uint32_t LIMITE_FASE_IMOBILIDADE_MS = 10000;
 constexpr float VARIACAO_IMOBILIDADE_G = 0.18f;
 constexpr float LIMIAR_MOVIMENTO_G = 0.08f;
 constexpr uint32_t ESPERA_APOS_QUEDA_MS = 10000;

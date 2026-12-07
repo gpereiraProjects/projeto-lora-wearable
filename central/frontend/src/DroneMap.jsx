@@ -17,7 +17,7 @@ export function DroneMap({ latitude, longitude, destination, home, destinationLa
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).on("tileerror", () => setTileError(true)).addTo(instance);
     marker.current = L.circleMarker([latitude, longitude], {
-      radius: 10, color: "#ffffff", weight: 3, fillColor: "#149b7b", fillOpacity: 1,
+      radius: 10, color: "var(--lg-map-surface)", weight: 3, fillColor: "var(--lg-map-confirmed)", fillOpacity: 1,
     }).addTo(instance).bindTooltip("Drone simulado", { permanent: true, direction: "top", offset: [0, -12] });
     const observer = new ResizeObserver(() => instance.invalidateSize());
     observer.observe(container.current);
@@ -36,13 +36,13 @@ export function DroneMap({ latitude, longitude, destination, home, destinationLa
       framed.current = false; destinationKey.current = ""; return;
     }
     const point = [destination.latitude, destination.longitude];
-    L.circleMarker(point, { radius: 9, color: "#fff", weight: 3, fillColor: "#e9a544", fillOpacity: 1 })
+    L.circleMarker(point, { radius: 9, color: "var(--lg-map-surface)", weight: 3, fillColor: "var(--lg-map-warning)", fillOpacity: 1 })
       .addTo(layer).bindTooltip(destinationLabel, { permanent: true, direction: "bottom", offset: [0, 12] });
     if(home){
-      L.circleMarker([home.latitude,home.longitude],{radius:6,color:'#fff',weight:2,fillColor:'#5276ba',fillOpacity:1}).addTo(layer).bindTooltip('Ponto de partida');
-      L.polyline([[home.latitude,home.longitude],point],{color:'#5276ba',weight:2,opacity:0.5}).addTo(layer);
+      L.circleMarker([home.latitude,home.longitude],{radius:6,color:'var(--lg-map-ink)',weight:2,fillColor:'var(--lg-map-surface)',fillOpacity:1}).addTo(layer).bindTooltip('Ponto de partida');
+      L.polyline([[home.latitude,home.longitude],point],{color:'var(--lg-map-secondary)',weight:2,opacity:0.7}).addTo(layer);
     }
-    L.polyline([[latitude, longitude], point], { color: "#e9a544", weight: 2, dashArray: "6 7" }).addTo(layer);
+    L.polyline([[latitude, longitude], point], { color: "var(--lg-map-warning)", weight: 2, dashArray: "6 7" }).addTo(layer);
     const key = `${destination.latitude},${destination.longitude}`;
     if (destinationKey.current !== key) {
       map.current.fitBounds([[latitude, longitude], point,...(home?[[home.latitude,home.longitude]]:[])], { padding: [45, 45], maxZoom: 17, animate: false });

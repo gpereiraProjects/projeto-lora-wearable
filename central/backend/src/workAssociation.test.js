@@ -8,6 +8,9 @@ const start = Date.parse("2026-11-26T14:00:00Z");
 const place = { latitude: 40.659, longitude: -7.913 };
 const real = "GUARDIAN-001";
 const devEui = "0102030405060708";
+const secondDevice = "REAL-TEST";
+const secondEui = "A000000000000002";
+const north = (metres) => ({ ...place, latitude: place.latitude + metres / 111195 });
 
 function fixture() {
   const engine = new Engine();
@@ -71,7 +74,7 @@ test("um tipo novo entra no catálogo, pode iniciar uma tarefa e sobrevive ao re
   restored.tick(start + 60_000);
 });
 
-test("um wearable perto de duas tarefas não as associa", () => {
+test("um wearable à mesma distância de duas tarefas aguarda a decisão do operador", () => {
   const { engine, task, uplink } = fixture();
   const first = task("T-1");
   const second = task("T-2");
@@ -81,21 +84,91 @@ test("um wearable perto de duas tarefas não as associa", () => {
   assert.equal(second.associationStatus, "ambiguous");
   assert.equal(first.deviceId, null);
   assert.equal(second.deviceId, null);
+  assert.deepEqual(first.associationCandidates.map(({ deviceId }) => deviceId), [real]);
+  assert.deepEqual(second.associationCandidates.map(({ deviceId }) => deviceId), [real]);
+  assert.equal(userSnapshot(engine.snapshot(), { role: "technician", technicianId: "T-1" }).sessions[0].associationCandidates, undefined);
+  engine.assignAmbiguousWearable(first.id, real, "Operadora", start + 17000);
+  assert.equal(first.deviceId, real);
+  assert.match(first.events.at(-1).detail, /manualmente por Operadora/);
+  assert.equal(second.associationStatus, "pending");
+  assert.equal(second.associationCandidates, undefined);
+  assert.throws(() => engine.assignAmbiguousWearable(second.id, real, "Operadora", start + 18000), { status: 409 });
 });
 
 test("dois wearables na mesma área bloqueiam a associação mesmo se uma amostra expirar", () => {
   const { engine, task, uplink } = fixture();
   const work = task("T-1");
-  const another = "REAL-TEST";
-  const anotherEui = "A000000000000002";
-  engine.registerDevice({ id: another, name: "Segundo", source: "real", devEui: anotherEui }, "Operador");
+  engine.registerDevice({ id: secondDevice, name: "Segundo", source: "real", devEui: secondEui }, "Operador");
   uplink(1000);
-  uplink(2000, { deviceId: another, devEui: anotherEui, gps_age_s: 20 });
+  uplink(2000, { deviceId: secondDevice, devEui: secondEui, gps_age_s: 20 });
   engine.associateWearables(start + 22000);
   assert.equal(work.associationStatus, "ambiguous");
   engine.associateWearables(start + 43000);
   assert.equal(work.deviceId, null);
   assert.equal(work.associationStatus, "ambiguous");
+  const restored = new Engine();
+  restored.restore(structuredClone(engine.snapshot()));
+  restored.associateWearables(start + 80000);
+  assert.equal(restored.sessions[0].associationCandidates.length, 2);
+  restored.assignAmbiguousWearable(work.id, secondDevice, "Operador", start + 81000);
+  assert.equal(restored.sessions[0].deviceId, secondDevice);
+  assert.equal(restored.sessions[0].associationCandidates, undefined);
+});
+
+test("entre dois trabalhos elegíveis, um único wearable é atribuído ao mais próximo", () => {
+  const { engine, task, uplink } = fixture();
+  const near = task("T-1", north(5));
+  const far = task("T-2", north(20));
+  uplink(1000);
+  assert.equal(near.deviceId, null);
+  engine.associateWearables(start + 16000);
+  assert.equal(near.deviceId, real);
+  assert.equal(far.deviceId, null);
+  assert.equal(far.associationStatus, "pending");
+});
+
+test("dois wearables para dois trabalhos minimizam a soma das distâncias", () => {
+  const { engine, task, uplink } = fixture();
+  engine.registerDevice({ id: secondDevice, name: "Segundo", source: "real", devEui: secondEui }, "Operador");
+  const first = task("T-1", north(0));
+  const second = task("T-2", north(9));
+  uplink(1000, north(4));
+  uplink(2000, { deviceId: secondDevice, devEui: secondEui, ...north(20) });
+  engine.associateWearables(start + 17000);
+  assert.equal(first.deviceId, real);
+  assert.equal(second.deviceId, secondDevice);
+});
+
+test("a associação maximiza o número de trabalhos sem sair do raio", () => {
+  const { engine, task, uplink } = fixture();
+  engine.registerDevice({ id: secondDevice, name: "Segundo", source: "real", devEui: secondEui }, "Operador");
+  const first = task("T-1", north(0));
+  const second = task("T-2", north(25));
+  uplink(1000, north(10));
+  uplink(2000, { deviceId: secondDevice, devEui: secondEui, ...north(-40) });
+  engine.associateWearables(start + 17000);
+  assert.equal(first.deviceId, secondDevice);
+  assert.equal(second.deviceId, real);
+});
+
+test("duas combinações empatadas são confirmadas sem reutilizar um wearable", () => {
+  const { engine, task, uplink } = fixture();
+  engine.registerDevice({ id: secondDevice, name: "Segundo", source: "real", devEui: secondEui }, "Operador");
+  const first = task("T-1");
+  const second = task("T-2");
+  uplink(1000, north(5));
+  uplink(2000, { deviceId: secondDevice, devEui: secondEui, ...north(10) });
+  engine.associateWearables(start + 17000);
+  assert.equal(first.associationStatus, "ambiguous");
+  assert.equal(second.associationStatus, "ambiguous");
+  assert.equal(first.associationCandidates.length, 2);
+  assert.equal(second.associationCandidates.length, 2);
+  engine.assignAmbiguousWearable(first.id, secondDevice, "Operadora", start + 18000);
+  assert.deepEqual(second.associationCandidates.map(({ deviceId }) => deviceId), [real]);
+  assert.throws(() => engine.assignAmbiguousWearable(second.id, secondDevice, "Operadora", start + 19000), { status: 409 });
+  engine.assignAmbiguousWearable(second.id, real, "Operadora", start + 20000);
+  assert.equal(first.deviceId, secondDevice);
+  assert.equal(second.deviceId, real);
 });
 
 test("o prazo cria um único alerta sem equipamento mesmo com o simulador parado", () => {

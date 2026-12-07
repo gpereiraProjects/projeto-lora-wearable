@@ -52,11 +52,16 @@ void iniciar(const Opcoes& opcoes = {});
  */
 void atualizar(uint32_t agora, uint32_t periodoSinalMs = configuracao::PERIODO_SINAL_MS);
 
-/** Aplica RESET_NORMAL recebido em Class C; false se não houver emergência latched. */
+/** Enfileira RESET_NORMAL para o loopTask; true significa pedido aceite, nao reposicao aplicada. */
 bool comandoResetNormalRecebido();
 
-/** Repõe a emergência localmente no ensaio, sem emitir confirmação de downlink. */
-bool reporEmergenciaLocalmente();
+/** O radio publica apenas ACK de eventos duraveis; o loopTask atualiza a NVS. */
+bool notificarEntregaConfirmada(TipoEvento tipo, uint32_t id);
+uint32_t totalDescartesLocais();
+uint32_t totalReposicoesRetidas();
+
+/** Lê RESET_NORMAL terminado por CR ou LF na consola USB. Devolve true se repôs uma emergência. */
+bool lerComandoResetSerie();
 
 /** Devolve a apresentação atual após atualizar o gestor de eventos. */
 EstadoEcran obterEstadoEcran(uint32_t agora);

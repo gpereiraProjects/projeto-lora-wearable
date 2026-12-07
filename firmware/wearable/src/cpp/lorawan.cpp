@@ -5,8 +5,15 @@
 #include "../headers/events.h"
 #include "../headers/gps.h"
 #include "../headers/payload.h"
+#include "../headers/delivery.h"
+#include <atomic>
+#include <esp_timer.h>
+#include <esp_system.h>
+#include <esp_random.h>
+#include "../headers/network_policy.h"
 
 #include <Preferences.h>
+#include "../headers/log.h"
 #include <RadioLib.h>
 #include <SPI.h>
 #include <esp_idf_version.h>
@@ -18,25 +25,116 @@
 
 #include "../headers/credentials.h"
 
+static_assert(portTICK_PERIOD_MS == 1, "A espera RadioLib requer tick FreeRTOS de 1 ms");
+
 namespace {
 
-SX1276 radio = new Module(configuracao::PINO_LORA_CS,
-                          configuracao::PINO_LORA_DIO0,
-                          configuracao::PINO_LORA_RESET,
-                          configuracao::PINO_LORA_DIO1);
+TaskHandle_t referenciaTarefa = nullptr;
+politicaRede::Orcamento orcamento;
+bool falhaOrcamento = false;
+uint32_t confirmadosJanela = 0;
+int64_t fimQuotaUs = 0;
+uint32_t esperarAcks() {
+  if (configuracao::DEMONSTRACAO) return 0;
+  const int64_t agora = esp_timer_get_time();
+  if (agora >= fimQuotaUs) { confirmadosJanela = 0; fimQuotaUs = agora + INT64_C(86400000000); }
+  return confirmadosJanela < 10 ? 0 : (uint32_t)((fimQuotaUs - agora + 999) / 1000);
+}
+uint32_t (*estimarToa)(size_t) = nullptr;
+
+// RadioLib 8 pode repetir NbTrans dentro de sendReceive(). O gate fisico evita
+// que essas repeticoes escapem ao timeUntilUplink() verificado pela aplicacao.
+class RadioRegulado : public SX1276 {
+  bool tx = false;
+  uint32_t intervalo = 0;
+public:
+  using SX1276::SX1276;
+  int16_t stageMode(RadioModeType_t modo, RadioModeConfig_t* cfg) override {
+    tx = modo == RADIOLIB_RADIO_MODE_TX;
+    if (tx) {
+      if (orcamento.restante(esp_timer_get_time())) return RADIOLIB_ERR_UPLINK_UNAVAILABLE;
+      const bool confirmado = cfg->transmit.data && (cfg->transmit.data[0] & 0xE0) == 0x80;
+      if (confirmado && esperarAcks()) return RADIOLIB_ERR_UPLINK_UNAVAILABLE;
+      intervalo = politicaRede::intervaloAirtime(estimarToa(cfg->transmit.len));
+      Preferences nvs;
+      // Reservar ANTES de TX: reboot reimpoe todo o intervalo, conservadoramente.
+      if (!nvs.begin("lorawan", false)) { falhaOrcamento = true; return -32000; }
+      bool ok = nvs.putUInt("airtime_wait", intervalo) == sizeof(intervalo);
+      if (confirmado && !configuracao::DEMONSTRACAO) {
+        ++confirmadosJanela;
+        ok &= nvs.putUInt("ack_count", confirmadosJanela) == sizeof(confirmadosJanela);
+      }
+      nvs.end();
+      if (!ok) { falhaOrcamento = true; return -32000; }
+    }
+    return SX1276::stageMode(modo, cfg);
+  }
+  int16_t launchMode() override {
+    if (tx && orcamento.restante(esp_timer_get_time())) return RADIOLIB_ERR_UPLINK_UNAVAILABLE;
+    const int16_t resultado = SX1276::launchMode();
+    if (tx && resultado == RADIOLIB_ERR_NONE) orcamento.reservar(esp_timer_get_time(), intervalo);
+    return resultado;
+  }
+};
+
+Module moduloRadio(configuracao::PINO_LORA_CS,
+                   configuracao::PINO_LORA_DIO0,
+                   configuracao::PINO_LORA_RESET,
+                   configuracao::PINO_LORA_DIO1);
+RadioRegulado radio(&moduloRadio);
 const LoRaWANBand_t regiao = EU868;
-LoRaWANNode noLoRaWAN(&radio, &regiao, 0);
+class RedeRegulada : public LoRaWANNode {
+public:
+  using LoRaWANNode::LoRaWANNode;
+  uint32_t estimar(size_t tamanho) {
+    const auto& d = band->dataRates[channels[RADIOLIB_LORAWAN_UPLINK].dr];
+    return (phyLayer->calculateTimeOnAir(d.modem, d.dr, d.pc, tamanho) + 999) / 1000;
+  }
+};
+RedeRegulada noLoRaWAN(&radio, &regiao, 0);
+
+void esperarRadio(RadioLibTime_t ms) {
+  // RadioLib poe o SX1276 em sleep nas esperas SEM IRQ. Em TX/RX devemos
+  // regressar logo que DIO0/DIO1 suba, ou o timestamp TX/RX ficaria atrasado.
+  // SleepCb_t nao recebe wfi na RadioLib 8.0.0: uma leitura distingue as duas
+  // esperas. Usar a API publica de Module; SX127x::getMod() e protected.
+  // Ler so uma vez, fora do ciclo, para nao acrescentar SPI a cada tick.
+  const int16_t modo = moduloRadio.SPIgetRegValue(RADIOLIB_SX127X_REG_OP_MODE, 2, 0);
+  // TX/RX pode ja ter terminado e voltado a standby antes desta leitura.
+  // So sleep (usado pela RadioLib em !wfi) permite ignorar DIO pendente.
+  const bool irq = modo > RADIOLIB_SX127X_SLEEP;
+  const int64_t fim = esp_timer_get_time() + (int64_t)ms * 1000;
+  for (;;) {
+    if (irq && (digitalRead(configuracao::PINO_LORA_DIO0) || digitalRead(configuracao::PINO_LORA_DIO1))) return;
+    const int64_t falta = fim - esp_timer_get_time();
+    if (falta <= 0) return;
+    if (falta > 2000) {
+      const uint32_t espera = irq ? 1 : (uint32_t)(falta / 1000 - 2);
+      vTaskDelay(std::max(TickType_t(1), pdMS_TO_TICKS(espera)));
+    } else delayMicroseconds((uint32_t)std::min(falta, int64_t(500)));
+  }
+}
+
+uint32_t esperarAirtime(bool confirmado = false) {
+  return std::max(std::max((uint32_t)noLoRaWAN.timeUntilUplink(),
+                          orcamento.restante(esp_timer_get_time())), confirmado ? esperarAcks() : 0U);
+}
 
 QueueHandle_t filaEmergencia = nullptr;
+QueueHandle_t filaConfirmacao = nullptr;
 QueueHandle_t filaCancelamento = nullptr;
 QueueHandle_t filaSinalPeriodico = nullptr;
-volatile bool sessaoAtiva = false;
-volatile bool emergenciaSolicitada = false;
-volatile bool uplinkConfirmadoPelaRede = false;
-volatile int16_t codigoErro = 0;
-volatile uint32_t envios = 0;
+std::atomic<bool> sessaoAtiva{false};
+std::atomic<bool> emergenciaSolicitada{false};
+std::atomic<bool> uplinkConfirmadoPelaRede{false};
+std::atomic<int16_t> codigoErro{0};
+std::atomic<uint32_t> envios{0};
 bool gravacaoPersistenciaOk = true;
 bool diagnosticoUplinkAtivo = false;
+std::atomic<uint32_t> recusasEmergencia{0};
+std::atomic<uint32_t> recusasConfirmacao{0};
+std::atomic<uint32_t> recusasCancelamento{0};
+std::atomic<uint32_t> heartbeatsSubstituidos{0};
 
 /**
  * @brief Dá margem ao watchdog para uma operação síncrona de receção LoRaWAN.
@@ -67,7 +165,7 @@ bool configurarWatchdogRadio() {
   }
 #endif
   if (resultado != ESP_OK) {
-    Serial.printf("Task WDT config failed: %d\n", (int)resultado);
+    logSeguro("Task WDT config failed: %d\n", (int)resultado);
     return false;
   }
   return true;
@@ -174,24 +272,22 @@ bool configurarPersistencia() {
 
   int16_t resultado = noLoRaWAN.loadBuffers();
   if (resultado != RADIOLIB_ERR_NONE) {
-    Serial.printf("NVS: restauracao LoRaWAN falhou: %d; join bloqueado\n", resultado);
+    logSeguro("NVS: restauracao LoRaWAN falhou: %d; join bloqueado\n", resultado);
     return false;
   }
   return true;
 }
 
-/**
- * @brief Obtém, sem bloquear, o próximo evento na ordem de prioridade.
- * @param evento Referência preenchida com o evento removido da fila.
- * @return true se uma fila continha um evento; false se todas estavam vazias.
- * @details Consulta primeiro emergência, depois cancelamento e finalmente heartbeat;
- * operações não bloqueantes permitem à tarefa LoRaWAN continuar o ciclo de adesão.
- * @note Utilizada exclusivamente pela tarefa() de rádio.
- */
-bool retirarProximo(Evento& evento) {
-  return xQueueReceive(filaEmergencia, &evento, 0) == pdTRUE ||
-         xQueueReceive(filaCancelamento, &evento, 0) == pdTRUE ||
-         xQueueReceive(filaSinalPeriodico, &evento, 0) == pdTRUE;
+// So a tarefa LoRaWAN possui estes pendentes. Nao ha um slot "adiado" global.
+void preencherPendentes(std::array<entregas::PendenteRadio, entregas::TOTAL_CLASSES>& pendentes) {
+  const QueueHandle_t filas[] = {filaEmergencia, filaConfirmacao, filaCancelamento, filaSinalPeriodico};
+  for (size_t i = 0; i < pendentes.size(); ++i) {
+    auto& p = pendentes[i];
+    if (!p.ocupado && xQueueReceive(filas[i], &p.evento, 0) == pdTRUE) {
+      p.ocupado = true;
+      p.tentou = p.ackRecebido = false;
+    }
+  }
 }
 
 void registarTentativaUplink(const Evento& evento, const uint8_t bytes[cargaUtil::COMPRIMENTO]) {
@@ -202,7 +298,7 @@ void registarTentativaUplink(const Evento& evento, const uint8_t bytes[cargaUtil
     hex[2 * i + 1] = digitos[bytes[i] & 0x0F];
   }
 
-  Serial.printf("Uplink tentativa fport=%u sonda=%u tipo=%u causa=%u id=%lu "
+  logSeguro("Uplink tentativa fport=%u sonda=%u tipo=%u causa=%u id=%lu "
                 "bpm=%u bpm_ref=%u lat_e6=%ld lon_e6=%ld payload_hex=%s\n",
                 (unsigned)configuracao::PORTA_APLICACAO, (unsigned)evento.verificarComunicacao,
                 (unsigned)evento.tipo, (unsigned)evento.causa, (unsigned long)evento.identificador,
@@ -225,6 +321,13 @@ void registarTentativaUplink(const Evento& evento, const uint8_t bytes[cargaUtil
  * @note Criada por lorawan::iniciar() no núcleo 0; aceitação local do rádio não equivale
  * a confirmação de receção pela TTN.
  */
+[[noreturn]] void pararRadio() {
+  sessaoAtiva = false;
+  uplinkConfirmadoPelaRede = false;
+  // Manter o handle valido: produtores/diagnostico podem ainda referenciar esta tarefa.
+  for (;;) ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+}
+
 void tarefa(void*) {
   SPI.begin(configuracao::PINO_LORA_SCK, configuracao::PINO_LORA_MISO,
             configuracao::PINO_LORA_MOSI, configuracao::PINO_LORA_CS);
@@ -232,52 +335,82 @@ void tarefa(void*) {
   configuracaoRadio.frequency = RADIOLIB_UNIT_MEGA(868);
   codigoErro = radio.begin(configuracaoRadio);
   if (codigoErro != RADIOLIB_ERR_NONE) {
-    Serial.printf("Radio init: %d\n", codigoErro);
-    vTaskDelete(nullptr);
+    logSeguro("Radio init: %d\n", codigoErro.load());
+    pararRadio();
   }
 
   codigoErro = noLoRaWAN.beginOTAA(TTN_JOIN_EUI, TTN_DEV_EUI, nullptr, TTN_APP_KEY);
   if (codigoErro != RADIOLIB_ERR_NONE || !configurarPersistencia()) {
+    if (codigoErro.load() == RADIOLIB_ERR_NONE) codigoErro = -32000;
     Serial.println("OTAA/NVS init failed; join stopped to protect DevNonce");
-    vTaskDelete(nullptr);
+    pararRadio();
   }
 
-  uint32_t proximaAdesao = 0;
-  uint32_t ultimaTentativa = 0;
+  estimarToa = [](size_t tamanho) { return noLoRaWAN.estimar(tamanho); };
+  noLoRaWAN.setSleepFunction(esperarRadio);
+  noLoRaWAN.setDutyCycle(true, configuracao::AIRTIME_EU868_MS_HORA);
+  Preferences tempoRadio;
+  if (!tempoRadio.begin("lorawan", true)) { pararRadio(); return; }
+  const uint32_t intervaloGuardado = tempoRadio.getUInt("airtime_wait", 0);
+  confirmadosJanela = tempoRadio.getUInt("ack_count", 0);
+  fimQuotaUs = esp_timer_get_time() + INT64_C(86400000000);
+  tempoRadio.end();
+  orcamento.reservar(esp_timer_get_time(), intervaloGuardado);
+  uint32_t proximaAdesao = millis();
   uint8_t falhasAdesao = 0;
   bool adesaoTentada = false;
-  Evento pendente;
-  Evento adiado;
-  bool temPendente = false;
-  bool temAdiado = false;
+  std::array<entregas::PendenteRadio, entregas::TOTAL_CLASSES> pendentes{};
   bool classeCAtiva = false;
+  bool classeTentada = false;
+  bool classeDesejadaAnterior = false;
+  uint32_t ultimaTentativaClasse = 0;
+  constexpr uint8_t MAX_TENTATIVAS_SONDA_EM_EMERGENCIA = 3;
+  uint8_t tentativasSonda = 0;
+  uint8_t payloadDownlink[RADIOLIB_LORAWAN_MAX_PAYLOAD_SIZE + 1];
+  auto processarDownlink = [&](int16_t rececao, const LoRaWANEvent_t& eventoDownlink,
+                              size_t tamanhoDownlink) {
+    static const char resetNormal[] = "RESET_NORMAL";
+    if (rececao <= 0 || eventoDownlink.fPort != configuracao::PORTA_COMANDOS ||
+        tamanhoDownlink != sizeof(resetNormal) - 1 ||
+        memcmp(payloadDownlink, resetNormal, sizeof(resetNormal) - 1) != 0) {
+      return false;
+    }
+
+    const bool aceite = eventos::comandoResetNormalRecebido();
+    Serial.println(aceite ? "RESET_NORMAL queued for owner" : "RESET_NORMAL has no matching local state");
+    return aceite;
+  };
 
   for (;;) {
     uint32_t agora = millis();
 
+    if (sessaoAtiva.load() && !noLoRaWAN.isActivated()) {
+      sessaoAtiva = false; uplinkConfirmadoPelaRede = false;
+      classeCAtiva = false; adesaoTentada = false;
+      proximaAdesao = agora;
+    }
     if (!sessaoAtiva) {
-      if (!adesaoTentada || (int32_t)(agora - proximaAdesao) >= 0) {
+      if ((!adesaoTentada || (int32_t)(agora - proximaAdesao) >= 0) && !esperarAirtime()) {
         adesaoTentada = true;
         LoRaWANJoinEvent_t adesao{};
         int16_t resultado = noLoRaWAN.activateOTAA(&adesao);
 
-        if (!gravacaoPersistenciaOk) {
+        if (!gravacaoPersistenciaOk || falhaOrcamento) {
           codigoErro = -32000;
           Serial.println("LoRaWAN NVS write failed; join stopped");
-          vTaskDelete(nullptr);
+          pararRadio();
         }
 
         if (resultado == RADIOLIB_LORAWAN_NEW_SESSION) {
           sessaoAtiva = true;
+          falhasAdesao = 0;
           codigoErro = 0;
-          Serial.printf("OTAA joined: nova sessao DevAddr=%08lX DevNonce=%u\n",
+          logSeguro("OTAA joined: nova sessao DevAddr=%08lX DevNonce=%u\n",
                         (unsigned long)noLoRaWAN.getDevAddr(), (unsigned)adesao.devNonce);
         } else {
           codigoErro = resultado;
-          Serial.printf("OTAA failed: %d\n", resultado);
-          uint32_t espera =
-              configuracao::REPETIR_ADESAO_MS << min(falhasAdesao, (uint8_t)5);
-          proximaAdesao = millis() + min(espera, configuracao::REPETIR_ADESAO_MAX_MS);
+          logSeguro("OTAA failed: %d\n", resultado);
+          proximaAdesao = millis() + politicaRede::backoffJoin(falhasAdesao, esp_random());
           if (falhasAdesao < 5) {
             ++falhasAdesao;
           }
@@ -285,139 +418,154 @@ void tarefa(void*) {
       }
     } else {
       bool querClasseC = emergenciaSolicitada;
-      if (querClasseC != classeCAtiva) {
+      if (querClasseC != classeDesejadaAnterior) { classeTentada = false; classeDesejadaAnterior = querClasseC; }
+      if (querClasseC != classeCAtiva && (!classeTentada || agora - ultimaTentativaClasse >= 60000)) {
+        classeTentada = true;
+        ultimaTentativaClasse = agora;
         int16_t resultadoClasse = noLoRaWAN.setClass(
             querClasseC ? RADIOLIB_LORAWAN_CLASS_C : RADIOLIB_LORAWAN_CLASS_A);
         if (resultadoClasse == RADIOLIB_ERR_NONE) {
           classeCAtiva = querClasseC;
           Serial.println(classeCAtiva ? "Emergency: Class C active" : "Normal: Class A active");
         } else {
-          Serial.printf("LoRaWAN class switch failed: %d\n", resultadoClasse);
+          logSeguro("LoRaWAN class switch failed: %d\n", resultadoClasse);
         }
       }
 
       if (classeCAtiva) {
-        uint8_t payloadDownlink[64] = {};
         size_t tamanhoDownlink = sizeof(payloadDownlink);
         LoRaWANEvent_t eventoDownlink = {};
         int16_t rececao = noLoRaWAN.getDownlinkClassC(
             payloadDownlink, &tamanhoDownlink, &eventoDownlink);
-        static const uint8_t resetNormal[] = "RESET_NORMAL";
-        if (rececao > 0 && eventoDownlink.fPort == configuracao::PORTA_COMANDOS &&
-            tamanhoDownlink == sizeof(resetNormal) - 1 &&
-            memcmp(payloadDownlink, resetNormal, sizeof(resetNormal) - 1) == 0) {
-          Serial.println("Received RESET_NORMAL downlink");
-          if (eventos::comandoResetNormalRecebido()) {
-            emergenciaSolicitada = false;
-            int16_t resultadoClasse = noLoRaWAN.setClass(RADIOLIB_LORAWAN_CLASS_A);
-            if (resultadoClasse == RADIOLIB_ERR_NONE) {
-              classeCAtiva = false;
-              Serial.println("RESET_NORMAL: Class A restored");
-            } else {
-              codigoErro = resultadoClasse;
-              Serial.printf("Class A restore failed: %d\n", resultadoClasse);
-            }
-          }
-        }
+        processarDownlink(rececao, eventoDownlink, tamanhoDownlink);
       }
 
-      if (!temPendente && temAdiado) {
-        pendente = adiado;
-        temPendente = true;
-        temAdiado = false;
+      // Um ACK e comunicado ao proprietario antes de libertar o slot. Se a mailbox
+      // estiver cheia, conservar o resultado e tentar publicar no polling seguinte.
+      for (auto& p : pendentes) {
+        if (p.ocupado && p.ackRecebido &&
+            eventos::notificarEntregaConfirmada(p.evento.tipo, p.evento.identificador)) p = {};
       }
-      if (!temPendente) {
-        temPendente = retirarProximo(pendente);
-      }
-
-      // Uma emergência nova ultrapassa um cancelamento ou heartbeat em espera.
-      if (temPendente && !temAdiado &&
-          pendente.tipo != TipoEvento::AlarmeAutomatico &&
-          pendente.tipo != TipoEvento::SosManual) {
-        Evento urgente;
-        if (xQueueReceive(filaEmergencia, &urgente, 0) == pdTRUE ||
-            (pendente.tipo == TipoEvento::SinalPeriodico &&
-             xQueueReceive(filaCancelamento, &urgente, 0) == pdTRUE)) {
-          adiado = pendente;
-          temAdiado = true;
-          pendente = urgente;
-          ultimaTentativa = 0;
-        }
-      }
-
-      if (temPendente &&
-          (!ultimaTentativa || agora - ultimaTentativa >= configuracao::REPETIR_ENVIO_MS)) {
+      preencherPendentes(pendentes);
+      std::array<uint32_t, entregas::TOTAL_CLASSES> indisponivel{};
+      for (size_t i = 0; i < pendentes.size(); ++i)
+        if (pendentes[i].ocupado)
+          indisponivel[i] = esperarAirtime(entregas::duravel(pendentes[i].evento.tipo) ||
+                                         pendentes[i].evento.verificarComunicacao);
+      const int indice = entregas::selecionar(pendentes, millis(), configuracao::REPETIR_ENVIO_MS, indisponivel);
+      if (indice >= 0 && !esperarAirtime(entregas::duravel(pendentes[indice].evento.tipo) ||
+                                       pendentes[indice].evento.verificarComunicacao)) {
+        auto& envio = pendentes[indice];
+        Evento& pendente = envio.evento;
         if (pendente.tipo == TipoEvento::SinalPeriodico) {
-          pendente.ocorreuMs = millis();
           pendente.gps = sensorGps::obterLeitura();
+          pendente.ocorreuMs = millis();
           pendente.instanteUtc = pendente.gps.horaValida ? pendente.gps.instanteUtc : 0;
         }
-
         if (pendente.tipo != TipoEvento::Cancelamento) {
-          LeituraEcg coracao = ecg::obterLeitura();
+          const LeituraEcg coracao = ecg::obterLeitura();
           pendente.bpm = ecg::mediaBpm();
-          pendente.bpmValido = pendente.bpm != 0 && coracao.sinalValido;
           pendente.bpmReferencia = coracao.bpmReferencia;
+          pendente.bpmValido = coracao.sinalValido && coracao.bpmValido &&
+              pendente.bpm >= 1 && pendente.bpm <= 250 &&
+              pendente.bpmReferencia >= 1 && pendente.bpmReferencia <= 250;
+          if (!pendente.bpmValido) pendente.bpm = pendente.bpmReferencia = 0;
         }
 
         uint8_t bytes[cargaUtil::COMPRIMENTO];
         cargaUtil::codificar(pendente, bytes);
-        if (diagnosticoUplinkAtivo) {
-          registarTentativaUplink(pendente, bytes);
-        }
+        if (diagnosticoUplinkAtivo) registarTentativaUplink(pendente, bytes);
+        const bool critico = entregas::duravel(pendente.tipo);
+        const bool pedirAck = critico || pendente.verificarComunicacao;
+        size_t tamanhoDownlink = 0;
         LoRaWANEvent_t detalhesDownlink = {};
         if (pendente.verificarComunicacao) {
+          ++tentativasSonda;
           Serial.println("Starting confirmed LoRaWAN connectivity probe");
         }
-        int16_t resultado =
-            noLoRaWAN.sendReceive(bytes, sizeof(bytes), configuracao::PORTA_APLICACAO,
-                                  pendente.verificarComunicacao, nullptr,
-                                  &detalhesDownlink);
-
-        if (!gravacaoPersistenciaOk) {
+        const int16_t resultado = noLoRaWAN.sendReceive(
+            bytes, sizeof(bytes), configuracao::PORTA_APLICACAO, payloadDownlink,
+            &tamanhoDownlink, pedirAck, nullptr, &detalhesDownlink);
+        if (!gravacaoPersistenciaOk || falhaOrcamento) {
           codigoErro = -32000;
           Serial.println("LoRaWAN NVS write failed; uplinks stopped");
-          vTaskDelete(nullptr);
+          pararRadio();
         }
-
-        if (pendente.verificarComunicacao) {
-          bool confirmado = resultado > RADIOLIB_ERR_NONE && detalhesDownlink.confirming;
-          if (confirmado) {
-            uplinkConfirmadoPelaRede = true;
-            codigoErro = 0;
-            Serial.println("Connectivity probe acknowledged by network");
-          } else {
-            codigoErro = resultado;
-            Serial.printf("Connectivity probe not confirmed: result=%d downlink_ack=%d\n",
-                          resultado, detalhesDownlink.confirming ? 1 : 0);
-          }
-          if (resultado >= RADIOLIB_ERR_NONE) {
-            ++envios;
-            if (pendente.tipo != TipoEvento::Cancelamento) {
-              ecg::limparMediaBpm();
-            }
-          }
-          temPendente = false;
-          ultimaTentativa = 0;
-        } else if (resultado >= RADIOLIB_ERR_NONE) {
-          if (pendente.tipo != TipoEvento::Cancelamento) {
-            ecg::limparMediaBpm();
-          }
+        processarDownlink(resultado, detalhesDownlink, tamanhoDownlink);
+        if (resultado == RADIOLIB_ERR_NETWORK_NOT_JOINED || !noLoRaWAN.isActivated()) {
+          sessaoAtiva = false; uplinkConfirmadoPelaRede = false;
+          classeCAtiva = false; adesaoTentada = false; proximaAdesao = millis();
+        }
+        const bool confirmado = resultado > RADIOLIB_ERR_NONE && detalhesDownlink.confirming;
+        if (resultado >= RADIOLIB_ERR_NONE) {
           ++envios;
-          temPendente = false;
-          ultimaTentativa = 0;
+          if (pendente.tipo != TipoEvento::Cancelamento) ecg::limparMediaBpm();
+        }
+        if (confirmado && pendente.verificarComunicacao) uplinkConfirmadoPelaRede = true;
+        if (critico && confirmado) {
           codigoErro = 0;
-          Serial.printf("Uplink type=%u id=%lu\n",
-                        (unsigned)pendente.tipo, (unsigned long)pendente.identificador);
+          logSeguro("Uplink acknowledged type=%u id=%lu\n", (unsigned)pendente.tipo,
+                        (unsigned long)pendente.identificador);
+          envio.ackRecebido = true;
+          if (eventos::notificarEntregaConfirmada(pendente.tipo, pendente.identificador)) envio = {};
+        } else if (pendente.verificarComunicacao) {
+          logSeguro("Connectivity probe result=%d downlink_ack=%d\n",
+                        resultado, confirmado ? 1 : 0);
+          codigoErro = confirmado ? 0 : resultado;
+          const bool repetir = !confirmado && emergenciaSolicitada.load() &&
+              tentativasSonda < MAX_TENTATIVAS_SONDA_EM_EMERGENCIA;
+          if (repetir) {
+            envio.tentou = true;
+            envio.ultimaTentativa = millis();
+          } else envio = {};
+        } else if (!critico && resultado >= RADIOLIB_ERR_NONE) {
+          codigoErro = 0;
+          logSeguro("Uplink type=%u id=%lu\n", (unsigned)pendente.tipo,
+                        (unsigned long)pendente.identificador);
+          envio = {};
         } else {
-          codigoErro = resultado;
-          ultimaTentativa = millis();
-          Serial.printf("Uplink failed: %d\n", resultado);
+          codigoErro = resultado < 0 ? resultado : RADIOLIB_ERR_RX_TIMEOUT;
+          envio.tentou = resultado != RADIOLIB_ERR_UPLINK_UNAVAILABLE || noLoRaWAN.getLastToA() > 0;
+          envio.esperaRetry = politicaRede::backoffEnvio(envio.falhas);
+          if (envio.falhas < 5 && envio.tentou) ++envio.falhas;
+          envio.ultimaTentativa = millis();
+          logSeguro("Uplink retained: result=%d ack=%d\n", resultado, confirmado ? 1 : 0);
         }
       }
     }
 
-    vTaskDelay(pdMS_TO_TICKS(emergenciaSolicitada ? 20 : 50));
+    uint32_t espera = UINT32_MAX;
+    const uint32_t instante = millis();
+    const uint32_t airtime = esperarAirtime();
+    if (!sessaoAtiva.load()) {
+      const int32_t falta = (int32_t)(proximaAdesao - instante);
+      espera = std::max(airtime, falta > 0 && adesaoTentada ? (uint32_t)falta : 0U);
+    } else {
+      for (size_t i = 0; i < pendentes.size(); ++i) {
+        const auto& p = pendentes[i];
+        if (!p.ocupado) continue;
+        if (p.ackRecebido) { espera = std::min(espera, uint32_t(20)); continue; }
+        const uint32_t periodo = p.esperaRetry ? p.esperaRetry : configuracao::REPETIR_ENVIO_MS;
+        const uint32_t passou = instante - p.ultimaTentativa;
+        const uint32_t retry = p.tentou && passou < periodo ? periodo - passou : 0;
+        const bool confirmado = entregas::duravel(p.evento.tipo) || p.evento.verificarComunicacao;
+        espera = std::min(espera, std::max(retry, esperarAirtime(confirmado)));
+        if (i == 0) break; // Mantem a precedencia absoluta das emergencias da Fase 1.
+      }
+      if (classeCAtiva) espera = std::min(espera, configuracao::POLLING_CLASSE_C_MS);
+      if (emergenciaSolicitada.load() != classeCAtiva) {
+        const uint32_t passou = instante - ultimaTentativaClasse;
+        espera = std::min(espera, classeTentada && passou < 60000 ? 60000 - passou : 0U);
+      }
+      if (uxQueueMessagesWaiting(filaEmergencia) || uxQueueMessagesWaiting(filaConfirmacao) ||
+          uxQueueMessagesWaiting(filaCancelamento) || uxQueueMessagesWaiting(filaSinalPeriodico)) {
+        // So acordar de imediato se houver um slot livre para drenar a fila.
+        const QueueHandle_t filas[] = {filaEmergencia, filaConfirmacao, filaCancelamento, filaSinalPeriodico};
+        for (size_t i = 0; i < pendentes.size(); ++i)
+          if (!pendentes[i].ocupado && uxQueueMessagesWaiting(filas[i])) espera = 0;
+      }
+    }
+    ulTaskNotifyTake(pdTRUE, espera == UINT32_MAX ? portMAX_DELAY : pdMS_TO_TICKS(espera));
   }
 }
 
@@ -429,8 +577,8 @@ namespace lorawan {
  * @brief Cria as filas de eventos e inicia a tarefa LoRaWAN.
  * @param diagnosticoUplink Ativa o registo do payload antes de o enviar.
  * @return true se todas as filas e a tarefa foram criadas; false em qualquer falha.
- * @details Cria fila de emergência (capacidade 8), cancelamento (8) e heartbeat (1,
- * overwrite), depois lança tarefa() com stack, prioridade e núcleo configurados.
+ * @details Filas separadas: emergencia (8), confirmacao reset (8), cancelamento (8),
+ * heartbeat (1, overwrite). Mantem stack, prioridade e afinidade; bloqueia em notificacao sem trabalho.
  * @note Chamada por eventos::iniciar() no arranque.
  */
 bool iniciar(bool diagnosticoUplink) {
@@ -440,15 +588,17 @@ bool iniciar(bool diagnosticoUplink) {
   }
 
   filaEmergencia = xQueueCreate(8, sizeof(Evento));
+  filaConfirmacao = xQueueCreate(8, sizeof(Evento));
   filaCancelamento = xQueueCreate(8, sizeof(Evento));
   filaSinalPeriodico = xQueueCreate(1, sizeof(Evento));
-  if (!filaEmergencia || !filaCancelamento || !filaSinalPeriodico) {
-    return false;
-  }
-
-  return xTaskCreatePinnedToCore(tarefa, "LoRaWAN", configuracao::PILHA_REDE_BYTES,
-                                 nullptr, configuracao::PRIORIDADE_REDE, nullptr,
-                                 0) == pdPASS;
+  if (filaEmergencia && filaConfirmacao && filaCancelamento && filaSinalPeriodico &&
+      xTaskCreatePinnedToCore(tarefa, "LoRaWAN", configuracao::PILHA_REDE_BYTES,
+          nullptr, configuracao::PRIORIDADE_REDE, &referenciaTarefa, 0) == pdPASS) return true;
+  for (auto fila : {filaEmergencia, filaConfirmacao, filaCancelamento, filaSinalPeriodico})
+    if (fila) vQueueDelete(fila);
+  filaEmergencia = filaConfirmacao = filaCancelamento = filaSinalPeriodico = nullptr;
+  referenciaTarefa = nullptr;
+  return false;
 }
 
 /**
@@ -461,19 +611,36 @@ bool iniciar(bool diagnosticoUplink) {
  * @note Chamada por eventos::atualizar() e pelos caminhos de retry locais.
  */
 bool enfileirar(const Evento& evento) {
-  if (!filaEmergencia || !filaCancelamento || !filaSinalPeriodico) {
+  if ((uint8_t)evento.tipo < 1 || (uint8_t)evento.tipo > 5) return false;
+  if (!filaEmergencia || !filaConfirmacao || !filaCancelamento || !filaSinalPeriodico) {
     return false;
   }
   if (evento.tipo == TipoEvento::SinalPeriodico) {
-    return xQueueOverwrite(filaSinalPeriodico, &evento) == pdPASS;
+    Evento substituido;
+    if (xQueueReceive(filaSinalPeriodico, &substituido, 0) == pdTRUE) ++heartbeatsSubstituidos;
+    const bool ok = xQueueOverwrite(filaSinalPeriodico, &evento) == pdPASS;
+    if (ok && referenciaTarefa) xTaskNotifyGive(referenciaTarefa);
+    return ok;
   }
 
-  QueueHandle_t fila =
-      evento.tipo == TipoEvento::Cancelamento ? filaCancelamento : filaEmergencia;
-  return xQueueSend(fila, &evento, 0) == pdPASS;
+  // Filas distintas: um cancelamento/reset nunca ocupa capacidade de emergencia.
+  const size_t prioridade = entregas::classe(evento.tipo);
+  const QueueHandle_t filas[] = {filaEmergencia, filaConfirmacao, filaCancelamento};
+  if (xQueueSend(filas[prioridade], &evento, 0) == pdPASS) {
+    if (referenciaTarefa) xTaskNotifyGive(referenciaTarefa);
+    return true;
+  }
+  if (prioridade == 0) ++recusasEmergencia;
+  else if (prioridade == 1) ++recusasConfirmacao;
+  else ++recusasCancelamento;
+  // false conserva o evento na outbox duravel (ou no retry local do gestor).
+  return false;
 }
 
-void definirEmergencia(bool ativa) { emergenciaSolicitada = ativa; }
+void definirEmergencia(bool ativa) {
+  emergenciaSolicitada = ativa;
+  if (referenciaTarefa) xTaskNotifyGive(referenciaTarefa);
+}
 
 /**
  * @brief Consulta se a tarefa LoRaWAN estabeleceu uma sessão neste arranque.
@@ -516,7 +683,14 @@ int16_t ultimoErro() {
  * @note Função de consulta pública para diagnóstico/telemetria local.
  */
 uint32_t totalEnviados() {
-  return envios;
+  return envios.load();
 }
+
+EstatisticasFilas obterEstatisticasFilas() {
+  return {recusasEmergencia.load(), recusasConfirmacao.load(), recusasCancelamento.load(),
+          heartbeatsSubstituidos.load()};
+}
+
+uint32_t margemPilha() { return referenciaTarefa ? uxTaskGetStackHighWaterMark(referenciaTarefa) : 0; }
 
 }  // namespace lorawan
