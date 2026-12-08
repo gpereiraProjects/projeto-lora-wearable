@@ -1,0 +1,5 @@
+#pragma once
+// Independent NumPy/sklearn reference: first impact window of fall__ana__20261202_163200.csv.
+// See docs/audits/fall-model-2026-12-08/results.json for source hashes and versions.
+constexpr float FEATURES_GOLDEN[19] = {1.0318729607e+00f,4.9863285975e-01f,3.5197444012e+00f,1.0343969257e-01f,3.4163047087e+00f,2.0759763968e-01f,3.4163047087e+02f,1.2086736676e+01f,1.8293478807e-01f,1.0242183374e+00f,3.0628850000e-01f,-4.3445750000e-01f,-7.6245550000e-01f,2.5404553454e-01f,4.0228386886e-01f,4.7235657831e-01f,4.1354600000e-01f,-6.2738400000e-01f,-6.5549600000e-01f};
+constexpr float PROBABILIDADE_GOLDEN = 9.8333333333e-01f;

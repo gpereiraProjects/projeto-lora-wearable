@@ -2,6 +2,7 @@
 
 #include "../headers/adc_lock.h"
 #include "../headers/config.h"
+#include "../headers/fall_classifier.h"
 
 #include <freertos/task.h>
 #include <math.h>
@@ -93,6 +94,7 @@ struct ValidacaoAcelerometro {
 void tarefa(void*) {
   TickType_t proximoDespertar = xTaskGetTickCount();
   ValidacaoAcelerometro validacao;
+  uint32_t sequenciaMl = 0;
 
   for (;;) {
     vTaskDelayUntil(&proximoDespertar, pdMS_TO_TICKS(configuracao::PERIODO_ACELEROMETRO_MS));
@@ -107,15 +109,18 @@ void tarefa(void*) {
       continue;
     }
     uint32_t agora = millis();
+    const uint32_t sequenciaAtual = ++sequenciaMl;
     uint16_t milivolts[3];
 
     if (xSemaphoreTake(mutexAdcSensores, pdMS_TO_TICKS(3)) != pdTRUE) {
       xSemaphoreTake(mutexEstado, portMAX_DELAY);
       ++estado.lacunas;
       xSemaphoreGive(mutexEstado);
+      fall_ml::invalidarJanela();
       continue;
     }
 
+    const uint32_t instanteAquisicaoUs = micros();
     milivolts[0] = analogReadMilliVolts(configuracao::PINO_ACELEROMETRO_X);
     milivolts[1] = analogReadMilliVolts(configuracao::PINO_ACELEROMETRO_Y);
     milivolts[2] = analogReadMilliVolts(configuracao::PINO_ACELEROMETRO_Z);
@@ -132,8 +137,8 @@ void tarefa(void*) {
 
     float eixos[3];
     for (int indice = 0; indice < 3; ++indice) {
-      eixos[indice] = (milivolts[indice] - configuracao::ZERO_ACELEROMETRO_MV) /
-                 configuracao::SENSIBILIDADE_ACELEROMETRO_MV_G;
+      eixos[indice] = (milivolts[indice] - configuracao::ZERO_ACELEROMETRO_EIXO_MV[indice]) /
+                 configuracao::SENSIBILIDADE_ACELEROMETRO_EIXO_MV_G[indice];
     }
     float magnitudeG =
         sqrtf(eixos[0] * eixos[0] + eixos[1] * eixos[1] + eixos[2] * eixos[2]);
@@ -250,6 +255,20 @@ void tarefa(void*) {
     estado.ultimaAmostraMs = agora;
     ++estado.amostras;
     xSemaphoreGive(mutexEstado);
+
+    // O ML recebe a MESMA leitura, sem novo acesso ao ADC, sem clipping,
+    // rotacao ou remocao de gravidade. Inferencia nunca corre nesta tarefa.
+    bool utilizavelMl = true;
+    for (uint16_t mv : milivolts)
+      utilizavelMl &= mv >= configuracao::MINIMO_EIXO_ACELEROMETRO_MV &&
+                      mv <= configuracao::MAXIMO_EIXO_ACELEROMETRO_MV;
+    if (utilizavelMl) {
+      fall_ml::Amostra amostra;
+      amostra.instanteUs = instanteAquisicaoUs;
+      amostra.sequencia = sequenciaAtual;
+      for (uint8_t eixo = 0; eixo < 3; ++eixo) amostra.eixosG[eixo] = eixos[eixo];
+      fall_ml::submeter(amostra);
+    } else fall_ml::invalidarJanela();
   }
 }
 
@@ -278,6 +297,8 @@ bool iniciar() {
   analogSetPinAttenuation(configuracao::PINO_ACELEROMETRO_Y, ADC_11db);
   analogSetPinAttenuation(configuracao::PINO_ACELEROMETRO_Z, ADC_11db);
 
+  if (!fall_ml::iniciar()) Serial.println("Fall ML unavailable; heuristic fall detector retained");
+
   if (xTaskCreatePinnedToCore(tarefa, "ADXL335", configuracao::PILHA_ACELEROMETRO_BYTES, nullptr,
                             configuracao::PRIORIDADE_ACELEROMETRO, &referenciaTarefa, 0) == pdPASS) return true;
   vSemaphoreDelete(mutexEstado); mutexEstado = nullptr;
@@ -285,6 +306,7 @@ bool iniciar() {
 }
 
 void definirAtivo(bool ativo) {
+  fall_ml::definirAtivo(ativo);
   amostragemAtiva.store(ativo);
   if (ativo && referenciaTarefa) xTaskNotifyGive(referenciaTarefa);
 }
@@ -329,7 +351,7 @@ bool consumirQueda() {
   quedaPendente = false;
   estado.queda = false;
   xSemaphoreGive(mutexEstado);
-  return resultado;
+  return fall_ml::selecionarQueda(resultado);
 }
 
 uint32_t margemPilha() { return referenciaTarefa ? uxTaskGetStackHighWaterMark(referenciaTarefa) : 0; }

@@ -30,6 +30,12 @@ dist/
 .DS_Store
 Thumbs.db
 
+# Gravações locais de acelerómetro e respetivas cópias de segurança
+/data/
+/firmware/calibracao/data/
+/firmware/FallDetectionModel/FallDetectionModel/data/
+/firmware/FallDetectionModel/FallDetectionModel/data-backup/
+
 # Agent skills
 .agents/
 .codex/

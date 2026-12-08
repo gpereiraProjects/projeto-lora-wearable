@@ -1,5 +1,43 @@
 # Firmware do LoRa Guardian
 
+## Modelo de queda em modo sombra
+
+Integração de 8 de dezembro de 2026: `GUARDIAN_FALL_ML_MODE=1` por omissão.
+O ML recebe as mesmas amostras ADXL335 usadas pela heurística, calcula 19 features
+e executa as 60 árvores canónicas a cada 25 amostras, após reunir 200 amostras válidas
+a 100 Hz. Só a heurística atual inicia alarmes em modo sombra. ECG, cancelamento,
+persistência, OLED e contrato LoRaWAN permanecem nos caminhos existentes.
+
+| Flag de compilação | Comportamento |
+| --- | --- |
+| `GUARDIAN_FALL_ML_MODE=0` | ML desativado; sem tarefa, fila ou buffers ML |
+| `GUARDIAN_FALL_ML_MODE=1` | Sombra, predefinido: score só no diagnóstico série |
+| `GUARDIAN_FALL_ML_MODE=2` | Experimental: decisão ML válida; fallback para a heurística se indisponível, inválida ou expirada |
+
+O modo 2 não foi validado com um dataset representativo e não é ativado por esta
+integração. Nenhum score é acrescentado ao payload de 24 bytes. A linha `ml` do
+diagnóstico inclui validade, score, pico, janela, avaliações, positivos, perdas,
+reinícios, tempo último/máximo e stack mínima. `infer_us` inclui preempções;
+não é uma medida isolada do tempo de CPU. `score` só é utilizável com `valid=1`.
+
+A tarefa `FallML` usa core 0, prioridade 1, stack estática de 4096 B e fila estática
+de 32 amostras. Nunca lê ADC nem escreve em SPI/I²C/UART/Serial. Bloqueia sem dados;
+perda de continuidade, fila cheia, amostra inválida, pausa ou reset invalidam a
+janela. Resultados de uma geração anterior não são publicados. Não há alocações
+dinâmicas introduzidas pelo caminho ML.
+
+Pinagem mantida por decisão do grupo: X=GPIO4/ADC2, Y=GPIO34/ADC1, Z=GPIO39/ADC1;
+ECG=GPIO36/ADC1. Não ativar Wi-Fi sem rever ADC2. O mutex ADC existente continua a
+serializar as três leituras ADXL e a leitura ECG; inferência e envio para a fila
+ocorrem depois de libertar o mutex. Os coeficientes X/Y/Z em `config.h` são ainda
+nominais (1650 mV e 330 mV/g); `calibrated=0` até calibração física em seis posições.
+`analogReadMilliVolts()` calibra a conversão ADC, não substitui essa calibração do
+sensor. Não se alteram orientação X/Y/Z, gravidade, oversampling ou clipping.
+
+Ver [proveniência dos headers](src/headers/fall_ml/README.md),
+[auditoria consolidada](../../docs/audits/fall-ml-shadow-2026-12-08/RELATORIO.md)
+e [auditoria inicial do modelo](../../docs/audits/fall-model-2026-12-08/RELATORIO.md).
+
 Estado: Fases 1 e 2 implementadas em 6 de dezembro de 2026. A validacao nativa nao substitui os ensaios na placa. O contrato permanece FPort 3, v1, 24 bytes, tipos 1-5, big-endian; downlink ASCII `RESET_NORMAL` (12 bytes) em FPort 4. Backend e formatter TTN nao foram alterados nesta fase.
 
 ## Compilar e selecionar o perfil
@@ -26,6 +64,7 @@ O [diagrama HTML](diagrams/escalonamento_wearable.html) apresenta as mesmas tare
 | LoRaWAN | 0 | 2 | 8192 B | Notificacao por evento/mudanca de classe; timeout por retry/join/airtime; Classe C verifica rececao a cada 20 ms |
 | OLED | 1 | 1 | 6144 B | Snapshot mais recente, periodo minimo 50 ms; unico proprietario I2C/framebuffer |
 | Diagnostico | 0 | 1 | 4096 B | Mailbox publicada a cada 5 s; formatacao e Serial fora da seguranca |
+| FallML (modo 1/2) | 0 | 1 | 4096 B, estatica | Fila estatica 32; janela 200, passo 25; bloqueia sem amostras; invalida na pausa/reset |
 | esp_timer (servico SDK) | 0 no SDK local | 22 no SDK local | 8192 B no SDK local | Callback curto envia notificacao ao ECG; nao e ISR de aplicacao |
 
 A afinidade/stack do loopTask e do esp_timer depende das opcoes Arduino/SDK; confirmar na compilacao efetiva. Nao foram introduzidos light sleep, deep sleep, tickless idle, DFS nem alteracoes de frequencia CPU. O TWDT continua configurado para 30 s com monitorizacao dos IDLEs dos dois nucleos. Isso nao certifica prazos: medir RX1/RX2, jitter, margens de pilha e latencia fisica.
@@ -69,7 +108,7 @@ Reset USB: Monitor Serie a 115200 baud, enviar `RESET_NORMAL` com CR/LF. Reset U
 
 ## Diagnostico e recursos
 
-Linhas `diag` e `mem` a cada 5 s, com snprintf em buffer de stack e Serial.println, numa tarefa propria. Frequencias sao medidas, nao metas garantidas. `ecg_adc_timeout` e `ecg_notify_lost` distinguem timeout ADC de notificacoes acumuladas; `ecg_gaps` e `acc_gaps` sao cumulativos. Contadores NMEA desta versao sao cumulativos. GPS inclui idade do snapshot e do fix. `join` indica sessao local; o icone LoRa indica ACK da sonda, nao contacto recente permanente.
+Linhas `diag`, `mem`, `gps` e, nos modos ML 1/2, `ml`, a cada 5 s, com snprintf em buffer de stack e Serial.println, numa tarefa propria. Frequencias sao medidas, nao metas garantidas. `ecg_adc_timeout` e `ecg_notify_lost` distinguem timeout ADC de notificacoes acumuladas; `ecg_gaps` e `acc_gaps` sao cumulativos. Contadores NMEA desta versao sao cumulativos. GPS inclui idade do snapshot e do fix. `join` indica sessao local; o icone LoRa indica ACK da sonda, nao contacto recente permanente.
 
 `stack_free_min_bytes` mede uxTaskGetStackHighWaterMark para loop, ECG, ADXL, GPS, LoRaWAN, OLED e diagnostico. `heap_min` usa esp_get_minimum_free_heap_size; `heap_largest` mede maior bloco MALLOC_CAP_8BIT. Inclui recusas por classe, substituicoes de heartbeat, descartes locais, resets retidos e erros I2C. Zero de stack indica tarefa nao iniciada. Falhas parciais de criacao limpam tarefas, timers, UART e mutexes; uma falha fatal de radio conserva o handle bloqueado para evitar uso de handle eliminado por produtores/diagnostico.
 
@@ -86,7 +125,7 @@ As suites usam codigo real de eventos, buzzer, encoder, radio, ECG, ADXL, OLED e
 
 A suite verifica tambem a sintaxe de `lorawan.cpp` contra os headers reais da RadioLib instalada, em ambos os perfis, para detetar assinaturas incompativeis e acessos `protected`. As restantes APIs Arduino/ESP32 continuam simuladas neste teste. O callback cooperativo usa um `Module` explicito e a sua API publica: uma unica leitura de modo por chamada distingue espera temporal (sleep) de espera por DIO (TX/RX, incluindo standby apos TxDone), sem SPI dentro do ciclo de espera.
 
-A compilacao ESP32 foi tentada: o compilador Xtensa instalado continua a falhar ao arrancar com erro Windows 623 (reposicionamento ilegal de DLL). Resolver o toolchain, compilar para a placa e executar:
+Builds ESP32 e recursos sao registados na auditoria consolidada ligada acima. O compilador Xtensa funciona no terminal normal; na sessao restrita pode falhar com erro Windows 623. Compilar nao substitui executar na placa:
 
 1. SOS por cliques durante OLED normal, I2C lento e SDA/SCL presos; medir GPIO->evento e continuidade do buzzer/ECG.
 2. RX1/RX2, TxDone e Classe C/A com o callback cooperativo; medir margem de um tick e ausencia de TWDT, inclusive a SF alto e NbTrans>1.

@@ -1,0 +1,35 @@
+Audit date: 2026-12-08
+Original headers: firmware/FallDetectionModel/FallDetectionModel/
+                 esp32_fall_detector/fall_model.h
+
+Native GCC 16.2.0, -O2:
+sizeof(FallNode) = 12
+sizeof(FALL_NODES) = 3144
+sizeof(TREE_OFFSET) = 240
+node_count = 262
+
+Xtensa ESP32 GCC 14.2.0 (crosstool-NG esp-14.2.0_20260121)
+Compile-only resource_probe.cpp:
+-std=c++17 -Os -fno-inline -fstack-usage -ffunction-sections -fdata-sections
+
+Compiler stack-usage output (bytes):
+fall_model.h:48:21:float fallPredict(const float*)                  32 static
+fall_features.h:13:20:void computeFeatures(const float (*)[3],float*) 912 static
+resource_probe.cpp:9:18:float audit_infer(const float (*)[3])      112 static
+
+xtensa-esp32-elf-nm -S --size-sort resource_esp32.o:
+00000000 00000015 T audit_infer
+00000000 00000061 t _ZL11fallPredictPKf
+00000000 000000f0 r _ZL11TREE_OFFSET
+00000000 0000036d t _ZL15computeFeaturesPA3_KfPf
+00000000 00000c48 r _ZL10FALL_NODES
+
+Model table symbols: 240 + 3144 = 3384 bytes.
+Code symbols in this probe: 21 + 97 + 877 = 995 bytes.
+Not a linked firmware size: excludes sqrtf, SDK, alignment and other modules.
+Not a measured runtime stack bound: external calls/context still need accounting.
+No ESP32 runtime latency, current or battery-life measurements performed.
+
+The probe compiled successfully using the connected computer's terminal.
+Launching the same Xtensa executable through the restricted local terminal
+failed with Windows illegal-system-DLL-relocation; no firmware changes made.

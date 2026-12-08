@@ -10,7 +10,8 @@ using std::max;
 inline uint32_t relogioTeste = 0;
 inline uint32_t millis() { return relogioTeste; }
 inline void delayMicroseconds(uint32_t us) { relogioTeste += (us + 999) / 1000; }
-inline uint32_t micros() { return relogioTeste * 1000; }
+inline void (*passoMicrosTeste)() = nullptr;
+inline uint32_t micros() { if (passoMicrosTeste) passoMicrosTeste(); return relogioTeste * 1000; }
 inline int saidasTeste[40] = {};
 inline unsigned escritasGpioTeste = 0;
 inline void pinMode(int, int) {}

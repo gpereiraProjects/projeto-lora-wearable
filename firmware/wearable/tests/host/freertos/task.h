@@ -15,6 +15,15 @@ inline void (*passoPeriodoTeste)() = nullptr;
 inline void (*passoNotificacaoTeste)() = nullptr;
 inline void (*tarefaEcgTeste)(void*) = nullptr;
 inline void (*tarefaAccTeste)(void*) = nullptr;
+inline void (*tarefaMlTeste)(void*) = nullptr;
+inline bool falharTarefaEstaticaTeste = false;
+inline unsigned pilhaMlTeste = 0, prioridadeMlTeste = 0, coreMlTeste = 0;
+inline TaskHandle_t xTaskCreateStaticPinnedToCore(void (*funcao)(void*), const char*, uint32_t bytes,
+    void*, unsigned prioridade, StackType_t*, StaticTask_t*, int core) {
+  if (falharTarefaEstaticaTeste) return nullptr;
+  tarefaMlTeste = funcao; pilhaMlTeste = bytes; prioridadeMlTeste = prioridade; coreMlTeste = core;
+  return (void*)4;
+}
 inline void vTaskDelayUntil(TickType_t*, TickType_t) { if (passoPeriodoTeste) passoPeriodoTeste(); }
 inline int xTaskCreatePinnedToCore(void (*funcao)(void*), const char* nome, uint32_t, void*, int,
                                  TaskHandle_t* destino, int) {

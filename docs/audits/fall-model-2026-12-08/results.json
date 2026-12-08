@@ -1,0 +1,1689 @@
+{
+  "source_hashes": {
+    "data/fall__ana__20261202_163200.csv": "ae902d3902963224daef167dd50a2f958812d77a71336abd1e93f2be41a050ed",
+    "data/fall__ana__20261202_163222.csv": "0bc02f6d05dbecc695dd5751d6502c875eeed10abb08fe6ffca70cc42a5ad86e",
+    "data/fall__ana__20261202_163236.csv": "5008b7a9da92640511a189af323804a6a450d14c661b612892c841e49a9b5886",
+    "data/fall__ana__20261202_163247.csv": "1d99f282012f3e20dcef0404047cc95bfe9a91a4bc50193b31751431230ecca2",
+    "data/fall__ana__20261202_163300.csv": "ed3ce0bb29ecc719deacdc65a01ccf68d0d4e6d792e3b47bcc6362ae45cd5bcf",
+    "data/fall__ana__20261202_163311.csv": "62ff3f46a1561cf66739586ef5e2f5b7df9047d42b1c18ef3c0c95a17a8d9d37",
+    "data/fall__ana__20261202_163322.csv": "4324c2353a4ec77c9a3c97d9423def952b32a86e30fb10dae3fef9f04a18810f",
+    "data/fall__ana__20261202_163335.csv": "defa62a3660d786b7b6ef8edd15624d2c0921eb99c2f5967a67165eaff555414",
+    "data/fall__ana__20261202_163346.csv": "f4afb35345d112703d789111de44daeae7427cd0b82d517151e0e2586de79bb5",
+    "data/fall__ana__20261202_163357.csv": "6b7e5853503dcacd92b95f447a3c90c6b23e73dfad25b79e62c70026e482c952",
+    "data/walk__ana__20261202_163537.csv": "e5c1e39eaea45d0c6f159d375cfc222a66d10b2484ba26dc5a3b2d8c11314899",
+    "data/walk__ana__20261202_163606.csv": "19d6bb3229315cd25a8b54a6f3c627c1c668817ef95eb72c35de463022cd8b05",
+    "data/walk__ana__20261202_163636.csv": "5937bca04f87f4026649becd33e73be2afea4480757116484b541be22b8805de",
+    "esp32_adxl345/esp32_adxl345.ino": "4d7f1eef2aa448260f9a705b7fa4ce8496d76af342b6bb95447a43b1bfbd5d9d",
+    "esp32_fall_detector/fall_model.h": "419113a67080903c0c6842c1608cc3fbb27edc1b96ef7fa4c2fc9a532cccd00c",
+    "esp32_fall_detector_a/esp32_fall_detector_a.ino": "46f99eccce4573f3952ffdcf3caf131869085236169a0b90982459297d36a316",
+    "esp32_fall_detector_a/export_model.py": "e30411dfa62b0b23b0bc0ee2cd5a3ca2aec8e40e610c82733b00ad47ea46867f",
+    "esp32_fall_detector_a/fall_detector.py": "f9ca3b3cdacd279e4eda8cb19c92470b02656c779881096bd9b0aa276903663d",
+    "esp32_fall_detector_a/fall_features.h": "d2624103ad83f2fd4eb0974ae40f4795d9c810c1f3f87c6fa8e81a5f617c23a3",
+    "esp32_fall_detector_a/fall_model.h": "419113a67080903c0c6842c1608cc3fbb27edc1b96ef7fa4c2fc9a532cccd00c",
+    "esp32_fall_detector_a/fall_model.joblib": "fd3a956f990452e556f0e913e35da01b0641932a4230a1ef45f16fc761999c5f",
+    "export_model.py": "e30411dfa62b0b23b0bc0ee2cd5a3ca2aec8e40e610c82733b00ad47ea46867f",
+    "fall_detector.py": "f9ca3b3cdacd279e4eda8cb19c92470b02656c779881096bd9b0aa276903663d",
+    "fall_features.h": "d2624103ad83f2fd4eb0974ae40f4795d9c810c1f3f87c6fa8e81a5f617c23a3",
+    "fall_model.joblib": "fd3a956f990452e556f0e913e35da01b0641932a4230a1ef45f16fc761999c5f"
+  },
+  "records": [
+    {
+      "file": "fall__ana__20261202_163200.csv",
+      "label": "fall",
+      "person": "ana",
+      "n": 501,
+      "min_axis": [
+        -0.5614,
+        -1.628,
+        -3.103
+      ],
+      "max_axis": [
+        1.0159,
+        0.8258,
+        0.3864
+      ],
+      "min_mag": 0.1034396925749492,
+      "max_mag": 3.5197444012314305,
+      "clipped_max_mag": 3.4292844224415098,
+      "axis_exceed_counts": [
+        0,
+        0,
+        1
+      ],
+      "samples_exceed_3g": 1,
+      "samples_mag_gt_3g": 3,
+      "finite": true,
+      "unique_rows": 500
+    },
+    {
+      "file": "fall__ana__20261202_163222.csv",
+      "label": "fall",
+      "person": "ana",
+      "n": 501,
+      "min_axis": [
+        -0.4295,
+        -0.5492,
+        -4.5697
+      ],
+      "max_axis": [
+        4.1879,
+        2.7508,
+        0.5833
+      ],
+      "min_mag": 0.18480027056257248,
+      "max_mag": 6.781413211123475,
+      "clipped_max_mag": 5.056372280598018,
+      "axis_exceed_counts": [
+        1,
+        0,
+        1
+      ],
+      "samples_exceed_3g": 1,
+      "samples_mag_gt_3g": 2,
+      "finite": true,
+      "unique_rows": 496
+    },
+    {
+      "file": "fall__ana__20261202_163236.csv",
+      "label": "fall",
+      "person": "ana",
+      "n": 501,
+      "min_axis": [
+        -1.1045,
+        -1.1402,
+        -1.7318
+      ],
+      "max_axis": [
+        3.6765,
+        4.5758,
+        0.7909
+      ],
+      "min_mag": 0.11475582773872532,
+      "max_mag": 5.369812911079864,
+      "clipped_max_mag": 4.58248090448831,
+      "axis_exceed_counts": [
+        1,
+        3,
+        0
+      ],
+      "samples_exceed_3g": 3,
+      "samples_mag_gt_3g": 3,
+      "finite": true,
+      "unique_rows": 497
+    },
+    {
+      "file": "fall__ana__20261202_163247.csv",
+      "label": "fall",
+      "person": "ana",
+      "n": 500,
+      "min_axis": [
+        -0.6174,
+        -1.2591,
+        -3.4356
+      ],
+      "max_axis": [
+        2.1674,
+        3.7242,
+        0.9508
+      ],
+      "min_mag": 0.047534093028057244,
+      "max_mag": 3.8119321832897293,
+      "clipped_max_mag": 3.293457570699826,
+      "axis_exceed_counts": [
+        0,
+        1,
+        1
+      ],
+      "samples_exceed_3g": 2,
+      "samples_mag_gt_3g": 4,
+      "finite": true,
+      "unique_rows": 493
+    },
+    {
+      "file": "fall__ana__20261202_163300.csv",
+      "label": "fall",
+      "person": "ana",
+      "n": 501,
+      "min_axis": [
+        -3.2424,
+        -2.8439,
+        -4.1742
+      ],
+      "max_axis": [
+        2.8856,
+        3.6,
+        0.2227
+      ],
+      "min_mag": 0.19834038923023217,
+      "max_mag": 4.858373980047234,
+      "clipped_max_mag": 4.352053824345466,
+      "axis_exceed_counts": [
+        1,
+        1,
+        1
+      ],
+      "samples_exceed_3g": 3,
+      "samples_mag_gt_3g": 6,
+      "finite": true,
+      "unique_rows": 500
+    },
+    {
+      "file": "fall__ana__20261202_163311.csv",
+      "label": "fall",
+      "person": "ana",
+      "n": 501,
+      "min_axis": [
+        -1.5129,
+        -1.4697,
+        -3.7265
+      ],
+      "max_axis": [
+        2.3788,
+        1.6568,
+        1.6598
+      ],
+      "min_mag": 0.26766010162144077,
+      "max_mag": 4.369901003455341,
+      "clipped_max_mag": 3.7695135667616317,
+      "axis_exceed_counts": [
+        0,
+        0,
+        1
+      ],
+      "samples_exceed_3g": 1,
+      "samples_mag_gt_3g": 3,
+      "finite": true,
+      "unique_rows": 498
+    },
+    {
+      "file": "fall__ana__20261202_163322.csv",
+      "label": "fall",
+      "person": "ana",
+      "n": 501,
+      "min_axis": [
+        -2.078,
+        -2.2947,
+        -3.6689
+      ],
+      "max_axis": [
+        4.0121,
+        4.1098,
+        1.497
+      ],
+      "min_mag": 0.24273298086580655,
+      "max_mag": 6.533086040302852,
+      "clipped_max_mag": 5.196152422706632,
+      "axis_exceed_counts": [
+        2,
+        4,
+        1
+      ],
+      "samples_exceed_3g": 5,
+      "samples_mag_gt_3g": 6,
+      "finite": true,
+      "unique_rows": 494
+    },
+    {
+      "file": "fall__ana__20261202_163335.csv",
+      "label": "fall",
+      "person": "ana",
+      "n": 501,
+      "min_axis": [
+        -2.4492,
+        -1.7765,
+        -4.0689
+      ],
+      "max_axis": [
+        3.5515,
+        4.4765,
+        2.1795
+      ],
+      "min_mag": 0.23222077857073858,
+      "max_mag": 6.2915692080752,
+      "clipped_max_mag": 5.099614715838835,
+      "axis_exceed_counts": [
+        1,
+        3,
+        1
+      ],
+      "samples_exceed_3g": 4,
+      "samples_mag_gt_3g": 8,
+      "finite": true,
+      "unique_rows": 490
+    },
+    {
+      "file": "fall__ana__20261202_163346.csv",
+      "label": "fall",
+      "person": "ana",
+      "n": 500,
+      "min_axis": [
+        -2.0061,
+        -2.3712,
+        -4.3962
+      ],
+      "max_axis": [
+        2.675,
+        4.2136,
+        0.2848
+      ],
+      "min_mag": 0.16787760422402984,
+      "max_mag": 6.133231663650086,
+      "clipped_max_mag": 4.305291074944875,
+      "axis_exceed_counts": [
+        0,
+        1,
+        1
+      ],
+      "samples_exceed_3g": 1,
+      "samples_mag_gt_3g": 3,
+      "finite": true,
+      "unique_rows": 496
+    },
+    {
+      "file": "fall__ana__20261202_163357.csv",
+      "label": "fall",
+      "person": "ana",
+      "n": 501,
+      "min_axis": [
+        -1.3591,
+        -2.0955,
+        -1.875
+      ],
+      "max_axis": [
+        3.478,
+        3.4962,
+        0.3348
+      ],
+      "min_mag": 0.2617535673109347,
+      "max_mag": 5.144789105493052,
+      "clipped_max_mag": 4.532727683194745,
+      "axis_exceed_counts": [
+        2,
+        1,
+        0
+      ],
+      "samples_exceed_3g": 2,
+      "samples_mag_gt_3g": 2,
+      "finite": true,
+      "unique_rows": 499
+    },
+    {
+      "file": "walk__ana__20261202_163537.csv",
+      "label": "walk",
+      "person": "ana",
+      "n": 2001,
+      "min_axis": [
+        -1.3629,
+        -0.1742,
+        -0.6326
+      ],
+      "max_axis": [
+        1.5242,
+        1.4212,
+        0.55
+      ],
+      "min_mag": 0.24558080136688212,
+      "max_mag": 1.7547856022887809,
+      "clipped_max_mag": 1.7547856022887809,
+      "axis_exceed_counts": [
+        0,
+        0,
+        0
+      ],
+      "samples_exceed_3g": 0,
+      "samples_mag_gt_3g": 0,
+      "finite": true,
+      "unique_rows": 2001
+    },
+    {
+      "file": "walk__ana__20261202_163606.csv",
+      "label": "walk",
+      "person": "ana",
+      "n": 2001,
+      "min_axis": [
+        -1.278,
+        -0.0712,
+        -0.6333
+      ],
+      "max_axis": [
+        0.0629,
+        1.5144,
+        0.6538
+      ],
+      "min_mag": 0.2639839010242859,
+      "max_mag": 1.6146155022171687,
+      "clipped_max_mag": 1.6146155022171687,
+      "axis_exceed_counts": [
+        0,
+        0,
+        0
+      ],
+      "samples_exceed_3g": 0,
+      "samples_mag_gt_3g": 0,
+      "finite": true,
+      "unique_rows": 2001
+    },
+    {
+      "file": "walk__ana__20261202_163636.csv",
+      "label": "walk",
+      "person": "ana",
+      "n": 2001,
+      "min_axis": [
+        -1.0841,
+        -0.4061,
+        -0.4947
+      ],
+      "max_axis": [
+        0.425,
+        1.6152,
+        1.2773
+      ],
+      "min_mag": 0.5508406666178525,
+      "max_mag": 1.8445097180551802,
+      "clipped_max_mag": 1.8445097180551802,
+      "axis_exceed_counts": [
+        0,
+        0,
+        0
+      ],
+      "samples_exceed_3g": 0,
+      "samples_mag_gt_3g": 0,
+      "finite": true,
+      "unique_rows": 2001
+    }
+  ],
+  "fall_summary": {
+    "recordings": 10,
+    "samples": 5008,
+    "recordings_exceed_3g": 10,
+    "samples_exceed_3g": 23,
+    "samples_mag_gt_3g": 40,
+    "min_axis": [
+      -3.2424,
+      -2.8439,
+      -4.5697
+    ],
+    "max_axis": [
+      4.1879,
+      4.5758,
+      2.1795
+    ],
+    "min_mag": 0.047534093028057244,
+    "max_mag": 6.781413211123475
+  },
+  "walk_summary": {
+    "recordings": 3,
+    "samples": 6003,
+    "recordings_exceed_3g": 0,
+    "samples_exceed_3g": 0,
+    "samples_mag_gt_3g": 0,
+    "min_axis": [
+      -1.3629,
+      -0.4061,
+      -0.6333
+    ],
+    "max_axis": [
+      1.5242,
+      1.6152,
+      1.2773
+    ],
+    "min_mag": 0.24558080136688212,
+    "max_mag": 1.8445097180551802
+  },
+  "windows": {
+    "total": 117,
+    "fall": 60,
+    "walk": 57,
+    "clipped": 59,
+    "fall_clipped": 59,
+    "stream": 336,
+    "features_max_clip_change": 182.79405887052116
+  },
+  "impact_gate_only": {
+    "tn": 57,
+    "fp": 0,
+    "fn": 0,
+    "tp": 60,
+    "accuracy": 1.0,
+    "recall": 1.0,
+    "precision": 1.0,
+    "specificity": 1.0,
+    "f1": 1.0
+  },
+  "native_sizes": {
+    "node_bytes": 12,
+    "nodes_bytes": 3144,
+    "offsets_bytes": 240,
+    "node_count": 262
+  },
+  "native_feature_parity": {
+    "windows": 906,
+    "max_abs_per_feature": [
+      5.979292840851969e-07,
+      2.139333370454466e-07,
+      4.530491324317154e-07,
+      7.347947261759913e-08,
+      3.8317037898139006e-07,
+      4.225239553790061e-07,
+      5.8642466399305704e-05,
+      8.049350181948967e-06,
+      9.639788353665857e-08,
+      4.877083352727851e-07,
+      3.708724962692145e-07,
+      4.919776920297991e-07,
+      5.076980599261205e-07,
+      3.4761823669571257e-07,
+      4.884134084948144e-07,
+      5.435738086312369e-07,
+      2.145805356734698e-07,
+      2.4047088620360313e-07,
+      2.4198532100339065e-07
+    ],
+    "atol_1e_4_rtol_1e_5": true,
+    "feature_vs_python_input_prob_max_delta": 0.0
+  },
+  "versions": {
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "sklearn": "1.9.1",
+    "joblib": "1.6.0"
+  },
+  "load_warnings": [],
+  "model": {
+    "type": "RandomForestClassifier",
+    "params": {
+      "bootstrap": true,
+      "ccp_alpha": 0.0,
+      "class_weight": "balanced",
+      "criterion": "gini",
+      "max_depth": null,
+      "max_features": "sqrt",
+      "max_leaf_nodes": null,
+      "max_samples": null,
+      "min_impurity_decrease": 0.0,
+      "min_samples_leaf": 2,
+      "min_samples_split": 2,
+      "min_weight_fraction_leaf": 0.0,
+      "monotonic_cst": null,
+      "n_estimators": 300,
+      "n_jobs": -1,
+      "oob_score": false,
+      "random_state": 0,
+      "verbose": 0,
+      "warm_start": false
+    },
+    "classes": [
+      0,
+      1
+    ],
+    "n_features": 19,
+    "tree_nodes": 1302,
+    "max_depth": 4,
+    "depth_counts": {
+      "1": 162,
+      "2": 116,
+      "3": 21,
+      "4": 1
+    },
+    "importances": [
+      0.00025004781768513736,
+      0.09684614888312737,
+      0.18297380942073052,
+      0.020583888961054852,
+      0.1672416015643253,
+      0.010335663172825851,
+      0.18046940259157937,
+      0.04007610038803442,
+      0.0010995625817342219,
+      5.6010058126497614e-05,
+      0.061988750426570774,
+      0.003083828056315838,
+      0.04154969311470369,
+      0.008199917036482558,
+      0.00788289485110132,
+      0.06195208908069529,
+      0.02905951240760796,
+      0.0036452900219918908,
+      0.08270578956530712
+    ],
+    "first60_nodes": 262,
+    "refit_same_training_arrays_identical_trees": true
+  },
+  "model_parity": {
+    "c_from_python_features_max_delta": 1.0940763695010958e-07,
+    "c_from_c_features_max_delta": 1.0940763695010958e-07,
+    "threshold_08_mismatches": 0,
+    "full300_vs60_max_delta": 0.05833333333333334,
+    "full300_vs60_threshold08_mismatches": 2,
+    "reexport_matches_header_normalized_newlines": true,
+    "max_delta_by_segment": {
+      "train_raw": {
+        "max_delta": 0.03,
+        "threshold08_mismatches": 1
+      },
+      "train_clipped": {
+        "max_delta": 0.037388888888888805,
+        "threshold08_mismatches": 1
+      },
+      "stream_raw": {
+        "max_delta": 0.05833333333333334,
+        "threshold08_mismatches": 0
+      },
+      "stream_clipped": {
+        "max_delta": 0.05833333333333334,
+        "threshold08_mismatches": 0
+      }
+    }
+  },
+  "frozen_resubstitution": {
+    "raw_300": {
+      "0.5": {
+        "tn": 57,
+        "fp": 0,
+        "fn": 0,
+        "tp": 60,
+        "accuracy": 1.0,
+        "recall": 1.0,
+        "precision": 1.0,
+        "specificity": 1.0,
+        "f1": 1.0
+      },
+      "0.8": {
+        "tn": 57,
+        "fp": 0,
+        "fn": 1,
+        "tp": 59,
+        "accuracy": 0.9914529914529915,
+        "recall": 0.9833333333333333,
+        "precision": 1.0,
+        "specificity": 1.0,
+        "f1": 0.9915966386554622
+      }
+    },
+    "raw_60": {
+      "0.5": {
+        "tn": 57,
+        "fp": 0,
+        "fn": 0,
+        "tp": 60,
+        "accuracy": 1.0,
+        "recall": 1.0,
+        "precision": 1.0,
+        "specificity": 1.0,
+        "f1": 1.0
+      },
+      "0.8": {
+        "tn": 57,
+        "fp": 0,
+        "fn": 0,
+        "tp": 60,
+        "accuracy": 1.0,
+        "recall": 1.0,
+        "precision": 1.0,
+        "specificity": 1.0,
+        "f1": 1.0
+      }
+    },
+    "clipped_300": {
+      "0.5": {
+        "tn": 57,
+        "fp": 0,
+        "fn": 0,
+        "tp": 60,
+        "accuracy": 1.0,
+        "recall": 1.0,
+        "precision": 1.0,
+        "specificity": 1.0,
+        "f1": 1.0
+      },
+      "0.8": {
+        "tn": 57,
+        "fp": 0,
+        "fn": 1,
+        "tp": 59,
+        "accuracy": 0.9914529914529915,
+        "recall": 0.9833333333333333,
+        "precision": 1.0,
+        "specificity": 1.0,
+        "f1": 0.9915966386554622
+      }
+    },
+    "clipped_60": {
+      "0.5": {
+        "tn": 57,
+        "fp": 0,
+        "fn": 0,
+        "tp": 60,
+        "accuracy": 1.0,
+        "recall": 1.0,
+        "precision": 1.0,
+        "specificity": 1.0,
+        "f1": 1.0
+      },
+      "0.8": {
+        "tn": 57,
+        "fp": 0,
+        "fn": 0,
+        "tp": 60,
+        "accuracy": 1.0,
+        "recall": 1.0,
+        "precision": 1.0,
+        "specificity": 1.0,
+        "f1": 1.0
+      }
+    }
+  },
+  "cv": {
+    "stratified_window_5": {
+      "folds": 5,
+      "test_windows_with_training_recording": 117,
+      "test_windows_overlapping_train_samples": 112,
+      "scenarios": {
+        "raw_to_raw": {
+          "300": {
+            "0.5": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 0,
+              "tp": 60,
+              "accuracy": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 1.0
+            },
+            "0.8": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 2,
+              "tp": 58,
+              "accuracy": 0.9829059829059829,
+              "recall": 0.9666666666666667,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 0.9830508474576272
+            },
+            "without_impact_gate": {
+              "0.5": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 0,
+                "tp": 60,
+                "accuracy": 1.0,
+                "recall": 1.0,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 1.0
+              },
+              "0.8": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 2,
+                "tp": 58,
+                "accuracy": 0.9829059829059829,
+                "recall": 0.9666666666666667,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 0.9830508474576272
+              }
+            }
+          },
+          "60": {
+            "0.5": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 1,
+              "tp": 59,
+              "accuracy": 0.9914529914529915,
+              "recall": 0.9833333333333333,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 0.9915966386554622
+            },
+            "0.8": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 2,
+              "tp": 58,
+              "accuracy": 0.9829059829059829,
+              "recall": 0.9666666666666667,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 0.9830508474576272
+            },
+            "without_impact_gate": {
+              "0.5": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 1,
+                "tp": 59,
+                "accuracy": 0.9914529914529915,
+                "recall": 0.9833333333333333,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 0.9915966386554622
+              },
+              "0.8": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 2,
+                "tp": 58,
+                "accuracy": 0.9829059829059829,
+                "recall": 0.9666666666666667,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 0.9830508474576272
+              }
+            }
+          }
+        },
+        "raw_to_clip": {
+          "300": {
+            "0.5": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 0,
+              "tp": 60,
+              "accuracy": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 1.0
+            },
+            "0.8": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 3,
+              "tp": 57,
+              "accuracy": 0.9743589743589743,
+              "recall": 0.95,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 0.9743589743589743
+            },
+            "without_impact_gate": {
+              "0.5": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 0,
+                "tp": 60,
+                "accuracy": 1.0,
+                "recall": 1.0,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 1.0
+              },
+              "0.8": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 3,
+                "tp": 57,
+                "accuracy": 0.9743589743589743,
+                "recall": 0.95,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 0.9743589743589743
+              }
+            }
+          },
+          "60": {
+            "0.5": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 1,
+              "tp": 59,
+              "accuracy": 0.9914529914529915,
+              "recall": 0.9833333333333333,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 0.9915966386554622
+            },
+            "0.8": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 3,
+              "tp": 57,
+              "accuracy": 0.9743589743589743,
+              "recall": 0.95,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 0.9743589743589743
+            },
+            "without_impact_gate": {
+              "0.5": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 1,
+                "tp": 59,
+                "accuracy": 0.9914529914529915,
+                "recall": 0.9833333333333333,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 0.9915966386554622
+              },
+              "0.8": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 3,
+                "tp": 57,
+                "accuracy": 0.9743589743589743,
+                "recall": 0.95,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 0.9743589743589743
+              }
+            }
+          }
+        },
+        "clip_to_clip": {
+          "300": {
+            "0.5": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 0,
+              "tp": 60,
+              "accuracy": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 1.0
+            },
+            "0.8": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 0,
+              "tp": 60,
+              "accuracy": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 1.0
+            },
+            "without_impact_gate": {
+              "0.5": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 0,
+                "tp": 60,
+                "accuracy": 1.0,
+                "recall": 1.0,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 1.0
+              },
+              "0.8": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 0,
+                "tp": 60,
+                "accuracy": 1.0,
+                "recall": 1.0,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 1.0
+              }
+            }
+          },
+          "60": {
+            "0.5": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 0,
+              "tp": 60,
+              "accuracy": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 1.0
+            },
+            "0.8": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 3,
+              "tp": 57,
+              "accuracy": 0.9743589743589743,
+              "recall": 0.95,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 0.9743589743589743
+            },
+            "without_impact_gate": {
+              "0.5": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 0,
+                "tp": 60,
+                "accuracy": 1.0,
+                "recall": 1.0,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 1.0
+              },
+              "0.8": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 3,
+                "tp": 57,
+                "accuracy": 0.9743589743589743,
+                "recall": 0.95,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 0.9743589743589743
+              }
+            }
+          }
+        }
+      }
+    },
+    "group_recording_5": {
+      "folds": 5,
+      "test_windows_with_training_recording": 0,
+      "test_windows_overlapping_train_samples": 0,
+      "scenarios": {
+        "raw_to_raw": {
+          "300": {
+            "0.5": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 0,
+              "tp": 60,
+              "accuracy": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 1.0
+            },
+            "0.8": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 2,
+              "tp": 58,
+              "accuracy": 0.9829059829059829,
+              "recall": 0.9666666666666667,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 0.9830508474576272
+            },
+            "without_impact_gate": {
+              "0.5": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 0,
+                "tp": 60,
+                "accuracy": 1.0,
+                "recall": 1.0,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 1.0
+              },
+              "0.8": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 2,
+                "tp": 58,
+                "accuracy": 0.9829059829059829,
+                "recall": 0.9666666666666667,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 0.9830508474576272
+              }
+            }
+          },
+          "60": {
+            "0.5": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 0,
+              "tp": 60,
+              "accuracy": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 1.0
+            },
+            "0.8": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 3,
+              "tp": 57,
+              "accuracy": 0.9743589743589743,
+              "recall": 0.95,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 0.9743589743589743
+            },
+            "without_impact_gate": {
+              "0.5": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 0,
+                "tp": 60,
+                "accuracy": 1.0,
+                "recall": 1.0,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 1.0
+              },
+              "0.8": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 3,
+                "tp": 57,
+                "accuracy": 0.9743589743589743,
+                "recall": 0.95,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 0.9743589743589743
+              }
+            }
+          }
+        },
+        "raw_to_clip": {
+          "300": {
+            "0.5": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 0,
+              "tp": 60,
+              "accuracy": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 1.0
+            },
+            "0.8": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 3,
+              "tp": 57,
+              "accuracy": 0.9743589743589743,
+              "recall": 0.95,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 0.9743589743589743
+            },
+            "without_impact_gate": {
+              "0.5": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 0,
+                "tp": 60,
+                "accuracy": 1.0,
+                "recall": 1.0,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 1.0
+              },
+              "0.8": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 3,
+                "tp": 57,
+                "accuracy": 0.9743589743589743,
+                "recall": 0.95,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 0.9743589743589743
+              }
+            }
+          },
+          "60": {
+            "0.5": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 0,
+              "tp": 60,
+              "accuracy": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 1.0
+            },
+            "0.8": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 4,
+              "tp": 56,
+              "accuracy": 0.9658119658119658,
+              "recall": 0.9333333333333333,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 0.9655172413793104
+            },
+            "without_impact_gate": {
+              "0.5": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 0,
+                "tp": 60,
+                "accuracy": 1.0,
+                "recall": 1.0,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 1.0
+              },
+              "0.8": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 4,
+                "tp": 56,
+                "accuracy": 0.9658119658119658,
+                "recall": 0.9333333333333333,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 0.9655172413793104
+              }
+            }
+          }
+        },
+        "clip_to_clip": {
+          "300": {
+            "0.5": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 0,
+              "tp": 60,
+              "accuracy": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 1.0
+            },
+            "0.8": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 2,
+              "tp": 58,
+              "accuracy": 0.9829059829059829,
+              "recall": 0.9666666666666667,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 0.9830508474576272
+            },
+            "without_impact_gate": {
+              "0.5": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 0,
+                "tp": 60,
+                "accuracy": 1.0,
+                "recall": 1.0,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 1.0
+              },
+              "0.8": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 2,
+                "tp": 58,
+                "accuracy": 0.9829059829059829,
+                "recall": 0.9666666666666667,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 0.9830508474576272
+              }
+            }
+          },
+          "60": {
+            "0.5": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 0,
+              "tp": 60,
+              "accuracy": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 1.0
+            },
+            "0.8": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 4,
+              "tp": 56,
+              "accuracy": 0.9658119658119658,
+              "recall": 0.9333333333333333,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 0.9655172413793104
+            },
+            "without_impact_gate": {
+              "0.5": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 0,
+                "tp": 60,
+                "accuracy": 1.0,
+                "recall": 1.0,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 1.0
+              },
+              "0.8": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 4,
+                "tp": 56,
+                "accuracy": 0.9658119658119658,
+                "recall": 0.9333333333333333,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 0.9655172413793104
+              }
+            }
+          }
+        }
+      }
+    },
+    "leave_one_recording_out": {
+      "folds": 13,
+      "test_windows_with_training_recording": 0,
+      "test_windows_overlapping_train_samples": 0,
+      "scenarios": {
+        "raw_to_raw": {
+          "300": {
+            "0.5": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 0,
+              "tp": 60,
+              "accuracy": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 1.0
+            },
+            "0.8": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 2,
+              "tp": 58,
+              "accuracy": 0.9829059829059829,
+              "recall": 0.9666666666666667,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 0.9830508474576272
+            },
+            "without_impact_gate": {
+              "0.5": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 0,
+                "tp": 60,
+                "accuracy": 1.0,
+                "recall": 1.0,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 1.0
+              },
+              "0.8": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 2,
+                "tp": 58,
+                "accuracy": 0.9829059829059829,
+                "recall": 0.9666666666666667,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 0.9830508474576272
+              }
+            },
+            "stream_08": {
+              "detected_falls": [
+                "fall__ana__20261202_163200.csv",
+                "fall__ana__20261202_163222.csv",
+                "fall__ana__20261202_163236.csv",
+                "fall__ana__20261202_163247.csv",
+                "fall__ana__20261202_163300.csv",
+                "fall__ana__20261202_163311.csv",
+                "fall__ana__20261202_163322.csv",
+                "fall__ana__20261202_163335.csv",
+                "fall__ana__20261202_163346.csv",
+                "fall__ana__20261202_163357.csv"
+              ],
+              "false_positive_recordings": [],
+              "false_alerts_5s_cooldown": 0,
+              "negative_hours": 0.016675,
+              "note": "Recording labels only; no true event timestamps; assumes 100 Hz, Arduino phase, no file boundary joins."
+            }
+          },
+          "60": {
+            "0.5": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 0,
+              "tp": 60,
+              "accuracy": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 1.0
+            },
+            "0.8": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 3,
+              "tp": 57,
+              "accuracy": 0.9743589743589743,
+              "recall": 0.95,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 0.9743589743589743
+            },
+            "without_impact_gate": {
+              "0.5": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 0,
+                "tp": 60,
+                "accuracy": 1.0,
+                "recall": 1.0,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 1.0
+              },
+              "0.8": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 3,
+                "tp": 57,
+                "accuracy": 0.9743589743589743,
+                "recall": 0.95,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 0.9743589743589743
+              }
+            },
+            "stream_08": {
+              "detected_falls": [
+                "fall__ana__20261202_163200.csv",
+                "fall__ana__20261202_163222.csv",
+                "fall__ana__20261202_163236.csv",
+                "fall__ana__20261202_163247.csv",
+                "fall__ana__20261202_163300.csv",
+                "fall__ana__20261202_163311.csv",
+                "fall__ana__20261202_163322.csv",
+                "fall__ana__20261202_163335.csv",
+                "fall__ana__20261202_163346.csv",
+                "fall__ana__20261202_163357.csv"
+              ],
+              "false_positive_recordings": [],
+              "false_alerts_5s_cooldown": 0,
+              "negative_hours": 0.016675,
+              "note": "Recording labels only; no true event timestamps; assumes 100 Hz, Arduino phase, no file boundary joins."
+            }
+          }
+        },
+        "raw_to_clip": {
+          "300": {
+            "0.5": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 0,
+              "tp": 60,
+              "accuracy": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 1.0
+            },
+            "0.8": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 3,
+              "tp": 57,
+              "accuracy": 0.9743589743589743,
+              "recall": 0.95,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 0.9743589743589743
+            },
+            "without_impact_gate": {
+              "0.5": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 0,
+                "tp": 60,
+                "accuracy": 1.0,
+                "recall": 1.0,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 1.0
+              },
+              "0.8": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 3,
+                "tp": 57,
+                "accuracy": 0.9743589743589743,
+                "recall": 0.95,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 0.9743589743589743
+              }
+            },
+            "stream_08": {
+              "detected_falls": [
+                "fall__ana__20261202_163200.csv",
+                "fall__ana__20261202_163222.csv",
+                "fall__ana__20261202_163236.csv",
+                "fall__ana__20261202_163247.csv",
+                "fall__ana__20261202_163300.csv",
+                "fall__ana__20261202_163311.csv",
+                "fall__ana__20261202_163322.csv",
+                "fall__ana__20261202_163335.csv",
+                "fall__ana__20261202_163346.csv",
+                "fall__ana__20261202_163357.csv"
+              ],
+              "false_positive_recordings": [],
+              "false_alerts_5s_cooldown": 0,
+              "negative_hours": 0.016675,
+              "note": "Recording labels only; no true event timestamps; assumes 100 Hz, Arduino phase, no file boundary joins."
+            }
+          },
+          "60": {
+            "0.5": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 0,
+              "tp": 60,
+              "accuracy": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 1.0
+            },
+            "0.8": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 4,
+              "tp": 56,
+              "accuracy": 0.9658119658119658,
+              "recall": 0.9333333333333333,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 0.9655172413793104
+            },
+            "without_impact_gate": {
+              "0.5": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 0,
+                "tp": 60,
+                "accuracy": 1.0,
+                "recall": 1.0,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 1.0
+              },
+              "0.8": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 4,
+                "tp": 56,
+                "accuracy": 0.9658119658119658,
+                "recall": 0.9333333333333333,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 0.9655172413793104
+              }
+            },
+            "stream_08": {
+              "detected_falls": [
+                "fall__ana__20261202_163200.csv",
+                "fall__ana__20261202_163222.csv",
+                "fall__ana__20261202_163236.csv",
+                "fall__ana__20261202_163247.csv",
+                "fall__ana__20261202_163300.csv",
+                "fall__ana__20261202_163311.csv",
+                "fall__ana__20261202_163322.csv",
+                "fall__ana__20261202_163335.csv",
+                "fall__ana__20261202_163346.csv",
+                "fall__ana__20261202_163357.csv"
+              ],
+              "false_positive_recordings": [],
+              "false_alerts_5s_cooldown": 0,
+              "negative_hours": 0.016675,
+              "note": "Recording labels only; no true event timestamps; assumes 100 Hz, Arduino phase, no file boundary joins."
+            }
+          }
+        },
+        "clip_to_clip": {
+          "300": {
+            "0.5": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 0,
+              "tp": 60,
+              "accuracy": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 1.0
+            },
+            "0.8": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 2,
+              "tp": 58,
+              "accuracy": 0.9829059829059829,
+              "recall": 0.9666666666666667,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 0.9830508474576272
+            },
+            "without_impact_gate": {
+              "0.5": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 0,
+                "tp": 60,
+                "accuracy": 1.0,
+                "recall": 1.0,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 1.0
+              },
+              "0.8": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 2,
+                "tp": 58,
+                "accuracy": 0.9829059829059829,
+                "recall": 0.9666666666666667,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 0.9830508474576272
+              }
+            },
+            "stream_08": {
+              "detected_falls": [
+                "fall__ana__20261202_163200.csv",
+                "fall__ana__20261202_163222.csv",
+                "fall__ana__20261202_163236.csv",
+                "fall__ana__20261202_163247.csv",
+                "fall__ana__20261202_163300.csv",
+                "fall__ana__20261202_163311.csv",
+                "fall__ana__20261202_163322.csv",
+                "fall__ana__20261202_163335.csv",
+                "fall__ana__20261202_163346.csv",
+                "fall__ana__20261202_163357.csv"
+              ],
+              "false_positive_recordings": [],
+              "false_alerts_5s_cooldown": 0,
+              "negative_hours": 0.016675,
+              "note": "Recording labels only; no true event timestamps; assumes 100 Hz, Arduino phase, no file boundary joins."
+            }
+          },
+          "60": {
+            "0.5": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 0,
+              "tp": 60,
+              "accuracy": 1.0,
+              "recall": 1.0,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 1.0
+            },
+            "0.8": {
+              "tn": 57,
+              "fp": 0,
+              "fn": 3,
+              "tp": 57,
+              "accuracy": 0.9743589743589743,
+              "recall": 0.95,
+              "precision": 1.0,
+              "specificity": 1.0,
+              "f1": 0.9743589743589743
+            },
+            "without_impact_gate": {
+              "0.5": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 0,
+                "tp": 60,
+                "accuracy": 1.0,
+                "recall": 1.0,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 1.0
+              },
+              "0.8": {
+                "tn": 57,
+                "fp": 0,
+                "fn": 3,
+                "tp": 57,
+                "accuracy": 0.9743589743589743,
+                "recall": 0.95,
+                "precision": 1.0,
+                "specificity": 1.0,
+                "f1": 0.9743589743589743
+              }
+            },
+            "stream_08": {
+              "detected_falls": [
+                "fall__ana__20261202_163200.csv",
+                "fall__ana__20261202_163222.csv",
+                "fall__ana__20261202_163236.csv",
+                "fall__ana__20261202_163247.csv",
+                "fall__ana__20261202_163300.csv",
+                "fall__ana__20261202_163311.csv",
+                "fall__ana__20261202_163322.csv",
+                "fall__ana__20261202_163335.csv",
+                "fall__ana__20261202_163346.csv",
+                "fall__ana__20261202_163357.csv"
+              ],
+              "false_positive_recordings": [],
+              "false_alerts_5s_cooldown": 0,
+              "negative_hours": 0.016675,
+              "note": "Recording labels only; no true event timestamps; assumes 100 Hz, Arduino phase, no file boundary joins."
+            }
+          }
+        }
+      }
+    }
+  }
+}

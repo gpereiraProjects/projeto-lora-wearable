@@ -10,7 +10,10 @@ $gpsSource = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Arduino/li
 if (!(Test-Path (Join-Path $gpsSource 'TinyGPS++.cpp'))) { throw 'Instalar TinyGPSPlus no Arduino antes dos testes GPS' }
 $suites = @(
   @{ Name = "test_integrity"; Sources = @("tests/test_integrity.cpp", "src/cpp/payload.cpp", "src/cpp/buzzer.cpp") },
-  @{ Name = "test_sensors"; Sources = @("tests/test_sensors.cpp", "src/cpp/ecg.cpp", "src/cpp/accelerometer.cpp") },
+  @{ Name = "test_sensors"; Sources = @("tests/test_sensors.cpp", "src/cpp/ecg.cpp", "src/cpp/accelerometer.cpp", "src/cpp/fall_classifier.cpp", "src/cpp/fall_classifier_engine.cpp") },
+  @{ Name = "test_fall_ml_off"; Sources = @("tests/test_fall_ml.cpp", "src/cpp/fall_classifier.cpp", "src/cpp/fall_classifier_engine.cpp"); Extra = @("-DGUARDIAN_FALL_ML_MODE=0"); Args = @((Join-Path $PSScriptRoot 'fixtures/fall_ml_golden.csv')) },
+  @{ Name = "test_fall_ml_shadow"; Sources = @("tests/test_fall_ml.cpp", "src/cpp/fall_classifier.cpp", "src/cpp/fall_classifier_engine.cpp"); Extra = @("-DGUARDIAN_FALL_ML_MODE=1"); Args = @((Join-Path $PSScriptRoot 'fixtures/fall_ml_golden.csv')) },
+  @{ Name = "test_fall_ml_active"; Sources = @("tests/test_fall_ml.cpp", "src/cpp/fall_classifier.cpp", "src/cpp/fall_classifier_engine.cpp"); Extra = @("-DGUARDIAN_FALL_ML_MODE=2"); Args = @((Join-Path $PSScriptRoot 'fixtures/fall_ml_golden.csv')) },
   @{ Name = "test_radio"; Sources = @("tests/test_radio.cpp", "src/cpp/payload.cpp") },
   @{ Name = "test_radio_production"; Sources = @("tests/test_radio.cpp", "src/cpp/payload.cpp"); Extra = @("-DGUARDIAN_DEMONSTRACAO=0") },
   @{ Name = "test_display"; Sources = @("tests/test_display.cpp") },
@@ -25,7 +28,7 @@ foreach ($suite in $suites) {
   $extra = $suite.Extra
   & $compilerPath @common @sources @extra -o $binary
   if ($LASTEXITCODE -ne 0) { throw "Falhou a compilacao de $($suite.Name)" }
-  & $binary
+  & $binary @($suite.Args)
   if ($LASTEXITCODE -ne 0) { throw "Falhou $($suite.Name)" }
 }
 

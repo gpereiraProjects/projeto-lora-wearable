@@ -8,6 +8,13 @@
 #endif
 static_assert(GUARDIAN_DEMONSTRACAO == 0 || GUARDIAN_DEMONSTRACAO == 1, "Perfil invalido");
 
+// 0 = heuristica apenas; 1 = ML em sombra; 2 = ML ativo com fallback.
+// A omissao nunca permite ao ML iniciar um alarme.
+#ifndef GUARDIAN_FALL_ML_MODE
+#define GUARDIAN_FALL_ML_MODE 1
+#endif
+static_assert(GUARDIAN_FALL_ML_MODE >= 0 && GUARDIAN_FALL_ML_MODE <= 2, "Modo ML invalido");
+
 namespace configuracao {
 
 // GPIO da placa, rádio, OLED e periféricos externos.
@@ -28,6 +35,10 @@ constexpr int PINO_ACELEROMETRO_Z = 39;
 constexpr int PINO_ECG = 36;
 constexpr int PINO_BOTAO = 13;
 constexpr int PINO_AVISADOR = 23;
+static_assert(PINO_ACELEROMETRO_X != PINO_ECG && PINO_ACELEROMETRO_Y != PINO_ECG &&
+              PINO_ACELEROMETRO_Z != PINO_ECG, "ADXL335 nao pode partilhar o pino do ECG");
+static_assert(PINO_ACELEROMETRO_X != PINO_ACELEROMETRO_Y && PINO_ACELEROMETRO_X != PINO_ACELEROMETRO_Z &&
+              PINO_ACELEROMETRO_Y != PINO_ACELEROMETRO_Z, "Eixos ADXL335 requerem pinos distintos");
 
 // Pilhas e prioridades das tarefas FreeRTOS.
 constexpr uint32_t PILHA_ECG_BYTES = 6144;
@@ -36,6 +47,12 @@ constexpr uint32_t PILHA_GPS_BYTES = 4096;
 constexpr uint32_t PILHA_REDE_BYTES = 8192;
 constexpr uint32_t PILHA_OLED_BYTES = 6144;
 constexpr uint32_t PILHA_DIAGNOSTICO_BYTES = 4096;
+constexpr uint32_t PILHA_FALL_ML_BYTES = 4096;
+constexpr uint8_t PRIORIDADE_FALL_ML = 1;
+constexpr uint8_t CORE_FALL_ML = 0;
+constexpr uint32_t IDADE_MAXIMA_AMOSTRA_ML_US = 30000;
+constexpr uint32_t IDADE_MAXIMA_RESULTADO_ML_US = 500000;
+constexpr uint32_t COOLDOWN_FALL_ML_US = 5000000;
 constexpr uint8_t PRIORIDADE_SEGURANCA = 3;
 constexpr uint8_t PRIORIDADE_OLED = 1;
 constexpr uint8_t PRIORIDADE_DIAGNOSTICO = 1;
@@ -108,6 +125,15 @@ constexpr uint32_t TAMANHO_BUFFER_GPS = 2048;
 constexpr float ALIMENTACAO_ACELEROMETRO_MV = 3300.0f;
 constexpr float ZERO_ACELEROMETRO_MV = ALIMENTACAO_ACELEROMETRO_MV / 2.0f;
 constexpr float SENSIBILIDADE_ACELEROMETRO_MV_G = ALIMENTACAO_ACELEROMETRO_MV * 0.1f;
+// Coeficientes por eixo, em ordem fisica X/Y/Z. Valores NOMINAIS ate ensaio
+// em seis orientacoes; analogReadMilliVolts calibra o ADC, nao o sensor.
+constexpr float ZERO_ACELEROMETRO_EIXO_MV[3] = {ZERO_ACELEROMETRO_MV, ZERO_ACELEROMETRO_MV, ZERO_ACELEROMETRO_MV};
+constexpr float SENSIBILIDADE_ACELEROMETRO_EIXO_MV_G[3] = {
+    SENSIBILIDADE_ACELEROMETRO_MV_G, SENSIBILIDADE_ACELEROMETRO_MV_G, SENSIBILIDADE_ACELEROMETRO_MV_G};
+constexpr bool CALIBRACAO_ADXL335_MEDIDA = false;
+static_assert(SENSIBILIDADE_ACELEROMETRO_EIXO_MV_G[0] > 0 &&
+              SENSIBILIDADE_ACELEROMETRO_EIXO_MV_G[1] > 0 &&
+              SENSIBILIDADE_ACELEROMETRO_EIXO_MV_G[2] > 0, "Sensibilidade ADXL335 invalida");
 constexpr float LIMIAR_QUEDA_LIVRE_G = 0.5f;
 constexpr uint32_t DURACAO_QUEDA_LIVRE_MS = 80;
 constexpr uint32_t JANELA_IMPACTO_MS = 500;

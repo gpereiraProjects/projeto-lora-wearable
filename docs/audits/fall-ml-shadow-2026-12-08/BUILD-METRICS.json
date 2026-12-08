@@ -1,0 +1,359 @@
+{
+  "before": {
+    "flash_bytes": 421914,
+    "static_ram_bytes": 29668
+  },
+  "after": {
+    "flash_bytes": 434446,
+    "static_ram_bytes": 40708
+  },
+  "delta": {
+    "flash_bytes": 12532,
+    "static_ram_bytes": 11040
+  },
+  "configuration": {
+    "fqbn": "esp32:esp32:esp32",
+    "arduino_esp32": "3.3.12",
+    "esp_idf": "5.5.5",
+    "xtensa_gcc": "14.2.0",
+    "profile": "GUARDIAN_DEMONSTRACAO=1",
+    "fall_ml_mode": 1,
+    "clean_build": true,
+    "cpp_extra_flags": "-fstack-usage",
+    "jobs": 4,
+    "application_max_bytes": 1310720,
+    "ram_max_bytes": 327680
+  },
+  "module_symbols": {
+    "fall_classifier.cpp.o": [
+      {
+        "bytes": 1,
+        "type": "d",
+        "name": "(anonymous namespace)::ativo"
+      },
+      {
+        "bytes": 4,
+        "type": "b",
+        "name": "(anonymous namespace)::referenciaTarefa"
+      },
+      {
+        "bytes": 4,
+        "type": "b",
+        "name": "(anonymous namespace)::fila"
+      },
+      {
+        "bytes": 4,
+        "type": "d",
+        "name": "(anonymous namespace)::geracao"
+      },
+      {
+        "bytes": 8,
+        "type": "d",
+        "name": "(anonymous namespace)::travaEstado"
+      },
+      {
+        "bytes": 8,
+        "type": "b",
+        "name": "(anonymous namespace)::instanteResultadoMonotonicoUs"
+      },
+      {
+        "bytes": 8,
+        "type": "T",
+        "name": "fall_ml::selecionarQueda(bool)"
+      },
+      {
+        "bytes": 22,
+        "type": "T",
+        "name": "fall_ml::margemPilha()"
+      },
+      {
+        "bytes": 29,
+        "type": "t",
+        "name": "(anonymous namespace)::invalidarEstado()"
+      },
+      {
+        "bytes": 43,
+        "type": "T",
+        "name": "fall_ml::invalidarJanela()"
+      },
+      {
+        "bytes": 52,
+        "type": "d",
+        "name": "(anonymous namespace)::estado"
+      },
+      {
+        "bytes": 66,
+        "type": "T",
+        "name": "fall_ml::definirAtivo(bool)"
+      },
+      {
+        "bytes": 92,
+        "type": "b",
+        "name": "(anonymous namespace)::controleFila"
+      },
+      {
+        "bytes": 100,
+        "type": "T",
+        "name": "fall_ml::obterDiagnostico()"
+      },
+      {
+        "bytes": 127,
+        "type": "T",
+        "name": "fall_ml::submeter(fall_ml::Amostra const&)"
+      },
+      {
+        "bytes": 131,
+        "type": "T",
+        "name": "fall_ml::iniciar()"
+      },
+      {
+        "bytes": 352,
+        "type": "b",
+        "name": "(anonymous namespace)::controleTarefa"
+      },
+      {
+        "bytes": 483,
+        "type": "t",
+        "name": "(anonymous namespace)::tarefa(void*)"
+      },
+      {
+        "bytes": 768,
+        "type": "b",
+        "name": "(anonymous namespace)::memoriaFila"
+      },
+      {
+        "bytes": 4096,
+        "type": "b",
+        "name": "(anonymous namespace)::pilha"
+      },
+      {
+        "bytes": 5620,
+        "type": "d",
+        "name": "(anonymous namespace)::janela"
+      }
+    ],
+    "fall_classifier_engine.cpp.o": [
+      {
+        "bytes": 15,
+        "type": "T",
+        "name": "fall_ml::calcularFeatures(float const (*) [3], float*)"
+      },
+      {
+        "bytes": 16,
+        "type": "T",
+        "name": "fall_ml::inferir(float const*)"
+      },
+      {
+        "bytes": 35,
+        "type": "T",
+        "name": "fall_ml::Janela::reiniciar()"
+      },
+      {
+        "bytes": 40,
+        "type": "T",
+        "name": "fall_ml::Janela::pronta() const"
+      },
+      {
+        "bytes": 99,
+        "type": "t",
+        "name": "modeloCanonico::fallPredict(float const*)"
+      },
+      {
+        "bytes": 233,
+        "type": "T",
+        "name": "fall_ml::Janela::adicionar(fall_ml::Amostra const&)"
+      },
+      {
+        "bytes": 240,
+        "type": "r",
+        "name": "modeloCanonico::TREE_OFFSET"
+      },
+      {
+        "bytes": 285,
+        "type": "T",
+        "name": "fall_ml::Janela::avaliar(fall_ml::ResultadoJanela&)"
+      },
+      {
+        "bytes": 856,
+        "type": "t",
+        "name": "modeloCanonico::computeFeatures(float const (*) [3], float*)"
+      },
+      {
+        "bytes": 3144,
+        "type": "r",
+        "name": "modeloCanonico::FALL_NODES"
+      }
+    ]
+  },
+  "model_symbols_in_final_elf": [
+    {
+      "bytes": 240,
+      "type": "d",
+      "name": "modeloCanonico::TREE_OFFSET",
+      "section": ".flash.rodata"
+    },
+    {
+      "bytes": 3144,
+      "type": "d",
+      "name": "modeloCanonico::FALL_NODES",
+      "section": ".flash.rodata"
+    }
+  ],
+  "stack_usage": [
+    {
+      "function": "firmware\\wearable\\src\\cpp\\fall_classifier.cpp:42:6:void {anonymous}::invalidarEstado()",
+      "frame_bytes": 32,
+      "kind": "static"
+    },
+    {
+      "function": "firmware\\wearable\\src\\cpp\\fall_classifier.cpp:50:6:void {anonymous}::tarefa(void*)",
+      "frame_bytes": 128,
+      "kind": "static"
+    },
+    {
+      "function": "firmware\\wearable\\src\\cpp\\fall_classifier.cpp:104:6:bool fall_ml::iniciar()",
+      "frame_bytes": 48,
+      "kind": "static"
+    },
+    {
+      "function": "firmware\\wearable\\src\\cpp\\fall_classifier.cpp:120:6:void fall_ml::submeter(const Amostra&)",
+      "frame_bytes": 64,
+      "kind": "static"
+    },
+    {
+      "function": "firmware\\wearable\\src\\cpp\\fall_classifier.cpp:134:6:void fall_ml::invalidarJanela()",
+      "frame_bytes": 32,
+      "kind": "static"
+    },
+    {
+      "function": "firmware\\wearable\\src\\cpp\\fall_classifier.cpp:141:6:void fall_ml::definirAtivo(bool)",
+      "frame_bytes": 32,
+      "kind": "static"
+    },
+    {
+      "function": "firmware\\wearable\\src\\cpp\\fall_classifier.cpp:153:13:fall_ml::Diagnostico fall_ml::obterDiagnostico()",
+      "frame_bytes": 32,
+      "kind": "static"
+    },
+    {
+      "function": "firmware\\wearable\\src\\cpp\\fall_classifier.cpp:167:10:uint32_t fall_ml::margemPilha()",
+      "frame_bytes": 32,
+      "kind": "static"
+    },
+    {
+      "function": "firmware\\wearable\\src\\cpp\\fall_classifier.cpp:169:6:bool fall_ml::selecionarQueda(bool)",
+      "frame_bytes": 32,
+      "kind": "static"
+    },
+    {
+      "function": "firmware\\wearable\\src\\headers\\fall_ml\\fall_model.h:48:21:float modeloCanonico::fallPredict(const float*)",
+      "frame_bytes": 32,
+      "kind": "static"
+    },
+    {
+      "function": "firmware\\wearable\\src\\headers\\fall_ml\\fall_features.h:13:20:void modeloCanonico::computeFeatures(const float (*)[3], float*)",
+      "frame_bytes": 912,
+      "kind": "static"
+    },
+    {
+      "function": "firmware\\wearable\\src\\cpp\\fall_classifier_engine.cpp:26:6:void fall_ml::calcularFeatures(const float (*)[3], float*)",
+      "frame_bytes": 32,
+      "kind": "static"
+    },
+    {
+      "function": "firmware\\wearable\\src\\cpp\\fall_classifier_engine.cpp:30:7:float fall_ml::inferir(const float*)",
+      "frame_bytes": 32,
+      "kind": "static"
+    },
+    {
+      "function": "firmware\\wearable\\src\\cpp\\fall_classifier_engine.cpp:32:6:void fall_ml::Janela::reiniciar()",
+      "frame_bytes": 32,
+      "kind": "static"
+    },
+    {
+      "function": "firmware\\wearable\\src\\cpp\\fall_classifier_engine.cpp:38:6:bool fall_ml::Janela::adicionar(const fall_ml::Amostra&)",
+      "frame_bytes": 32,
+      "kind": "static"
+    },
+    {
+      "function": "firmware\\wearable\\src\\cpp\\fall_classifier_engine.cpp:60:6:bool fall_ml::Janela::pronta() const",
+      "frame_bytes": 32,
+      "kind": "static"
+    },
+    {
+      "function": "firmware\\wearable\\src\\cpp\\fall_classifier_engine.cpp:64:6:bool fall_ml::Janela::avaliar(fall_ml::ResultadoJanela&)",
+      "frame_bytes": 128,
+      "kind": "static"
+    }
+  ],
+  "source_sha256": {
+    "firmware/wearable/src/cpp/accelerometer.cpp": "da9b710f50b4311f59e86e7a759a69b16d2c8288c44bc7fbcd2c399cf9fa8549",
+    "firmware/wearable/src/cpp/adc_lock.cpp": "c0c8089ddca3d0952895f2c57a01eaa4807bd428bea4bb0f73246f54d4ee3e04",
+    "firmware/wearable/src/cpp/button.cpp": "07c32380c2af6714e880a9cf6017689d4dd038e4eec2527313adaa52883ee1df",
+    "firmware/wearable/src/cpp/buzzer.cpp": "6c818e13e38decb3b517666adc250245a0fd67c2043e32bcafebe62517acb5eb",
+    "firmware/wearable/src/cpp/diagnostics.cpp": "568d70ee880932aa9c521f63141415036626bb5747077e430294f436d3d5ee0c",
+    "firmware/wearable/src/cpp/display.cpp": "2c50e588a03422a09fd236311b318bbdeb4c6d12d8d45abea031e50a71031c03",
+    "firmware/wearable/src/cpp/ecg.cpp": "3ec841f36246ddee7aec691cea5bf5004e2086ed5dbe2680451aee3136e4392d",
+    "firmware/wearable/src/cpp/events.cpp": "bca6a5e011ebe6f1478f5f4dfb8c50d385128c0289ab2002f533665112e8829b",
+    "firmware/wearable/src/cpp/fall_classifier.cpp": "6cd179adec158591c3480d0acc82234618d10b163e5d11bc6dc26d3d9ca4b4f3",
+    "firmware/wearable/src/cpp/fall_classifier_engine.cpp": "1e1ff4425bb9cc746bfe14f9bf275f92608b0ea1eb7ecad9ccc218f221022148",
+    "firmware/wearable/src/cpp/gps.cpp": "26787f777e4ebc73d455d9dcdbd953b2c20eb61793ee7fecb0fc61fef8c1dd83",
+    "firmware/wearable/src/cpp/lorawan.cpp": "e9b7cc30c4a757b5c672ef77ddca7034a5a839b642d009df40e911b13a10035a",
+    "firmware/wearable/src/cpp/payload.cpp": "f4effba3a638a17d95761f92b47d9168a95b68189015cc3adae0e4e885484079",
+    "firmware/wearable/src/headers/accelerometer.h": "8a2c89a7e9afade214d2f490b88e3fa6959b97ef6122cbb173af6178038d87b9",
+    "firmware/wearable/src/headers/adc_lock.h": "9ba500494c300b78eef11dec8a8b750bd955d3d1e8d08187ffcc379f7b962777",
+    "firmware/wearable/src/headers/button.h": "1c904e485f2fe543eab946b69e1c7b6b95db86b32101b37b0947d3162c1046a2",
+    "firmware/wearable/src/headers/buzzer.h": "dc218a9952feedae81dbaaa7d941a8ed6adbd8d5879edea6e0857431af33fb98",
+    "firmware/wearable/src/headers/config.h": "c7cf33a61d661c498666a0f5d4c1af5915ad76ad92244e75186949521e3f678d",
+    "firmware/wearable/src/headers/delivery.h": "45e6e451b00327fa2271bf9ebe3efc29ef5784e4d5f928e0366134ca20bf30f9",
+    "firmware/wearable/src/headers/diagnostics.h": "f5329498fc1d4d12df7dd95f2f8bea4bd0f333535581087307a44632c621cbe5",
+    "firmware/wearable/src/headers/display.h": "718ff849fde840cd21980b70cd372533e46ba3e7ff8dabef224a348caabd4c3d",
+    "firmware/wearable/src/headers/display_icons.h": "e58e9f56ffa156cb7c141592638a3f2c86647bb3ce8b60ad0c681539ef777019",
+    "firmware/wearable/src/headers/ecg.h": "d70b75a1c6d2b2b951a81c0cb8d9a04b82208bfdb2b04133bf185ea5534740ec",
+    "firmware/wearable/src/headers/events.h": "dd9479f35a9fc885209bb9c258b3286250fa7eb0e52d7303c6e1977b29ab874c",
+    "firmware/wearable/src/headers/fall_classifier.h": "23dcddf8a6530cf69afda2d488df89f77fc534e330baa553391834de4267211b",
+    "firmware/wearable/src/headers/fall_classifier_engine.h": "b539cf5534a056950c9739e58133f7bf4f1ba450c4e8399b2e2d215a00e76ac1",
+    "firmware/wearable/src/headers/fall_ml/fall_features.h": "d2624103ad83f2fd4eb0974ae40f4795d9c810c1f3f87c6fa8e81a5f617c23a3",
+    "firmware/wearable/src/headers/fall_ml/fall_model.h": "419113a67080903c0c6842c1608cc3fbb27edc1b96ef7fa4c2fc9a532cccd00c",
+    "firmware/wearable/src/headers/gps.h": "563c16f8a0ddf3fa3d6ee9dbb8a333f32eae41d2bf844009e9d74c452bd67953",
+    "firmware/wearable/src/headers/log.h": "9aae90de686cd098adc5c47a9dbf225b68c82c8ac6d656922c79ae278a4d90fe",
+    "firmware/wearable/src/headers/lorawan.h": "2c55935b4b686999c1d8f530f17cca043da409be1f2ad5e9faa336dea71c96bd",
+    "firmware/wearable/src/headers/network_policy.h": "a3c4954bc619e999fda4d6f544b3c08bb830fb317df253e0e277025ed6db8e06",
+    "firmware/wearable/src/headers/payload.h": "9834fc122669f3b12a7adc6045b26f88c1d2ce335fc57e9629c537400012d212",
+    "firmware/wearable/src/headers/types.h": "8f5a0e2831806e8b0634c08be9431c7478032487d603249c1359a745aa67534c"
+  },
+  "original_25_inputs_unchanged": true,
+  "native_validation": {
+    "suites": 12,
+    "modes": [
+      0,
+      1,
+      2
+    ],
+    "golden_reference": "NumPy/sklearn, first impact window from audited CSV",
+    "radio_real_headers_profiles": [
+      0,
+      1
+    ],
+    "diagram": "passed",
+    "git_diff_check": "passed",
+    "hardware_executed": false
+  },
+  "known_ml_stack_chain_bytes_excluding_libm_rtos_context": 1200,
+  "ml_static_task_stack_bytes": 4096,
+  "ml_stack_alignment_bytes": 16,
+  "static_storage_bytes_by_symbol": {
+    "ativo": 1,
+    "referenciaTarefa": 4,
+    "fila": 4,
+    "geracao": 4,
+    "travaEstado": 8,
+    "instanteResultadoMonotonicoUs": 8,
+    "estado": 52,
+    "controleFila": 92,
+    "controleTarefa": 352,
+    "memoriaFila": 768,
+    "pilha": 4096,
+    "janela": 5620
+  }
+}

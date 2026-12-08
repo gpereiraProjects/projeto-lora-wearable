@@ -5,6 +5,7 @@
 #include "../headers/gps.h"
 #include "../headers/lorawan.h"
 #include "../headers/display.h"
+#include "../headers/fall_classifier.h"
 #include <esp_system.h>
 #include <esp_heap_caps.h>
 #include <freertos/queue.h>
@@ -69,6 +70,18 @@ void tarefa(void*) {
       (long)g.latitudeE6, (long)g.longitudeE6);
     Serial.println(linha);
     fixAnterior = g.frasesComFix;
+#if GUARDIAN_FALL_ML_MODE != 0
+    const auto ml = fall_ml::obterDiagnostico();
+    snprintf(linha, sizeof(linha),
+      "ml mode=%u ready=%d active=%d valid=%d calibrated=%d score=%.6f peak_g=%.3f "
+      "window=%u eval=%lu positive=%lu dropped=%lu resets=%lu infer_us=%lu max_us=%lu stack_free_min_bytes=%lu",
+      (unsigned)GUARDIAN_FALL_ML_MODE, ml.iniciado ? 1 : 0, ml.ativo ? 1 : 0, ml.valido ? 1 : 0,
+      configuracao::CALIBRACAO_ADXL335_MEDIDA ? 1 : 0, (double)ml.probabilidade, (double)ml.picoG,
+      (unsigned)ml.amostrasJanela, (unsigned long)ml.avaliacoes, (unsigned long)ml.positivos,
+      (unsigned long)ml.descartesFila, (unsigned long)ml.reiniciosJanela,
+      (unsigned long)ml.tempoUltimoUs, (unsigned long)ml.tempoMaximoUs, (unsigned long)fall_ml::margemPilha());
+    Serial.println(linha);
+#endif
     anterior = agora; ecgAnterior = e.amostras; accAnterior = a.amostras;
   }
 }
