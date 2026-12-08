@@ -11,9 +11,7 @@ Manter as duas interfaces ligadas em sub-redes diferentes. O ESP32 usa o SSID
 de A. Não configurar o Tello em Station/router nesta fase. O modo Wi-Fi Station
 do sketch pertence ao ESP32 e não reconfigura o rádio do Tello.
 
-O gateway Tello corre no processo backend. A entrada HTTPS GPS é separada e
-encaminha apenas o POST autenticado. UDP 11111 fica livre para a Fase 2: o gateway
-não ocupa essa porta nem inicia stream. ArduPilot SITL continua independente.
+O gateway Tello corre no backend. A entrada HTTPS GPS é separada e encaminha apenas o POST autenticado. Nesta bancada, manter o vídeo desligado, pelo que o FFmpeg não abre UDP 11111. O teste de vídeo faz parte do [runbook](../../RUNBOOK-DRONE.md#42-validar-primeiro-o-sdkestado-depois-o-vídeo). ArduPilot SITL é independente.
 
 ## Preparação
 
@@ -22,43 +20,32 @@ não ocupa essa porta nem inicia stream. ArduPilot SITL continua independente.
    atribuir `192.168.10.x` ao PC; não assumir um último octeto. Manter a rota Internet em A.
 3. Fechar outros clientes SDK. Permitir no firewall apenas o tráfego necessário
    na rede/interface pretendida: GPS TCP 3443 em A; respostas UDP e estado UDP
-   8890 em B. UDP 11111 destina-se à Fase 2.
+   8890 em B. UDP 11111 é reservado ao teste de vídeo.
 4. Preservar a configuração PostgreSQL e integrações existentes. Não ativar voo.
 
 ## Arranque PowerShell
 
-Cada bloco começa na raiz do projeto, num terminal separado. **Substituir os
-endereços de exemplo pelos IPv4 reais do PC.**
+Configurar o perfil privado `central/backend/.env.drone-tt` de acordo com o [runbook](../../RUNBOOK-DRONE.md#21-dependências-e-perfil-de-bancada). Para esta bancada, conferir:
 
-```powershell
-Set-Location .\central\backend
-$env:TELLO_ENABLED = 'true'
-$env:TELLO_FLIGHT_ENABLED = 'false'
-$env:TELLO_HOST = '192.168.10.1'
-$env:TELLO_BIND = '192.168.10.2' # EXEMPLO: IPv4 B do PC
-$env:HOST = '127.0.0.1'
-$env:PORT = '3001'
-$env:DRONE_ENABLED = 'false'
-$env:DRONE_EXECUTION_ENABLED = 'false'
-npm start
+```dotenv
+TELLO_ENABLED=true
+TELLO_FLIGHT_ENABLED=false
+TELLO_VIDEO_ENABLED=false
+TELLO_ROUTER_MODE=false
+TELLO_HOST=192.168.10.1
+TELLO_BIND=<IP_TELLO_USB>
+TT_HTTPS_HOST=<TT_HTTPS_HOST>
+DRONE_ENABLED=false
+DRONE_EXECUTION_ENABLED=false
 ```
 
-O backend valida a interface e abre UDP 8890, sem transmitir comandos Tello
-automaticamente. Erros ficam na consola e no snapshot; um novo probe volta a
-validar e pode recuperar o recetor. `Ctrl+C` fecha o recetor e cancela pedidos.
+O backend valida a interface e abre UDP 8890. O primeiro diagnóstico inicia o handshake SDK. Erros ficam na consola e no snapshot. Um novo diagnóstico volta a validar e pode recuperar o recetor.
 
 ```powershell
-Set-Location .\central\backend
-$env:TT_HTTPS_HOST = '192.168.1.100' # EXEMPLO: IPv4 A do PC
-$env:TT_HTTPS_PORT = '3443'
-$env:API_PROXY_TARGET = 'http://127.0.0.1:3001'
-$env:TT_TLS_KEY = '.tt-tls/server.key'
-$env:TT_TLS_CERT = '.tt-tls/server.pem'
-node scripts/tt-gps-https.js
+.\central\iniciar-dashboard.ps1
 ```
 
-`DRONE_TT_TOKEN_SHA256` deve existir no ambiente ou `.env`, igual no backend e
-na entrada HTTPS. O certificado deve ter SAN correspondente ao endereço de
+`DRONE_TT_TOKEN_SHA256` no perfil é usado pelo backend e pelo proxy. O certificado deve ter SAN correspondente ao endereço de
 `GUARDIAN_GPS_URL`, e a CA emissora deve estar no config privado ESP32. Não é
 necessário expor a API de controlo na LAN.
 
@@ -68,15 +55,10 @@ A omissão final é `http://127.0.0.1:3001`. Se a API mudar, atualizar também o
 proxy do frontend. Certificados/config privados são preparados localmente, não
 estão incluídos no repositório.
 
-```powershell
-Set-Location .\central\frontend
-npm run dev
-```
-
 Abrir `http://127.0.0.1:5173`, autenticar como operador, abrir **Drone** e carregar
-em **Testar ligação Tello**. Só são enviados `command` e `battery?`. A consola
+em **Testar ligação Tello**. O diagnóstico envia `command` e `battery?`. Com sessão recente, o gateway envia keepalive supervisionado enquanto houver atividade autenticada nas rotas Tello. A consola
 separa handshake, bateria/idade, estado 8890/idade/contador, altitude/ToF/tempo/
-temperatura e causa de erro. Fix ESP32 não confirma voo.
+temperatura e causa de erro. Fix ESP32 não confirma voo. Usar `Ctrl+C` no terminal do lançador para encerrar os processos locais.
 
 ## Confirmação PowerShell pela mesma API
 

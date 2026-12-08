@@ -14,7 +14,7 @@ Este sketch histórico combina a leitura ECG fornecida pelo grupo com o [teste G
 
 Não ligar uma pessoa aos elétrodos do ECG com a placa ligada diretamente a um PC ou equipamento de bancada sem isolamento adequado. Não usar este ensaio para diagnóstico médico. O filtro e os critérios de qualidade do ECG são experimentais e não comprovam, por si, um traçado ECG real ou um BPM correto.
 
-O ficheiro `credentials.h` deve ficar localmente na pasta de compilação, com o JoinEUI, DevEUI e AppKey de um dispositivo de teste reservado. Este sketch guarda os nonces no formato antigo e não deve ser alternado com RadioLib 8 na mesma identidade TTN. [Persistência OTAA do wearable atual](../../wearable/README.md#devnonce-e-prevenção-de-reutilização)
+O ficheiro `credentials.h` deve ficar localmente na pasta de compilação, com o JoinEUI, DevEUI e AppKey de um dispositivo de teste reservado. Este sketch guarda os nonces no formato antigo e não deve ser alternado com RadioLib 8 na mesma identidade TTN. [Persistência OTAA do wearable atual](../../wearable/README.md#rede-airtime-e-persistencia)
 
 ## Funcionamento esperado do código
 

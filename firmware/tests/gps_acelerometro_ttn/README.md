@@ -14,7 +14,7 @@ O sketch [`lorawan_gps_acele.ino`](lorawan_gps_acele.ino) usa a LILYGO T3 V1.3 S
 
 ## Registo histórico de recuperação do dispositivo
 
-O firmware antigo reutilizou DevNonces e a TTN registou a rejeição. Para retomar ensaios com a versão atual, seguir o [procedimento de persistência do wearable](../../wearable/README.md#devnonce-e-prevenção-de-reutilização). Se a sequência do dispositivo antigo não puder ser recuperada, usar uma identidade de teste nova com persistência própria e conservar o histórico na TTN.
+O firmware antigo reutilizou DevNonces e a TTN registou a rejeição. Para retomar ensaios com a versão atual, seguir o [procedimento de persistência do wearable](../../wearable/README.md#rede-airtime-e-persistencia). Se a sequência do dispositivo antigo não puder ser recuperada, usar uma identidade de teste nova com persistência própria e conservar o histórico na TTN.
 
 ## Comportamento do ensaio
 

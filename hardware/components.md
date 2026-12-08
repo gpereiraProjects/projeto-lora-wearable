@@ -20,4 +20,4 @@ Esta secção reúne os componentes da montagem e o estado dos ensaios isolados.
 | :--- | :---: | :--- |
 | **Gateway LoRa:** SenseCAP M2 Multi-Platform LoRaWAN Indoor Gateway | 1 | Comunicação bidirecional com a TTN confirmada no ensaio isolado de rádio de 24 de novembro. |
 | **Servidor Central:** Computador (PC) | 1 | Executar os serviços da central, base de dados e tratamento de dados para exibição no dashboard. |
-| **Apoio de demonstração:** DJI Tello | 1 | Diagnóstico de comunicação e vídeo no solo preparado. Ensaio físico pendente. [Procedimento](../central/backend/docs/tello-ground-test.md) |
+| **Apoio de demonstração:** DJI Tello / RoboMaster TT | 1 | Gateway SDK e vídeo disponíveis na central. No RoboMaster TT, o módulo ESP32 lê o GPS externo e disponibiliza a ponte UART/UDP no modo router. [Procedimento](../central/RUNBOOK-DRONE.md) |

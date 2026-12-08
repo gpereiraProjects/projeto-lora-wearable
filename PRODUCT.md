@@ -20,7 +20,7 @@ Monitorizar a segurança de trabalhadores através de wearables LoRaWAN, tornar 
 
 O backend recebe uplinks da TTN por MQTT. O navegador recebe atualizações da central por WebSocket. A ligação do navegador à central não comprova ligação MQTT nem contacto recente com cada wearable.
 
-O heartbeat nominal documentado é de cinco minutos. Os dados apresentados são a última informação recebida, não uma medição contínua. GPS, BPM e contacto podem ter disponibilidade e atualidade diferentes.
+O heartbeat nominal do wearable é de um minuto no perfil de demonstração e de cinco minutos no perfil de produção. O dashboard apresenta a última informação recebida. GPS, BPM e contacto podem ter disponibilidade e atualidade diferentes.
 
 ## Capabilities and Constraints
 
@@ -40,7 +40,7 @@ Nome LoRa Guardian; manter o ativo de marca existente em `central/frontend/publi
 
 Fontes inspecionadas nesta preparação: `README.md`, `central/README.md`, `central/frontend/package.json`, `src/style.css`, `src/Login.jsx`, `src/Login.css`, `src/OperatorOverview.jsx`, `src/OperatorDashboard.css`, `src/SourceBadge.jsx`, `src/WearableMap.jsx`, `src/client.js` e `src/BrandMark.jsx`, dentro de `central/frontend/` quando aplicável.
 
-As fontes legadas permanecem disponíveis. O refinamento da Fase 1 usa Plus Jakarta Sans variável 200–800 na interface e IBM Plex Mono 400/500 apenas no DevEUI e nas coordenadas GPS, alojadas localmente com licença SIL OFL. Os ativos antigos IBM Plex Sans e Inter foram removidos no fecho da Fase 5; conservam-se apenas as fontes ativas e as respetivas licenças. As amostras visuais de preparação usam dados ilustrativos, nunca medições ou alarmes de produção.
+O refinamento da Fase 1 usa Plus Jakarta Sans variável 200–800 na interface e IBM Plex Mono 400/500 apenas no DevEUI e nas coordenadas GPS, alojadas localmente com licença SIL OFL. Os ativos antigos IBM Plex Sans e Inter foram removidos no fecho da Fase 5. As amostras visuais de preparação usam dados ilustrativos, nunca medições ou alarmes de produção.
 
 ## Product Principles
 

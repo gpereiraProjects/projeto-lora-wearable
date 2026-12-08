@@ -2,17 +2,17 @@
 
 Protótipo académico para acompanhar um trabalhador isolado. O wearable usa uma LILYGO LoRa V1.3 (ESP32/SX1276), ECG analógico DFRobot SEN0213, acelerómetro ADXL335, GPS NEO-M8N, OLED, botão e buzzer. Comunica por LoRaWAN através de um gateway SenseCAP M2 para a The Things Stack (TTN) e para a central.
 
-## Estado em 28 de novembro de 2026
+## Estado da implementação
 
-- O wearable envia telemetria a cada **5 minutos** em estado normal e eventos em **FPort 3**, num formato de 24 bytes. Durante uma emergência persistente, suspende o heartbeat periódico e muda para Classe C para receber `RESET_NORMAL` em **FPort 4**. A confirmação regressa à central num uplink tipo 5 com o ID da emergência. [Protocolo](protocol/README.md) · [Orçamento de rádio](docs/gateway.md#limites-e-acesso-aos-dados)
+- O wearable agenda heartbeats de **1 minuto em demonstração** (perfil por omissão) ou **5 minutos em produção**, sujeitos ao orçamento de rádio. Envia mensagens **FPort 3** de 24 bytes. Durante uma emergência persistente, suspende o heartbeat periódico e muda para Classe C para receber `RESET_NORMAL` em **FPort 4**. A confirmação regressa à central num uplink tipo 5 com o ID da emergência. [Protocolo](protocol/README.md) · [Perfis de firmware](firmware/wearable/README.md#compilar-e-selecionar-o-perfil)
 - O backend recebe uplinks por **MQTT com TLS**, a partir de uma ligação de saída para a TTN. O operador enfileira `RESET_NORMAL` pela API HTTPS da TTN. O estado «na fila TTN» indica que o comando foi aceite para envio. O estado «confirmado pelo wearable» exige o uplink correspondente. [Configuração da central](central/backend/TTN_DOWNLINK.md)
 - Três cliques consecutivos pedem SOS manual. Uma pressão contínua de 2 s, iniciada dentro da janela de 7 s, cancela uma suspeita automática. Uma emergência ativa mantém-se até à reposição pelo operador.
-- O técnico marca o local e a duração do trabalho. O backend procura um wearable próximo pelos heartbeats e a central sinaliza atrasos mesmo quando a associação está pendente. O operador pode combinar dados reais e simulados, gerir o catálogo de trabalhos e exportar o relatório Excel da simulação empresarial. [Percursos do dashboard](central/frontend/README.md)
+- O técnico marca o local e a duração do trabalho. O backend faz a atribuição por proximidade dos heartbeats e pede confirmação ao operador quando há várias atribuições ótimas. A central sinaliza atrasos mesmo com associação pendente. O operador pode combinar dados reais e simulados, gerir o catálogo e exportar o Excel do ensaio empresarial. [Percursos do dashboard](central/frontend/README.md)
 - Em **24 de novembro**, os testes de bancada confirmaram o botão, os padrões sonoros e o percurso LILYGO ↔ SenseCAP M2 ↔ TTN para OTAA, ACK da sonda de arranque, alarme fictício e `RESET_NORMAL` com a respetiva confirmação. Em **25 de novembro**, o GPS isolado obteve uma posição compatível com o local e o ECG isolado manteve 200 Hz sem lacunas no excerto registado, com estimativas de BPM intermitentes. [Resultados e pendências](docs/validation.md)
 
 O grupo reportou receção de dados no dashboard após associar o DevEUI e a manutenção da emergência após reiniciar a placa. Falta registar um ensaio que acompanhe o mesmo ID de evento desde o wearable até ao dashboard e de volta à placa após o pedido do operador. A calibração dos sensores, a exatidão dos BPM e a autonomia também ficam por validar. [Validação](docs/validation.md) · [Pinagem](hardware/wiring.md)
 
-O apoio por drone tem três percursos experimentais. O [ArduPilot SITL](central/backend/docs/sitl-execution.md) executa missões simuladas. O [RoboMaster TT com GPS](central/backend/docs/esp32-tt-gps.md) envia telemetria para a central por HTTPS. O [diagnóstico do Tello](central/backend/docs/tello-ground-test.md) verifica comunicação e vídeo no solo e aguarda ensaio físico.
+A área **Drone** reúne [ArduPilot SITL](central/backend/docs/sitl-execution.md), [GPS do RoboMaster TT via HTTPS](central/backend/docs/esp32-tt-gps.md) e a consola SDK do Tello com vídeo. Os comandos físicos do Tello estão bloqueados por omissão. [Runbook do drone](central/RUNBOOK-DRONE.md)
 
 ## Iniciar o dashboard
 
@@ -35,6 +35,6 @@ No PowerShell, a partir desta pasta, executar `.\central\iniciar-dashboard.ps1`.
 
 1. Executar o [ensaio integrado com sensores simulados](firmware/tests/README.md#simulação-de-ponta-a-ponta) numa central de teste. Comparar o evento do Monitor Série com a TTN e o dashboard. Pedir `RESET_NORMAL` pelo dashboard e verificar a confirmação com o mesmo ID.
 2. Repetir a validação com o firmware principal e os sensores físicos. Confirmar as leituras durante tráfego LoRaWAN, a recuperação após reinício e a supervisão da emergência no OLED.
-3. Medir o airtime com a cadência de 5 minutos e registar os resultados e as versões ensaiadas em [`docs/validation.md`](docs/validation.md).
+3. Medir o airtime e os intervalos entre uplinks no perfil de firmware usado e registar as versões e os resultados em [`docs/validation.md`](docs/validation.md).
 
 Não publicar chaves LoRaWAN, tokens, palavras-passe ou dados biométricos identificáveis no repositório.

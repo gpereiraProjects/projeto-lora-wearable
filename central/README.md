@@ -4,6 +4,7 @@ Central em Node.js e React. O técnico inicia e acompanha trabalhos. O operador 
 
 - [Backend](backend/README.md) para API, contas, regras de associação, simulação e persistência.
 - [Frontend](frontend/README.md) para os percursos de operador e técnico.
+- [Runbook do drone](RUNBOOK-DRONE.md) para preparar, testar e encerrar GPS/HTTPS, dashboard e DJI Tello em bancada ou voo supervisionado.
 
 ## Arranque com o Docker
 
@@ -15,7 +16,7 @@ No PowerShell, executar a partir da raiz do projeto:
 
 1. O script verifica se as portas 3001 e 5173 estão livres. Confirma que o Docker utiliza um motor local com contentores Linux e verifica o Docker Compose, o Node.js 22.12+ e o npm. Se faltar uma dependência ou o Compose estiver indisponível, pede autorização para instalar ou atualizar pelo WinGet.
 2. Instala as dependências npm em falta. Verifica a configuração da base, pede confirmação se for preciso criar o contentor e arranca o contentor existente se estiver parado. O PostgreSQL 17 fica em `127.0.0.1:55432`.
-3. A API arranca na porta 3001 e aplica as migrações. Se existir `backend/.env.drone-tt`, usa automaticamente `npm run start:tt:console`. As opções de voo são lidas desse ficheiro, sem substituir os valores por opções do lançador ou do terminal. Se ainda não houver operador, o script oferece a criação da conta. [Contas](backend/README.md#executar-com-postgresql)
+3. A API arranca na porta 3001 e aplica as migrações. Se existir `backend/.env.drone-tt` e o perfil estiver selecionado, usa `npm run start:tt:console`. As opções de voo são lidas desse ficheiro. Se ainda não houver operador, o script oferece a criação da conta. [Contas](backend/README.md#executar-com-postgresql)
 4. No perfil drone, valida `TT_HTTPS_HOST`, os ficheiros `TT_TLS_KEY`/`TT_TLS_CERT` (omissões `.tt-tls/server.key` e `.tt-tls/server.pem`) e a porta `TT_HTTPS_PORT` (omissão 3443). Inicia `npm run start:tt:https` e confirma a porta à escuta. Se o IP do hotspot não estiver ativo ou o proxy não puder arrancar, avisa e mantém o restante dashboard disponível.
 5. Inicia o frontend, confirma o Vite e o proxy da API e abre `http://127.0.0.1:5173/`. O resumo inclui os endpoints ativos do backend e do GPS HTTPS.
 
@@ -27,7 +28,7 @@ Para verificar a configuração sem iniciar serviços, instalar dependências ou
 .\central\iniciar-dashboard.ps1 -ValidateOnly
 ```
 
-Usar `-WithoutDrone` para omitir temporariamente o perfil drone. Quando o perfil é usado, `TELLO_FLIGHT_ENABLED` e `DRONE_EXECUTION_ENABLED` devem estar explicitamente definidos no `.env.drone-tt`; o lançador não os ativa nem desativa. O backend local mantém `HOST=127.0.0.1`, `PORT=3001` e `STORAGE=postgres`. O proxy desativado por falta de hotspot pode ser retomado reiniciando o lançador depois de ligar a rede.
+Usar `-WithoutDrone` para omitir o perfil drone. Quando está selecionado, `launcher-drone.js` exige `TELLO_FLIGHT_ENABLED` e `DRONE_EXECUTION_ENABLED` explicitamente a `true` ou `false`, além de um `DRONE_TT_TOKEN_SHA256` válido. O perfil mantém `HOST=127.0.0.1`, `PORT=3001` e `STORAGE=postgres`. Se o proxy for omitido por falta de hotspot, ligar a rede e reiniciar o lançador. Os scripts de arranque manual direto e router estão descritos no [runbook](RUNBOOK-DRONE.md#32-arranque-unificado).
 
 ### Diagnóstico pré-hardware do drone
 

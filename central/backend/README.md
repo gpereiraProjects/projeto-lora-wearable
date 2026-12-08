@@ -77,7 +77,7 @@ Sem workspaces npm ou pasta partilhada. A API é responsável pelos contratos, v
 
 ## Contas de demonstração
 
-Em modo memória, o operador de demonstração é `operador@guardian.local`; os técnicos de demonstração são `tecnico1@guardian.local` a `tecnico6@guardian.local`. A palavra-passe local é `CHANGE_ME_DEV_ONLY`, configurável por `DEMO_PASSWORD`. Em ambos os modos, as sessões de login expiram após oito horas e são invalidadas ao reiniciar a API.
+Em modo memória, o operador de demonstração é `operador@guardian.local` e os técnicos vão de `tecnico1@guardian.local` a `tecnico6@guardian.local`. Define `DEMO_PASSWORD` com `<PALAVRA_PASSE_DEMO>` no ambiente ou no `.env` local. Em ambos os modos, as sessões de login expiram após oito horas e são invalidadas ao reiniciar a API.
 
 ## Verificar
 
@@ -133,9 +133,22 @@ A aba **Log MQTT** mostra as últimas 200 mensagens recebidas nos tópicos de up
 
 O operador envia `RESET_NORMAL` pela API HTTPS da TTN com `TTN_API_KEY`. A confirmação chega por MQTT num evento `reset_normal` com o ID da emergência. O ensaio isolado confirmou o rádio a partir da consola TTN. A validação do percurso iniciado no dashboard continua pendente. [Guia do downlink](TTN_DOWNLINK.md) · [Resultados](../../docs/validation.md)
 
-O cancelamento de suspeita fica em auditoria. O operador assume e encerra incidentes ativos. A execução [ArduPilot SITL](docs/sitl-execution.md) é experimental e está desativada por omissão. Há também [ingestão HTTPS do GPS do RoboMaster TT](docs/esp32-tt-gps.md) e um [diagnóstico do Tello no solo](docs/tello-ground-test.md).
+O cancelamento de suspeita fica em auditoria. O operador assume e encerra incidentes ativos.
 
 A API escuta em `127.0.0.1`, usa cookies HttpOnly/SameSite e limita os dados de cada técnico. Não expor com credenciais de demonstração.
+
+### Drone
+
+O [runbook do drone](../RUNBOOK-DRONE.md) descreve o arranque local, o teste HTTPS do GPS do ESP32, o diagnóstico SDK, o vídeo e as verificações de voo. A ordem no perfil integrado é PostgreSQL, backend com `.env.drone-tt`, proxy HTTPS e frontend. A execução [ArduPilot SITL](docs/sitl-execution.md) é experimental, usa MAVLink e está desativada por omissão. O Tello real usa o gateway SDK e também mantém o voo desativado por omissão.
+
+| Comando em `central/backend` | Processo |
+| --- | --- |
+| `npm run start:tt:console` | Backend com `.env.drone-tt`. |
+| `npm run start:tt:https` | Proxy GPS HTTPS com `.env.drone-tt`. |
+| `npm run start:tt:video-direct` | Backend com `.env.drone-tt` e `.env.tello-direct`. |
+| `npm run start:tt:xiaomi` | Backend com `.env.drone-tt` e `.env.tello-router`. |
+
+Escolher apenas um dos comandos de backend e iniciar o proxy à parte se estiver a arrancar manualmente. Usar `Ctrl+C` no lançador integrado ou nos terminais dos processos manuais.
 
 ## GitHub
 

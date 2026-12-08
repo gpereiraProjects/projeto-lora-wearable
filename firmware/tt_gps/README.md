@@ -1,24 +1,21 @@
 # ESP32 RoboMaster TT + NEO-M8N — Fase 1
 
-GPS e heartbeat a cada 2 s. Sem ponte UART com o Tello e sem comandos de voo.
-O ESP32 usa a rede principal/interface A do PC; a interface B permanece no AP
-Tello. Ver [bancada com duas interfaces](../../central/backend/docs/drone-bench-phase1.md).
+GPS e heartbeat a cada 2 s. O ESP32 usa a rede principal, na interface A do PC. No modo direto, a interface B liga o PC ao AP do Tello. O sketch também inclui uma ponte UDP/UART para o modo router, independente da ingestão GPS. [Runbook do drone](../../central/RUNBOOK-DRONE.md) · [Bancada com duas interfaces](../../central/backend/docs/drone-bench-phase1.md)
 
 ## Hardware e dependências
 
 - NEO-M8N TX → **GPIO26 / UART2 RX**, GND comum; TX ESP32 não usado. Exemplo: 9600 baud, 8N1. Usar níveis UART compatíveis com 3,3 V e alimentação adequada ao breakout.
 - RGB nativo: **R=32, G=33, B=25**, três saídas PWM, conforme [pinout oficial](https://github.com/RoboMaster/RMTT_Libs/blob/master/RMTT_RGB.h). LEDC nativo adaptado aos cores **2.x/3.x**, sem RMTT_Libs.
 - Não inicializar matriz, ToF, `Drone` ou I²C: GPIO26 é também SCL nesses periféricos. Não usar GPIO16/17 da flash nem Serial1 interna RX23/TX18 para GPS.
-- Flash **2 MB**; manter `esp32:esp32:esp32:FlashSize=2M,PartitionScheme=minimal` de `sketch.yaml`.
+- Selecionar **ESP32 Dev Module**, flash **2 MB** e partição **Minimal**. O FQBN em [`sketch.yaml`](sketch.yaml) é `esp32:esp32:esp32:FlashSize=2M,PartitionScheme=minimal`. A COM do ficheiro é uma referência. Confirmar a porta local antes de gravar.
 - Dependência externa: **TinyGPSPlus 1.0.3**. Passar `--library` para selecionar a instalação exata se houver bibliotecas semelhantes.
-- Core de referência instalado: **esp32:esp32 3.3.12**. O caminho 2.x usa a API LEDC antiga e deve ser compilado com o core 2.x escolhido antes de upload.
+- Mínimo exigido pelo sketch: **Arduino-ESP32 2.0.17**. O ramo 2.x usa canais LEDC e o 3.x usa LEDC por pino. A versão de referência é **3.3.12**.
 
 ## Configuração e diagnóstico
 
 Criar `guardian_tt_config.h` a partir de `config.example.h`, ou gerar o token com
 `npm run device:tt:provision` em `central/backend` (não sobrescreve config existente).
-Configurar SSID/password da rede A, URL HTTPS para o IPv4 A do PC:3443, token
-Bearer e CA PEM emissora do certificado. O backend recebe só o SHA-256 do token.
+Configurar o SSID e a palavra-passe da rede A, o URL `https://<TT_HTTPS_HOST>:3443/api/ingest/drones/drone-tt-01/gps`, `<GUARDIAN_DEVICE_TOKEN>` e a CA emissora do certificado. O proxy e o backend validam o Bearer apresentado contra o SHA-256 configurado em `DRONE_TT_TOKEN_SHA256`.
 Não partilhar o config nem o binário. O exemplo sem credenciais compila mas
 fica parado antes de iniciar comunicações.
 
@@ -26,6 +23,8 @@ NTP continua ativo. Na sua ausência, duas observações UTC GNSS recentes, com
 checksum válido, data válida e progressão coerente podem inicializar o relógio
 ainda não acertado. NTP tem prioridade quando chegar. GNSS é uma fonte local de
 hora, não autenticação GNSS; a validação TLS continua obrigatória.
+
+A ponte do modo router aceita mensagens UDP na porta 8889 com `GUARDIAN_TELLO_BRIDGE_TOKEN` de pelo menos 16 caracteres e um comando da lista permitida no sketch. O backend usa o mesmo valor em `TELLO_RELAY_TOKEN`. A ponte encaminha por UART1 interna (RX23/TX18 a 1 Mbit/s) e responde ao remetente. O token da ponte é independente do Bearer GPS e circula em UDP, sem TLS. O sketch também cria um AP com `GUARDIAN_TT_AP_SSID` e `GUARDIAN_TT_AP_PASSWORD`.
 
 A 115200 baud, o arranque mostra core, motivo de reset e tamanho RX efetivo
 (pedido: 2048 bytes). A cada 10 s: caracteres NMEA, `passedChecksum`,
@@ -36,12 +35,12 @@ verde com fix recente. A cor não confirma aceitação HTTP; verificar HTTP 202/
 
 ## Compilação sem segredos nem artefactos no projeto
 
-Executar na raiz. O core e a biblioteca indicados devem estar instalados.
+Executar na raiz, com o `arduino-cli` no `PATH`. Instalar a versão do core a testar e indicar a pasta local da biblioteca TinyGPSPlus.
 O comando usa uma cópia temporária com config de teste e não faz upload.
 
 ```powershell
-$cli = 'C:\Program Files\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe'
-$tinyGps = 'C:/Users/USER\OneDrive\Documentos\Arduino\libraries\TinyGPSPlus'
+$cli = (Get-Command arduino-cli -ErrorAction Stop).Source
+$tinyGps = '<CAMINHO_DA_BIBLIOTECA_TINYGPSPLUS>'
 $taskRoot = Join-Path $env:TEMP ('guardian-tt-build-' + [guid]::NewGuid().ToString('N'))
 $sketch = Join-Path $taskRoot 'tt_gps'
 try {

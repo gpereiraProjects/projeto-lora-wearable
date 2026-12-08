@@ -8,14 +8,14 @@ O **FPort** (*frame port*) é um campo do quadro LoRaWAN que identifica a finali
 
 ## Transporte e eventos
 
-O wearable usa EU868 e OTAA. A aplicação e o dispositivo de teste são `grupo4-pratica2` e `lilygo-teste`. Os uplinks FPort 3 têm 24 bytes. A sonda de arranque é um heartbeat confirmado, com ACK LoRaWAN. Os restantes uplinks e o downlink `RESET_NORMAL` são não confirmados. A execução de `RESET_NORMAL` tem uma confirmação de aplicação explícita no uplink tipo 5, com o ID da emergência. Emergências e confirmações partilham a fila prioritária, seguida das filas de cancelamentos e de heartbeat. A TTN fornece o DevEUI no envelope MQTT e o backend deduplica os eventos por `(dispositivo, event_id, event_type)`.
+O wearable usa EU868 e OTAA. A aplicação e o dispositivo de teste são `grupo4-pratica2` e `lilygo-teste`. Os uplinks FPort 3 têm 24 bytes. A sonda de arranque, os tipos 1 e 2 e o tipo 5 pedem ACK LoRaWAN. Os heartbeats periódicos, os cancelamentos e o downlink `RESET_NORMAL` são não confirmados. A execução de `RESET_NORMAL` produz uma confirmação de aplicação explícita no uplink tipo 5, com o ID da emergência. Emergências e confirmações têm prioridade sobre cancelamentos e heartbeats. O firmware conserva os bytes dos eventos duráveis ao repetir o envio. A TTN fornece o DevEUI no envelope MQTT e o backend deduplica os eventos por `(dispositivo, event_id, event_type)`. [Entrega e persistência](../firmware/wearable/README.md#rede-airtime-e-persistencia)
 
 | Tipo | Código | Significado |
 | --- | ---: | --- |
 | SOS manual | 1 | Ativado por três cliques consecutivos no arranque, no estado normal ou durante uma suspeita. |
 | Emergência automática | 2 | Suspeita de queda e/ou alteração cardíaca não cancelada na janela local. |
 | Suspeita cancelada | 3 | Pressão contínua de 2 s iniciada dentro da janela local de 7 s. Fica em auditoria sem abrir uma emergência. |
-| Heartbeat | 4 | Estado periódico de 5 em 5 minutos, suspenso durante a emergência. |
+| Heartbeat | 4 | Estado periódico a cada 1 minuto em demonstração ou 5 minutos em produção. O envio está sujeito ao orçamento de rádio e fica suspenso durante uma emergência. |
 | Confirmação RESET_NORMAL | 5 | Confirmação explícita do comando recebido; usa o ID da emergência que foi reposta. |
 
 O identificador é um contador de 32 bits guardado na NVS antes de cada nova emergência/suspeita. O cancelamento usa o identificador da suspeita correspondente. O heartbeat usa identificador zero; a confirmação RESET_NORMAL reutiliza o ID da emergência ativa. Se a NVS da aplicação falhar, o firmware usa um identificador aleatório e regista a falha no Monitor Série; a persistência e a deduplicação precisam de ensaio em reinícios. Os nonces OTAA são guardados separadamente na NVS.
@@ -29,7 +29,7 @@ Todos os inteiros com mais de um byte são **big-endian**. O [formatter TTN](../
 | 0 | Versão | `1` |
 | 1 | Tipo | 1 a 5, conforme a tabela anterior |
 | 2 | Causa | Bit 0: queda; bit 1: alteração cardíaca experimental. Ambos a zero em SOS manual, heartbeat e confirmação RESET_NORMAL. |
-| 3 | Validade | Bit 0: GPS com fix recente; bit 1: BPM válido; bit 2: hora UTC do GPS válida. |
+| 3 | Validade | Bit 0: GPS com fix recente. Bit 1: medição e referência BPM válidas. Bit 2: hora UTC do GPS válida. |
 | 4–7 | `event_id` | Contador sem sinal; zero no heartbeat; confirmação RESET_NORMAL usa o ID ativo. |
 | 8–11 | `event_time_utc` | Segundos Unix UTC na criação do evento se a hora GPS for válida; zero caso contrário. Para cancelamento, é a hora do cancelamento. |
 | 12–15 | Latitude | Graus × 1 000 000, com sinal; zero sem fix. |
@@ -43,7 +43,7 @@ Todos os inteiros com mais de um byte são **big-endian**. O [formatter TTN](../
 
 ## Bytes no FPort 4
 
-O comando tem 12 bytes ASCII correspondentes a `RESET_NORMAL`: `52 45 53 45 54 5F 4E 4F 52 4D 41 4C`. O firmware aplica-o a uma emergência ativa, regressa à Classe A e enfileira a confirmação tipo 5 em FPort 3. A reposição USB disponível no sketch de simulação é local e não gera esse evento. [Configuração do downlink](../central/backend/TTN_DOWNLINK.md)
+O comando tem 12 bytes ASCII correspondentes a `RESET_NORMAL`: `52 45 53 45 54 5F 4E 4F 52 4D 41 4C`. O firmware aplica-o a uma emergência ativa, regressa à Classe A e enfileira a confirmação tipo 5 em FPort 3. A reposição USB é local no firmware principal e no sketch de simulação. O tipo 5 está reservado à reposição pedida por downlink. [Configuração do downlink](../central/backend/TTN_DOWNLINK.md)
 
 ## Estado de validação
 

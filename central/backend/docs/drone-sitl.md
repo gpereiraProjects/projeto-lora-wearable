@@ -117,7 +117,7 @@ O executor posterior usa GUIDED, valida novamente estado e limites e mantém his
 
 ## RoboMaster TT
 
-Exige adaptador separado para o protocolo/SDK do TT. Este adaptador MAVLink é exclusivo do ArduPilot SITL.
+O gateway Tello no backend serve o SDK e o vídeo do RoboMaster TT. Este adaptador MAVLink é exclusivo do ArduPilot SITL. [Runbook do drone](../../RUNBOOK-DRONE.md)
 Não presumir navegação GPS nativa, nem converter um destino GPS em movimentos TT sem uma solução de localização e controlo validada.
 
 ## Fontes do protocolo e configuração

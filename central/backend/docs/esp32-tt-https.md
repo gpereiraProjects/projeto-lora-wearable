@@ -7,10 +7,12 @@ O ensaio de 18 de novembro de 2026 usou o hotspot **Xiaomi 13T** em 2,4 GHz, Pos
 Destino do firmware:
 
 ```text
-https://10.12.151.68:3443/api/ingest/drones/drone-tt-01/gps
+https://<TT_HTTPS_HOST>:3443/api/ingest/drones/drone-tt-01/gps
 ```
 
-A entrada HTTPS aceita o POST autenticado de GPS. A API principal escuta em `127.0.0.1:3001` e o dashboard em `http://localhost:5173`. O firmware valida o certificado do servidor com a CA configurada. Em caso de mudança de rede, rever o SSID, o endereço de destino, `TT_HTTPS_HOST` e o certificado para o novo endereço.
+A entrada aceita apenas `POST /api/ingest/drones/drone-tt-01/gps` por TLS 1.2 ou superior e usa a porta 3443 por omissão. Compara o SHA-256 do Bearer com `DRONE_TT_TOKEN_SHA256` em tempo constante e encaminha o pedido por HTTP para `http://127.0.0.1:3001` por omissão. `API_PROXY_TARGET` aceita uma origem HTTP sem caminho, credenciais, query ou fragmento. Se estiver ausente, o proxy usa `HOST` e `PORT`, convertendo um endereço de escuta wildcard em loopback. O navegador acede ao dashboard pela porta 5173.
+
+O firmware valida o certificado do proxy com a CA configurada. Em caso de mudança de rede, rever o SSID, o destino no firmware, `TT_HTTPS_HOST` e o SAN do certificado para o novo endereço.
 
 A palavra-passe Wi-Fi e o token estão apenas no `firmware/tt_gps/guardian_tt_config.h` privado. As chaves HTTPS estão em `central/backend/.tt-tls/`. Estes ficheiros são ignorados pelo Git. Não partilhar os ficheiros nem o binário compilado, que contém as credenciais do ESP32.
 
@@ -20,10 +22,10 @@ O TT sincroniza por NTP ou inicializa o relógio com UTC GNSS recente e coerente
 
 ## Retomar o ensaio
 
-Confirmar que o PostgreSQL está disponível e que as portas 3001 e 3443 estão livres. Na pasta `central/backend`, em duas janelas separadas:
+Na raiz, `.\central\iniciar-dashboard.ps1` prepara o PostgreSQL, inicia o backend com `.env.drone-tt`, abre o proxy HTTPS se estiver pronto e inicia o frontend. Para arranque manual, confirmar que o PostgreSQL está disponível e que as portas 3001 e 3443 estão livres. Na pasta `central/backend`, iniciar primeiro a API e depois o proxy em dois terminais:
 
 ```powershell
-node --env-file=.env.drone-tt src/index.js
+npm run start:tt:console
 ```
 
 ```powershell
@@ -31,6 +33,8 @@ npm run start:tt:https
 ```
 
 Configurar localmente `TT_HTTPS_HOST`, `DRONE_TT_TOKEN_SHA256` e os caminhos do certificado e da chave se forem diferentes dos valores por omissão. Para iniciar o frontend, seguir o [guia do dashboard](../../frontend/README.md#executar).
+
+Usar `Ctrl+C` no lançador, ou nos terminais de cada processo se o arranque tiver sido manual. No Windows, se o `curl.exe` usar Schannel e falhar por revogação neste teste local, a opção `--ssl-no-revoke` suspende essa verificação. Usá-la com `--cacert` e a CA emissora, como no teste do runbook. [Teste HTTPS com curl.exe](../../RUNBOOK-DRONE.md#24-post-gps-ponta-a-ponta-sem-hardware) · [Opção do curl](https://curl.se/docs/manpage.html#--ssl-no-revoke)
 
 ## Confirmar dados
 

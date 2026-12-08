@@ -1,6 +1,6 @@
 # Primeiro ensaio real do Tello: comunicação e vídeo, no solo
 
-Para o backend/dashboard atual, seguir a [Fase 1 com duas interfaces](drone-bench-phase1.md).
+Para o backend e o dashboard atuais, seguir o [runbook do drone](../../RUNBOOK-DRONE.md) ou o [ensaio de bancada com duas interfaces](drone-bench-phase1.md).
 Não executar o CLI abaixo em simultâneo com o gateway integrado: ambos ocupam
 UDP 8890 e enviam comandos SDK.
 
@@ -28,7 +28,7 @@ node scripts/probe-tello.js --bind <IP-local-na-rede-do-Tello> --host 192.168.10
 
 O relatório apresenta a resposta do SDK, bateria, quantidade de pacotes de estado e de vídeo, e se o desligamento de vídeo recebeu confirmação. Os pacotes só são contados quando provêm do IP configurado para o drone. Um timeout não autoriza comandos adicionais de voo.
 
-Receber pacotes de vídeo **não comprova imagens descodificadas**, perceção de obstáculos nem navegação autónoma. A etapa seguinte é descodificar e visualizar os fotogramas, medir o atraso e testar a perceção antes de ligar decisões a movimentos.
+O CLI conta datagramas e permite validar a receção UDP. Para observar imagens descodificadas e medir o atraso, usar o vídeo do dashboard com FFmpeg. [Validação de SDK e vídeo](../../RUNBOOK-DRONE.md#42-validar-primeiro-o-sdkestado-depois-o-vídeo)
 
 ## Validação de software
 

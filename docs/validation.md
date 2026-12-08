@@ -1,5 +1,18 @@
 # Testes e validação
 
+## Estado atual
+
+| Percurso | Verificação |
+| --- | --- |
+| Heartbeat do wearable | Perfil de demonstração de 1 minuto e perfil de produção de 5 minutos. A central assinala falta de contacto a partir do limiar configurado, inicialmente 11 minutos. [Firmware e perfis](../firmware/wearable/README.md#rede-airtime-e-persistencia) |
+| Trabalhos e simulação | A central associa wearables elegíveis por proximidade e pede intervenção em caso de empate. Ao terminar a simulação, disponibiliza o Excel e elimina os wearables, trabalhos, incidentes e telemetria do ensaio. [Operação](../central/frontend/README.md#simulação-empresarial) |
+| Drone | Testar separadamente o POST GPS ao proxy HTTPS, o diagnóstico SDK, o estado UDP e a imagem FFmpeg. O voo requer ativação explícita e as verificações do gateway. [Procedimentos](../central/RUNBOOK-DRONE.md) |
+
+### Verificação local de 8 de dezembro de 2026
+
+- Passaram os testes do frontend, a verificação de sintaxe do backend, os testes focados no gateway Tello, vídeo, arranque e destino do proxy GPS, e os descodificadores FPort 2 e 3.
+- A suite completa do backend encontrou recusas de acesso em loopback e timeouts TCP/UDP neste ambiente. A validação desta revisão foi feita em software. Os procedimentos com hardware constam dos guias de cada percurso.
+
 ## Estado em 28 de novembro de 2026
 
 Os ensaios de 24 e 25 de novembro confirmam componentes e o percurso de rádio isoladamente. O grupo reportou que a central recebeu dados depois de associar o DevEUI e que a emergência se manteve após reiniciar a placa. Falta registar a revisão carregada, a sequência de uplinks e o ID da confirmação de um `RESET_NORMAL` pedido no dashboard.

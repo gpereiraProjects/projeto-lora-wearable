@@ -20,12 +20,12 @@ Para mudar o destino, copiar `.env.example` para `.env.local`, definir `API_PROX
 | Secção | O que podes fazer |
 | --- | --- |
 | **Visão geral** | Ver contacto, posições e incidentes. Selecionar um wearable no mapa para abrir a monitorização. |
-| **Dispositivos** | Registar wearables, configurar a identidade na TTN e ajustar o limiar de contacto. Com **Real** ou **Ambos**, consultar o **Diagnóstico TTN** e abrir **Log MQTT** para pesquisar por dispositivo TTN ou DevEUI e filtrar mensagens pelo resultado. |
+| **Dispositivos** | Registar ou eliminar wearables, configurar a identidade na TTN e ajustar o limiar de contacto. Com **Real** ou **Ambos**, consultar o **Diagnóstico TTN** e abrir **Log MQTT** para pesquisar por dispositivo TTN ou DevEUI e filtrar mensagens pelo resultado. |
 | **Monitorização** | Consultar os últimos BPM e GPS válidos, a hora de receção e os eventos de um wearable. |
 | **Trabalhos** | Acompanhar prazos e atribuições. Em caso de empate, abrir **Atribuições a confirmar** para consultar as posições e escolher o wearable do técnico. Adicionar opções em **Tipos de trabalho**. |
-| **Técnicos** | Consultar os técnicos registados e criar contas com **+ Técnico**. Cada conta tem nome, email e palavra-passe de pelo menos 12 caracteres. |
+| **Técnicos** | Consultar os técnicos registados, criar contas com **+ Técnico** e eliminar contas. Cada conta nova tem nome, email e palavra-passe de pelo menos 12 caracteres. |
 | **Incidentes** | Assumir e encerrar emergências e alertas de atraso. Numa emergência real, pedir `RESET_NORMAL` depois de assumir o incidente. |
-| **Drone** | Consultar os painéis do ArduPilot SITL e do GPS do módulo ESP32 RoboMaster TT. |
+| **Drone** | Consultar o ArduPilot SITL e o GPS do ESP32 RoboMaster TT. Na consola do Tello, testar o SDK, consultar o estado e a bateria, operar o vídeo e usar os comandos que o backend autorizar. [Runbook do drone](../RUNBOOK-DRONE.md) |
 | **Histórico** | Consultar cancelamentos auditáveis, incidentes encerrados e trabalhos terminados. |
 | **Simulador** | Durante um ensaio, pesquisa wearables por nome ou ID e permite forçar medições, emergências ou falhas. |
 

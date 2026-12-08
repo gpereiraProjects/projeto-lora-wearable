@@ -1,6 +1,6 @@
 # Fase 1 — GPS do módulo RoboMaster TT
 
-Esta integração mede o **módulo ESP32 + NEO-M8N**, mesmo alimentado por USB numa bancada. Não prova ligação ao Tello, descolagem, altitude relativa ao solo ou voo. Não envia comandos ao drone e não alimenta o adaptador MAVLink/SITL nem as missões existentes.
+Esta integração recolhe a posição do módulo **ESP32 + NEO-M8N**, mesmo numa bancada. A ingestão GPS, a consola Tello e as missões ArduPilot SITL têm percursos independentes. O sketch inclui uma ponte de comandos Tello para o modo router. A posição e a altitude GNSS continuam a referir-se ao módulo, pelo que o estado de voo é verificado separadamente. [Runbook](../../RUNBOOK-DRONE.md)
 
 ## Estrutura e contrato
 
@@ -47,17 +47,15 @@ Na pasta `central/backend`:
 npm run device:tt:provision
 ```
 
-Gera uma credencial aleatória de 256 bits em `firmware/tt_gps/guardian_tt_config.h` (ignorado pelo Git), sem a imprimir. O comando recusa sobrescrever um config existente. Copiar a linha **DRONE_TT_TOKEN_SHA256** impressa para o `.env` do backend. O backend guarda apenas o hash, a credencial não é enviada ao dashboard e não permite iniciar sessões, ler dados ou comandar o drone. Não reutilizar as chaves de integração TTN dos wearables. Para rotação, guardar/retirar explicitamente o config antigo, gerar outro e substituir o hash no backend; o token anterior deixa de funcionar após reinício.
+Gera uma credencial aleatória de 256 bits em `firmware/tt_gps/guardian_tt_config.h` (ignorado pelo Git), sem a imprimir. O comando recusa sobrescrever a configuração existente. Guardar a linha **DRONE_TT_TOKEN_SHA256** que o script devolve no perfil privado `central/backend/.env.drone-tt`, carregado pelo backend e pelo proxy. O Bearer é exclusivo da ingestão de GPS. Para rodar a credencial, preparar outro config, carregar o firmware com o novo token e reiniciar ambos os serviços com o hash correspondente.
 
-Editar `firmware/tt_gps/guardian_tt_config.h` com SSID/password da rede e URL real. Para teste numa LAN isolada:
+Configurar localmente o SSID, a palavra-passe, a CA em `GUARDIAN_ROOT_CA` e o URL de ingestão.
 
 ```text
-http://<IP-LAN-do-PC>:3001/api/ingest/drones/drone-tt-01/gps
+https://<TT_HTTPS_HOST>:3443/api/ingest/drones/drone-tt-01/gps
 ```
 
-Ativar `GUARDIAN_ALLOW_HTTP true` apenas nessa LAN de confiança (HTTP transporta a credencial em claro). Para HTTPS, configurar o domínio efetivo, `GUARDIAN_ROOT_CA` e manter HTTP desativado. O firmware verifica o certificado e não usa `setInsecure` nem segue redirecionamentos. Nunca colocar o token no URL.
-
-O `HOST=127.0.0.1` padrão do backend **não aceita o ESP32 pela rede**. Configurar `HOST=<IP-LAN-do-PC>` ou `HOST=0.0.0.0` no `.env` para o ensaio e permitir a porta 3001 apenas na rede privada pretendida. Não abrir portas no router. A porta 5173 é do dashboard, não da ingestão. Não é necessário mudar `WEB_ORIGINS` para o ESP32; este não envia cabeçalho Origin. O dashboard continua a usar o proxy `/api` e `/ws` já existente.
+Manter `GUARDIAN_ALLOW_HTTP=false`. O certificado do proxy deve identificar o IP usado no URL. O proxy aceita TLS 1.2 ou superior e encaminha apenas o POST autenticado para a API HTTP em `127.0.0.1:3001` por omissão. O dashboard conserva os seus percursos `/api` e `/ws` via Vite. [Configuração HTTPS e teste Windows](esp32-tt-https.md)
 
 Com PostgreSQL disponível, iniciar o backend. A migração e a limpeza de retenção ocorrem antes de o servidor aceitar pedidos. O operador consulta os dados em **Drone**, no painel GPS do ESP32 RoboMaster TT, ou através de `GET /api/gps-drones`. As posições chegam no campo `gpsDrones` do evento `snapshot` em `/ws`. A API e o WebSocket reservam estes dados ao operador.
 
@@ -69,13 +67,14 @@ O sketch atual usa LEDC nativo compatível com Arduino-ESP32 **2.x/3.x** e **Tin
 
 - NEO-M8N TX → **GPIO26** do TT, GND comum, alimentação de acordo com a placa GPS já ensaiada e sinal UART com nível compatível com 3,3 V. Não assumir que qualquer breakout tolera a mesma alimentação.
 - UART2, RX=26, TX não usado, **9600 baud** no exemplo; ajustar só se o GPS ensaiado tiver outra velocidade.
-- A RMTT define GPIO26 como SCL I²C. O sketch inicializa **apenas RGB**, nunca `Drone`, `Drone.Init`, matriz, ToF ou `Wire.begin`. Estes inicializadores colidem com o RX já testado.
+- GPIO26 fica reservado ao GPS. O sketch usa RGB nativo, sem inicialização de I²C, matriz ou ToF.
 - RGB PWM nativo: R=GPIO32, G=GPIO33, B=GPIO25. Na ausência de NTP, UTC GNSS recente e coerente pode inicializar o relógio; a validação TLS permanece estrita.
 - Leitura contínua NMEA na tarefa principal; HTTP numa tarefa separada, fila com uma amostra substituível, timeouts e uma repetição idêntica em erro temporário. Sem rede não se acumula histórico para reproduzir depois.
 - Envia heartbeat a cada 2 s mesmo sem fix. RGB: vermelho sem Wi-Fi, amarelo com Wi-Fi e sem fix recente, verde com Wi-Fi e fix recente. **A cor não confirma aceitação HTTP**; consultar `GPS HTTP status` a 115200 baud e o dashboard.
-- Não existe inicialização de comunicação com o Tello nem comandos de voo. Não carregar no dispositivo sem verificar primeiro o config local e as ligações. O firmware foi carregado e a ligação física HTTPS validada em 11/11/2026; ver o guia HTTPS abaixo. O fix de posição ainda estava pendente no ensaio.
+- A ponte do modo router usa UDP 8889 e encaminha comandos permitidos para a UART1 interna (RX23/TX18, 1 Mbit/s). Requer um token próprio alinhado entre `GUARDIAN_TELLO_BRIDGE_TOKEN` e `TELLO_RELAY_TOKEN`. Em modo direto o PC comunica por UDP com o Tello.
+- O ensaio de 11/11/2026 validou a ingestão HTTPS do firmware dessa data, com fix de posição ainda pendente. Ver o guia HTTPS abaixo.
 
-Referências de API: [RMTT_Libs oficial](https://github.com/RoboMaster/RMTT_Libs) e [TinyGPSPlus](https://github.com/mikalhart/TinyGPSPlus).
+Biblioteca GPS: [TinyGPSPlus](https://github.com/mikalhart/TinyGPSPlus).
 
 ## Retenção e testes
 
