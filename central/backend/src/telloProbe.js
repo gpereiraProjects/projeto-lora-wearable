@@ -5,11 +5,13 @@ import { setTimeout as delay } from "node:timers/promises";
 // This probe deliberately cannot arm, take off, land or move the aircraft.
 const allowed = new Set(["command", "battery?", "streamon", "streamoff"]);
 export async function probeTello({ host = "192.168.10.1", localAddress, video = false,
-  durationMs = 8000, timeoutMs = 2500, commandPort = 8889, statePort = 8890, videoPort = 11111 } = {}) {
+  durationMs = 8000, timeoutMs = 2500, commandPort = 8889, statePort = 8890, videoPort = 11111, localCommandPort = 0 } = {}) {
   if (isIP(host) !== 4 || isIP(localAddress ?? "") !== 4 || [host, localAddress].includes("0.0.0.0"))
     throw new Error("Indicar os endereços IPv4 do Tello e da interface local; não usar 0.0.0.0");
   if (!Number.isInteger(durationMs) || durationMs < 10 || durationMs > 60000 || !Number.isInteger(timeoutMs) || timeoutMs < 10 || timeoutMs > 10000)
     throw new Error("Duração ou timeout inválido");
+  if (!Number.isInteger(localCommandPort) || localCommandPort < 0 || localCommandPort > 65535 || [statePort, videoPort].includes(localCommandPort))
+    throw new Error("Porta UDP local de comandos inválida");
   const command = createSocket("udp4"), state = createSocket("udp4"), camera = video ? createSocket("udp4") : null;
   const sockets = [command, state, camera].filter(Boolean);
   let pending = null, transportError = null, streaming = false;
@@ -43,7 +45,8 @@ export async function probeTello({ host = "192.168.10.1", localAddress, video = 
     });
   }
   try {
-    await bind(command, 0); await bind(state, statePort); if (camera) await bind(camera, videoPort);
+    await bind(command, localCommandPort); await bind(state, statePort); if (camera) await bind(camera, videoPort);
+    report.localCommandPort = command.address().port;
     if (await ask("command") !== "ok") throw new Error("Tello recusou o modo SDK");
     report.sdkConnected = true;
     const battery = await ask("battery?");

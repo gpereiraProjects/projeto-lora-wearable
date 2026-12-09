@@ -7,6 +7,7 @@ import { TelloGateway, parseTelloState, mountTelloRoutes } from "./telloGateway.
 function fixture(t, options = {}) {
   let now = 10000, active = 0, peak = 0, interfacesPresent = true;
   const sockets = [], commands = [], replies = [];
+  let replyPort = null;
   class Socket extends EventEmitter {
     bind(port, address, callback) {
       this.port = port; this.address = address;
@@ -14,11 +15,12 @@ function fixture(t, options = {}) {
     }
     send(command, port, address, callback) {
       commands.push(command); active++; peak = Math.max(peak, active);
+      replyPort ??= this.port;
       const answer = replies.shift();
       queueMicrotask(() => {
         active--; callback?.();
         if (answer === "socket-error") this.emit("error", Object.assign(new Error("unreachable"), { code: "ENETUNREACH" }));
-        else if (answer !== "timeout") this.emit("message", Buffer.from(answer ?? (command === "battery?" ? "77" : "ok")), { address, port });
+        else if (answer !== "timeout") sockets.find(s => s.port === replyPort && !s.closed)?.emit("message", Buffer.from(answer ?? (command === "battery?" ? "77" : "ok")), { address, port });
       });
     }
     close(callback) { this.closed = true; queueMicrotask(() => { this.emit("close"); callback?.(); }); }
@@ -47,7 +49,8 @@ test("whole probes and commands share one queue, including their two SDK request
   await Promise.all([f.gateway.probe(), f.gateway.command("stop", "COMANDAR TELLO stop"), f.gateway.probe()]);
   assert.equal(f.peak(), 1);
   assert.deepEqual(f.commands, ["command", "battery?", "stop", "command", "battery?", "command", "battery?"]);
-  const commandSockets = f.sockets.filter(s => s.port === 0);
+  const commandSockets = f.sockets.filter(s => s.port === 9000);
+  assert.equal(commandSockets.length, 1);
   assert.ok(commandSockets.every(s => s.listenerCount("error") > 0));
   assert.ok(f.sockets.every(s => s.port !== 11111));
   await f.gateway.stop(); assert.ok(commandSockets.every(s => s.closed));
@@ -116,6 +119,7 @@ test("asynchronous socket errors after bind invalidate connection without crashi
   f.replies.push("socket-error");
   const s = await f.gateway.probe();
   assert.equal(s.connected, false); assert.match(s.lastError, /ENETUNREACH/);
+  f.advance(30000);
   assert.equal((await f.gateway.probe()).connected, true);
   f.sockets.find(s => s.port === 8890 && !s.closed).emit("error", Object.assign(new Error("bind lost"), { code: "EADDRNOTAVAIL" }));
   assert.equal(f.gateway.snapshot().connected, false);
@@ -175,6 +179,7 @@ test("timeouts and unexpected responses immediately invalidate status; commands 
   await assert.rejects(f.gateway.command("stop", "COMANDAR TELLO stop"), /Timeout UDP/);
   assert.equal(f.gateway.snapshot().connected, false); assert.match(f.gateway.snapshot().lastError, /Timeout UDP/);
   f.state("bat:40;h:0;"); assert.equal(f.gateway.snapshot().connected, false);
+  f.advance(30000);
   f.replies.push("error"); assert.match((await f.gateway.probe()).lastError, /Resposta inesperada/);
   f.replies.push("ok", "999"); assert.match((await f.gateway.probe()).lastError, /bateria inválida/);
   assert.equal((await f.gateway.probe()).connected, true);
@@ -204,7 +209,7 @@ function controlled(t, options = {}) {
   const timers = new Map(), sockets = [], packets = [], hold = new Set();
   const reply = (packet, text = "ok") => {
     packet.answered = true;
-    packet.socket.emit("message", Buffer.from(text), { address: "192.168.10.1", port: 8889 });
+    packet.socket.emit("message", Buffer.from(text), { address: gateway.host, port: 8889 });
   };
   class Socket extends EventEmitter {
     bind(port, _address, cb) {
@@ -213,7 +218,8 @@ function controlled(t, options = {}) {
     }
     send(command, _port, _host, cb) {
       const packet = { socket: this, command, at: now, answered: false }; packets.push(packet);
-      queueMicrotask(() => { cb?.(); if (!hold.has(command)) reply(packet, command === "battery?" ? "77" : "ok"); });
+      const sdkCommand = command.includes("|") ? command.slice(command.indexOf("|") + 1) : command;
+      queueMicrotask(() => { cb?.(); if (!hold.has(command)) reply(packet, sdkCommand === "battery?" ? "77" : "ok"); });
     }
     close(cb) { this.closed = true; queueMicrotask(() => { this.emit("close"); cb?.(); }); }
   }
@@ -275,16 +281,17 @@ test("priority recovery interrupts a physical ACK wait, retains uncertainty and 
   const interrupted = assert.rejects(moving, /recuperação prioritária/);
   await flush(); assert.equal(f.gateway.snapshot().lastCommand.state, "sent");
   await assert.rejects(f.gateway.command("up_20", "COMANDAR TELLO up_20"), /em curso/);
-  const recovered = await f.gateway.command("land", "COMANDAR TELLO land");
+  await assert.rejects(f.gateway.command("land", "COMANDAR TELLO land"), /Recuperação land enviada.*não confirmado/);
+  const recovered = f.gateway.snapshot();
   await interrupted;
-  assert.equal(recovered.lastCommand.state, "acked"); assert.equal(recovered.lastCommand.action, "land");
+  assert.equal(recovered.lastCommand.state, "uncertain"); assert.equal(recovered.lastCommand.action, "land");
   assert.equal(recovered.uncertain, true); assert.equal(recovered.connected, false);
   assert.equal(recovered.uncertainCommand.action, "forward_20");
   await assert.rejects(f.gateway.command("takeoff", "COMANDAR TELLO takeoff"), /Handshake/);
   assert.deepEqual(f.commands(), ["command", "battery?", "forward 20", "land"]);
 });
 
-test("physical timeout becomes uncertain; old UDP port is quarantined and late ACK cannot finish a fresh probe", async t => {
+test("physical timeout quarantines the fixed channel, drops late ACK and requires a fresh probe after 30 seconds", async t => {
   const f = controlled(t); await f.gateway.probe(); f.hold.add("forward 20");
   const moving = f.gateway.command("forward_20", "COMANDAR TELLO forward_20");
   const timedOut = assert.rejects(moving, /7000 ms/); await flush();
@@ -293,13 +300,19 @@ test("physical timeout becomes uncertain; old UDP port is quarantined and late A
   await f.advance(1); await timedOut;
   assert.equal(f.gateway.snapshot().lastCommand.state, "uncertain");
   assert.equal(f.gateway.snapshot().connected, false); assert.equal(old.socket.closed, undefined);
+  const count = f.packets.length;
+  assert.match((await f.gateway.probe()).lastError, /quarentena/);
+  assert.equal(f.packets.length, count);
+  f.reply(old); await flush();
+  assert.equal(f.gateway.snapshot().uncertain, true);
+  await f.advance(29999);
+  assert.match((await f.gateway.probe()).lastError, /quarentena/);
+  await f.advance(1);
   f.hold.add("command");
   const probing = f.gateway.probe(); await flush();
   const fresh = f.packets.at(-1);
-  assert.notEqual(fresh.socket.port, old.socket.port);
-  f.reply(old); await flush();
-  assert.equal(f.packets.at(-1), fresh); // No battery? until the new command socket replies.
-  assert.equal(f.gateway.snapshot().uncertain, true);
+  assert.equal(fresh.socket, old.socket);
+  assert.equal(fresh.command, "command");
   f.reply(fresh); await probing;
   assert.equal(f.gateway.snapshot().uncertain, false);
   assert.equal(f.commands().filter(command => command === "forward 20").length, 1);
@@ -356,7 +369,130 @@ test("keepalive timeout invalidates SDK and cannot restart from polling or telem
   assert.equal(f.gateway.snapshot().keepalive.active, false);
   f.gateway.noteOperatorActivity(); f.state("bat:70;h:0;time:0;tof:0;");
   await f.advance(10000); assert.equal(f.commands().filter(command => command === "keepalive").length, 1);
+  await f.advance(20000); f.gateway.noteOperatorActivity();
   await f.gateway.probe(); assert.equal(f.gateway.snapshot().keepalive.active, true);
+});
+
+test("fixed direct UDP port works with peers that retain their first response destination; command supervision is selectable", async t => {
+  const f = controlled(t, { localCommandPort: 53005, keepaliveCommand: "command", flightEnabled: false });
+  await f.gateway.probe(); f.gateway.noteOperatorActivity();
+  for (let i = 0; i < 4; i++) {
+    await f.advance(8000); f.gateway.noteOperatorActivity();
+    assert.equal(f.gateway.snapshot().connected, true);
+  }
+  assert.equal(f.sockets.filter(s => s.port === 53005).length, 1);
+  assert.ok(f.packets.every(p => p.socket.port === 53005));
+  assert.equal(f.gateway.snapshot().keepalive.command, "command");
+  assert.equal(f.gateway.snapshot().flightEnabled, false);
+});
+
+test("stop and land remain transmissible in direct-channel quarantine but cannot accept a delayed ok as confirmation", async t => {
+  const f = controlled(t); await f.gateway.probe(); f.hold.add("forward 20");
+  const moving = f.gateway.command("forward_20", "COMANDAR TELLO forward_20");
+  const failed = assert.rejects(moving, /7000 ms/); await flush();
+  const old = f.packets.at(-1); await f.advance(7000); await failed;
+  for (const action of ["stop", "land"]) {
+    const recovery = f.gateway.command(action, `COMANDAR TELLO ${action}`);
+    const unconfirmed = assert.rejects(recovery, /enviada durante quarentena/);
+    f.reply(old); await flush(); await unconfirmed;
+    assert.equal(f.commands().at(-1), action);
+    assert.equal(f.gateway.snapshot().lastCommand.state, "uncertain");
+    assert.equal(f.gateway.snapshot().connected, false);
+    assert.equal(f.gateway.snapshot().uncertainCommand.action, "forward_20");
+  }
+});
+
+test("fixed channel drops delayed video acknowledgements before starting the next request", async t => {
+  const f = controlled(t); await f.gateway.probe();
+  const video = { enabled: true, running: false,
+    async start() { this.running = true; }, async stop() { this.running = false; },
+    snapshot() { return { enabled: true, running: this.running }; } };
+  const started = f.gateway.startVideo(video); await flush();
+  const stream = f.packets.at(-1);
+  f.hold.add("command"); const probe = f.gateway.probe();
+  f.reply(stream); await f.advance(2499);
+  assert.equal(f.packets.at(-1), stream);
+  await f.advance(1); await started;
+  const sdk = f.packets.at(-1); assert.equal(sdk.command, "command");
+  f.reply(sdk); await probe;
+  assert.equal(f.gateway.snapshot().connected, true);
+});
+
+test("control socket closure invalidates SDK and its error listener remains installed", async t => {
+  const f = fixture(t); await f.gateway.probe();
+  const socket = f.sockets.find(s => s.port === 9000);
+  socket.emit("close"); assert.equal(f.gateway.snapshot().connected, false);
+  socket.emit("error", new Error("late close error"));
+  assert.equal(socket.listenerCount("error"), 1);
+});
+
+function controlledBridge(t) {
+  const f = controlled(t, { routerMode: true, relayToken: "test-only-bridge-token", flightEnabled: false,
+    localAddress: "192.168.4.2", interfaces: () => ({ wifi: [{ family: "IPv4", address: "192.168.4.2" }] }) });
+  f.gateway.host = "192.168.4.1"; // Address already established by discovery (tested separately).
+  return f;
+}
+
+test("TT bridge supervises SDK using authenticated command acknowledgements without renewing battery or allowing flight", async t => {
+  const f = controlledBridge(t);
+  await f.gateway.probe(); f.gateway.noteOperatorActivity();
+  const batteryAt = f.gateway.snapshot().batteryUpdatedAt;
+  for (let cycle = 0; cycle < 5; cycle++) {
+    await f.advance(8000);
+    const status = f.gateway.snapshot();
+    assert.equal(f.commands().at(-1), "test-only-bridge-token|command");
+    assert.equal(status.connected, true);
+    assert.equal(status.keepalive.active, true);
+    assert.equal(status.keepalive.command, "command");
+    assert.equal(status.keepalive.lastSentAt, status.serverTime);
+    assert.equal(status.sdkConfirmedAt, status.serverTime);
+    assert.equal(status.batteryUpdatedAt, batteryAt);
+    assert.equal(status.batteryFresh, false);
+    assert.equal(status.stateListening, false);
+    assert.equal(status.flightEnabled, false);
+    f.gateway.noteOperatorActivity();
+  }
+  assert.deepEqual(f.commands(), ["test-only-bridge-token|command", "test-only-bridge-token|battery?",
+    ...Array(5).fill("test-only-bridge-token|command")]);
+  await assert.rejects(f.gateway.command("takeoff", "COMANDAR TELLO takeoff"), /desativados/);
+});
+
+test("TT bridge supervision requires a real ok; timeout, rejection and late ACK never simulate connection or retry", async t => {
+  for (const result of ["timeout", "error"]) {
+    const f = controlledBridge(t);
+    await f.gateway.probe(); f.gateway.noteOperatorActivity();
+    f.hold.add("test-only-bridge-token|command");
+    await f.advance(8000);
+    const pending = f.packets.at(-1);
+    assert.equal(f.gateway.snapshot().lastSeen, 1000); // Sending alone never renews SDK confirmation.
+    if (result === "timeout") await f.advance(2500);
+    else { f.reply(pending, "error"); await flush(); }
+    assert.equal(f.gateway.snapshot().connected, false);
+    assert.equal(f.gateway.snapshot().keepalive.active, false);
+    assert.match(f.gateway.snapshot().lastError, /command/);
+    f.reply(pending); await flush();
+    assert.equal(f.gateway.snapshot().connected, false);
+    f.gateway.noteOperatorActivity(); await f.advance(10000);
+    assert.equal(f.commands().length, 3);
+    f.hold.clear(); await f.gateway.probe();
+    assert.equal(f.gateway.snapshot().connected, true);
+    await f.advance(8000);
+    assert.equal(f.gateway.snapshot().connected, true);
+    assert.equal(f.commands().at(-1), "test-only-bridge-token|command");
+  }
+});
+
+test("TT bridge supervision stops after operator inactivity despite successful acknowledgements", async t => {
+  const f = controlledBridge(t);
+  await f.gateway.probe();
+  await f.advance(1000); assert.equal(f.commands().length, 2);
+  f.gateway.noteOperatorActivity();
+  await f.advance(25000);
+  assert.equal(f.commands().length, 5);
+  assert.equal(f.gateway.snapshot().keepalive.active, false);
+  assert.match(f.gateway.snapshot().keepalive.reason, /atividade recente/);
+  await f.advance(30000);
+  assert.equal(f.commands().length, 5);
 });
 
 test("flight state requires corroborating telemetry trends and expires rather than asserting flight from ACK/height", async t => {

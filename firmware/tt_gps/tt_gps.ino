@@ -155,7 +155,7 @@ size_t telloReplyLength = 0;
 
 bool allowedTelloCommand(const String &command) {
   static const char *const allowed[] = {
-    "command", "battery?", "speed?", "wifi?", "time?", "sdk?", "hardware?",
+    "command", "keepalive", "battery?", "speed?", "wifi?", "time?", "sdk?", "hardware?",
     "streamon", "streamoff", "takeoff", "land", "stop",
     "forward 20", "back 20", "left 20", "right 20", "up 20", "down 20", "router"
   };

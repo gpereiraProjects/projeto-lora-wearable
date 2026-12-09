@@ -13,7 +13,7 @@ function Read-DroneSettings([string]$Contents) {
     # Parse quoted/multiline dotenv values as data, never as PowerShell code.
     # Only these non-secret keys are retained; all credentials are discarded.
     $allowed = @('TT_HTTPS_HOST', 'TT_HTTPS_PORT', 'TT_TLS_KEY', 'TT_TLS_CERT',
-        'TELLO_FFMPEG', 'TELLO_BIND', 'TELLO_VIDEO_PORT', 'TELLO_ENABLED',
+        'TELLO_FFMPEG', 'TELLO_BIND', 'TELLO_VIDEO_PORT', 'TELLO_LOCAL_PORT', 'TELLO_KEEPALIVE_COMMAND', 'TELLO_ENABLED',
         'TELLO_VIDEO_ENABLED', 'TELLO_FLIGHT_ENABLED', 'DRONE_EXECUTION_ENABLED')
     $settings = @{}
     $pattern = '(?m)^\s*(?:export\s+)?(?<key>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?<value>''[^'']*''|"(?:\\.|[^"\\])*"|`[^`]*`|[^\r\n#]*)[^\S\r\n]*(?:#[^\r\n]*)?$'
@@ -174,6 +174,16 @@ else {
     foreach ($address in $telloIps) { Write-Host "  TELLO_BIND=$address" }
 }
 
+$localPort = 0
+$videoPort = 0
+$validVideoPort = [int]::TryParse((Get-Setting $settings 'TELLO_VIDEO_PORT' '11111'), [ref]$videoPort)
+if (![int]::TryParse((Get-Setting $settings 'TELLO_LOCAL_PORT' '9000'), [ref]$localPort) -or $localPort -lt 1 -or $localPort -gt 65535 -or $localPort -eq 8890 -or ($validVideoPort -and $localPort -eq $videoPort)) {
+    Write-Check 'ERRO' 'TELLO_LOCAL_PORT' 'Porta local invalida ou em conflito com estado/video.'
+} else { Write-Check 'OK' 'TELLO_LOCAL_PORT' "Porta UDP local fixa: $localPort." }
+$supervision = Get-Setting $settings 'TELLO_KEEPALIVE_COMMAND' 'keepalive'
+if ($supervision -cnotin @('command', 'keepalive')) { Write-Check 'ERRO' 'TELLO_KEEPALIVE_COMMAND' 'Esperado command ou keepalive.' }
+else { Write-Check 'OK' 'TELLO_KEEPALIVE_COMMAND' "Supervisao configurada: $supervision." }
+
 foreach ($key in @('TELLO_ENABLED', 'TELLO_VIDEO_ENABLED', 'TELLO_FLIGHT_ENABLED', 'DRONE_EXECUTION_ENABLED')) {
     $value = Get-Setting $settings $key ''
     if ($value -cnotin @('true', 'false')) { Write-Check 'ERRO' $key 'Valor ausente/invalido; definir explicitamente true ou false no ficheiro.' }
@@ -186,6 +196,7 @@ foreach ($key in @('TELLO_ENABLED', 'TELLO_VIDEO_ENABLED', 'TELLO_FLIGHT_ENABLED
 $targets = @([pscustomobject]@{ Key='TT_HTTPS_PORT'; Default=3443; Protocol='TCP'; Number='6' },
     [pscustomobject]@{ Key='TELLO_VIDEO_PORT'; Default=11111; Protocol='UDP'; Number='17' })
 $firewallTargets = @([pscustomobject]@{ Port=8890; Protocol='UDP'; Number='17' })
+if ($localPort -ge 1 -and $localPort -le 65535) { $firewallTargets += [pscustomobject]@{ Port=$localPort; Protocol='UDP'; Number='17' } }
 foreach ($target in $targets) {
     $port = 0
     if (![int]::TryParse((Get-Setting $settings $target.Key ([string]$target.Default)), [ref]$port) -or $port -lt 1 -or $port -gt 65535) {

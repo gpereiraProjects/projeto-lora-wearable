@@ -12,7 +12,7 @@ Os comandos partem da **raiz do repositório**, salvo indicação em contrário.
 | Backend principal | `http://127.0.0.1:3001` | API, autenticação do operador, GPS, WebSocket e gateway Tello. |
 | Dashboard Vite | `http://127.0.0.1:5173` | Encaminha `/api` e `/ws` para o backend; não precisa de uma variável GPS própria. |
 | Proxy HTTPS GPS | `https://<TT_HTTPS_HOST>:3443/api/ingest/drones/drone-tt-01/gps` | Única entrada LAN deste procedimento; recebe os POST do ESP32. |
-| Tello SDK | `192.168.10.1:8889/UDP` | Destino de `command`, `battery?`, `keepalive` e comandos autorizados. As respostas regressam ao socket/porta efémera de cada pedido do gateway. |
+| Tello SDK | `192.168.10.1:8889/UDP` | Destino dos comandos; o PC mantém um socket de controlo em `TELLO_BIND:TELLO_LOCAL_PORT` (porta local por omissão: 9000). Não alternar a porta local entre pedidos: o equipamento pode manter as respostas na primeira porta da sessão. |
 | Estado Tello | `<IP_TELLO_USB>:8890/UDP` no PC | Receção contínua de bateria e estado, com origem no Tello `192.168.10.1`. |
 | Vídeo Tello | `<IP_TELLO_USB>:11111/UDP` no PC | Entrada do vídeo codificado do Tello no FFmpeg; conversão para MJPEG servido em HTTP pelo backend. |
 
@@ -48,6 +48,8 @@ TELLO_FLIGHT_ENABLED=false
 TELLO_ROUTER_MODE=false
 TELLO_HOST=192.168.10.1
 TELLO_BIND=<IP_TELLO_USB>
+TELLO_LOCAL_PORT=9000
+TELLO_KEEPALIVE_COMMAND=command
 TELLO_VIDEO_PORT=11111
 TELLO_FFMPEG=<CAMINHO_COMPLETO_FFMPEG_EXE>
 ```
@@ -61,6 +63,8 @@ TELLO_FFMPEG=<CAMINHO_COMPLETO_FFMPEG_EXE>
 | `firmware/tt_gps/guardian_tt_config.h` | Configuração local do ESP32: `GUARDIAN_WIFI_SSID`/`GUARDIAN_WIFI_PASSWORD` da rede A, `GUARDIAN_GPS_URL` igual ao URL HTTPS da tabela, `GUARDIAN_DEVICE_TOKEN`, `GUARDIAN_ROOT_CA` com a CA emissora e `GUARDIAN_ALLOW_HTTP=false`. |
 | `TELLO_VIDEO_BIND` | Opcional; quando ausente, o backend usa `TELLO_BIND`. Se já existir, conferir que não aponta para uma interface antiga; usar o mesmo `<IP_TELLO_USB>` neste modo direto. Não definir como string vazia. |
 | `TELLO_RELAY_TOKEN` | Usada no modo router/ponte, não no transporte SDK direto deste runbook. Não a mostrar nem a alterar para este teste. |
+| `TELLO_LOCAL_PORT` | Porta UDP local fixa do controlo direto, por omissão 9000; diferente de 8890/11111. Se o Tello já estiver a responder a outra porta conhecida, usar essa porta ou reiniciar completamente a sessão do drone antes de escolher uma nova. O diagnóstico CLI aceita `--local-port <PORTA_UDP_LOCAL>`. Não executar diagnóstico e backend simultaneamente na mesma porta. |
+| `TELLO_KEEPALIVE_COMMAND` | `command` ou `keepalive`. Usar `command` quando o equipamento não responde ao keepalive nativo: exige sempre um `ok` real. Sem definição explícita, o backend usa `keepalive` no modo direto e `command` na ponte. Os restantes intervalos e proteções são iguais. |
 
 `DRONE_ENABLED` e `DRONE_EXECUTION_ENABLED` pertencem à integração ArduPilot/SITL e execução de missões; manter ambas `false`, mesmo durante voo manual Tello. `TELLO_ENABLED`, `TELLO_VIDEO_ENABLED` e `TELLO_FLIGHT_ENABLED` controlam separadamente o gateway, o vídeo e os comandos físicos do Tello. Booleanos são as strings exatas `true`/`false`.
 
@@ -352,7 +356,7 @@ Na página **Drone**, em **Consola manual Tello**:
 
 1. Carregar em **Testar ligação Tello**. O backend envia `command`, exige `ok` e depois envia `battery?`, exigindo uma percentagem válida. Um gateway desativado não é um diagnóstico bem-sucedido.
 2. Conferir separadamente o handshake SDK, bateria com idade própria (`batteryUpdatedAt`), escuta UDP 8890, contagem `statePackets` a incrementar e idade de `lastStateAt`. O diagnóstico pode confirmar SDK/bateria mesmo antes do primeiro pacote: **não aceitar isso como validação do estado 8890**.
-3. Observar o **keepalive supervisionado**: com sessão confirmada e polling autenticado do operador, envia `keepalive` aproximadamente a cada **8 s** pela mesma fila serializada. Suspende ao fim de **25 s sem atividade nas rotas Tello**, ou se a sessão falhar/expirar/ficar incerta. Com o painel aberto, o polling de estado/vídeo conta como atividade; para testar a suspensão, sair da página/fechar todas as consolas Tello e não consultar essas rotas durante mais de 25 s. Voltar à consola e testar a ligação novamente se necessário.
+3. Observar o **keepalive supervisionado**: com sessão confirmada e polling autenticado do operador, envia o comando configurado em `TELLO_KEEPALIVE_COMMAND` (neste equipamento, `command`) aproximadamente a cada **8 s** pela mesma fila serializada. Suspende ao fim de **25 s sem atividade nas rotas Tello**, ou se a sessão falhar/expirar/ficar incerta. Com o painel aberto, o polling de estado/vídeo conta como atividade; para testar a suspensão, sair da página/fechar todas as consolas Tello e não consultar essas rotas durante mais de 25 s. Voltar à consola e testar a ligação novamente se necessário.
 4. Só então carregar em **Iniciar vídeo**; observar imagem MJPEG. O gateway inicia o FFmpeg, envia `streamon` e publica o leitor autenticado em `/api/tello/video` (via Vite: `http://127.0.0.1:5173/api/tello/video`). **UDP 11111 é a entrada de vídeo do Tello; MJPEG é a saída HTTP**, não o formato transportado por esse UDP.
 5. Carregar em **Parar vídeo**; o backend envia `streamoff` e termina o FFmpeg. `streamon`/`streamoff` são enviados sem esperar ACK neste código; um estado de processo `running` não prova que já chegou uma imagem. Verificar imagem, `lastFrameAt` e `lastError`.
 
@@ -448,7 +452,7 @@ Get-NetUDPEndpoint -ErrorAction SilentlyContinue |
 | Timeout em `command` / `battery?` | Confirmar modo direto, `TELLO_HOST=192.168.10.1`, interface USB, AP e ausência de outro controlador a disputar a sessão. O gateway serializa pedidos; não executar ferramentas SDK concorrentes. Voltar a Testar ligação Tello; não habilitar voo como tentativa de correção. |
 | SDK OK, mas `0 pacotes` UDP 8890 | Confirmar `stateListening`, IP USB, regra UDP 8890 e origem `192.168.10.1`; eliminar disputa por 8890. O parser só contabiliza pacotes válidos com `bat` e os intervalos previstos. `battery?` não comprova receção 8890; sem novos pacotes a bateria expira em 5 s. |
 | Vídeo sem imagem | Testar SDK primeiro; confirmar `TELLO_VIDEO_ENABLED=true`, caminho FFmpeg, regra/bind UDP 11111, porta livre e `lastError`/`lastFrameAt`. `running` sem imagem não prova receção; UDP não se testa com `Test-NetConnection -Port` (esse teste é TCP). Parar vídeo, corrigir, testar ligação e iniciar vídeo novamente. |
-| `uncertain` após timeout/erro/interrupção | Não repetir automaticamente o comando físico. Confirmar o drone e priorizar `stop`/`land` se necessário. Os sockets de comandos físicos, comandos sem ACK do vídeo e envios com falha ambígua ficam em **quarentena de 30 s** para descartar respostas tardias. O `probe` pode usar outro socket de imediato. Recuperar por Testar ligação Tello (`POST /api/tello/probe`): exige `command=ok`, bateria válida e recetor de estado disponível. Só um diagnóstico bem-sucedido limpa a incerteza; passar 30 s ou obter ACK de `land` não a limpa sozinho. |
+| `uncertain` após timeout/erro/interrupção | Não repetir automaticamente o comando físico. No modo direto, o socket/porta são fixos: um envio com falha ambígua coloca **o canal em quarentena de 30 s**, descartando respostas e recusando novos diagnósticos/movimentos nesse período. `stop`/`land` continuam transmissíveis, mas ficam explicitamente **sem confirmação**: um `ok` antigo não comprova a recuperação. Na ponte mantêm-se sockets separados em quarentena. Confirmar fisicamente o drone; depois da quarentena, recuperar por Testar ligação Tello (`POST /api/tello/probe`), com SDK e bateria válidos. Passar 30 s não limpa sozinho a incerteza. Os comandos de vídeo sem ACK têm uma janela de drenagem antes do próximo pedido. |
 | Keepalive suspenso / comandos bloqueados | Conferir sessão confirmada, erro/incerteza e atividade autenticada nas rotas Tello nos últimos 25 s. Falha de keepalive invalida a ligação e exige novo diagnóstico. Movimentos/descolagem exigem também bateria fresca ≥20%; não renovar bateria por suposição a partir do keepalive. |
 | Porta já ocupada / processo ficou ativo | Usar as consultas de portas acima para identificar o PID; confirmar se pertence a outra sessão antes de atuar. Encerrar a sessão proprietária por `Ctrl+C`. O launcher não termina processos alheios para libertar portas. Os caminhos dos logs backend/frontend/GPS são indicados pelo launcher em erro e ficam na pasta temporária do sistema. |
 

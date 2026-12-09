@@ -53,19 +53,28 @@ export class TelloGateway {
   #stopped = false;
   #confirmed = false;
   #cancelCommand = null;
+  #controlSocket = null;
+  #controlReady = false;
+  #controlPending = null;
+  #controlQuarantineUntil = 0;
   stateListening = false;
   constructor({ enabled = false, flightEnabled = false, localAddress, host = "192.168.10.1", commandPort = 8889,
     statePort = 8890, timeoutMs = 2500, clock = Date.now, socketFactory = createSocket,
     interfaces = networkInterfaces, relayToken = "", routerMode = false, timeouts = {},
+    localCommandPort = 9000, keepaliveCommand = routerMode ? "command" : "keepalive",
     keepaliveIntervalMs = 8000, operatorActivityMs = 25000, sessionFreshMs = 15000,
     lateResponseMs = 30000, schedule = setTimeout, cancel = clearTimeout } = {}) {
     if (enabled && !routerMode && (isIP(localAddress ?? "") !== 4 || localAddress === "0.0.0.0"))
       throw new Error("TELLO_BIND deve ser um IPv4 específico da rede local do Tello");
     if ((!routerMode && (isIP(host) !== 4 || host === "0.0.0.0")) || ![commandPort, statePort].every(p => Number.isInteger(p) && p > 0 && p <= 65535) || !Number.isInteger(timeoutMs) || timeoutMs <= 0 || (routerMode && enabled && relayToken.length < 16))
       throw new Error("Configuração Tello inválida");
+    if (!Number.isInteger(localCommandPort) || localCommandPort < 1 || localCommandPort > 65535 || localCommandPort === statePort)
+      throw new Error("TELLO_LOCAL_PORT deve ser uma porta UDP local válida, diferente da porta de estado");
+    if (!["command", "keepalive"].includes(keepaliveCommand))
+      throw new Error("TELLO_KEEPALIVE_COMMAND deve ser command ou keepalive");
     Object.assign(this, { enabled, flightEnabled, localAddress,
       host: !routerMode && isIP(host) === 4 && host !== "0.0.0.0" ? host : null,
-      commandPort, statePort, timeoutMs, clock, socketFactory, interfaces, relayToken, routerMode });
+      commandPort, statePort, timeoutMs, clock, socketFactory, interfaces, relayToken, routerMode, localCommandPort, keepaliveCommand });
     this.timeouts = { diagnostic: timeoutMs, stop: 3000, movement: 7000, takeoff: 12000, land: 12000, ...timeouts };
     if (![...Object.values(this.timeouts), keepaliveIntervalMs, operatorActivityMs, sessionFreshMs, lateResponseMs].every(n => Number.isInteger(n) && n > 0))
       throw new Error("Tempos Tello devem ser inteiros positivos");
@@ -105,9 +114,14 @@ export class TelloGateway {
       void this.#exclusive(async () => {
         if (this.#keepaliveReason()) return;
         this.#validateInterface();
-        const answer = await this.#send("keepalive", { onSent: () => { this.state.lastKeepaliveAt = this.clock(); } });
-        if (answer !== "ok") throw new Error(`Keepalive recusado: ${answer || "sem resposta"}`);
+        // The TT UART bridge already confirms SDKOn/command during probe.
+        // Use that acknowledged exchange for bridge supervision rather than
+        // relying on the UDP keepalive command being implemented over UART.
+        const command = this.keepaliveCommand;
+        const answer = await this.#send(command, { onSent: () => { this.state.lastKeepaliveAt = this.clock(); } });
+        if (answer !== "ok") throw new Error(`Keepalive (${command}) recusado: ${answer || "sem resposta"}`);
         this.state.lastSeen = this.clock();
+        if (command === "command") this.state.sdkConfirmedAt = this.state.lastSeen;
       }).catch(error => this.#fail(error)).finally(() => { this.#keepalivePending = false; this.#syncKeepalive(); });
     }, this.keepaliveIntervalMs);
     this.#keepaliveTimer?.unref?.();
@@ -147,7 +161,11 @@ export class TelloGateway {
       movementInProgress: this.#physicalInFlight !== null,
       queue: { priority: this.#priority.length, normal: this.#normal.length },
       flightState: this.stateListening && fresh(this.state.lastStateAt) ? this.state.flightState : "unknown",
-      keepalive: { active: !keepaliveReason, lastSentAt: this.state.lastKeepaliveAt, reason: keepaliveReason || "Operador ativo; sessão SDK supervisionada" },
+      keepalive: { active: !keepaliveReason, lastSentAt: this.state.lastKeepaliveAt,
+        command: this.keepaliveCommand,
+        reason: keepaliveReason || (this.keepaliveCommand === "command" ? "Operador ativo; supervisão SDK por command" : "Operador ativo; sessão SDK supervisionada") },
+      localCommandPort: this.routerMode ? null : this.localCommandPort,
+      commandQuarantineUntil: !this.routerMode && now < this.#controlQuarantineUntil ? this.#controlQuarantineUntil : null,
       stateListening: this.stateListening,
       stateFresh: this.stateListening && fresh(this.state.lastStateAt),
       batteryFresh: this.enabled && !this.#stopped && fresh(this.state.batteryUpdatedAt),
@@ -233,8 +251,91 @@ export class TelloGateway {
       kind === "likely_grounded" && time === old.motorTime && now - old.since >= 2000) ? kind : "unknown";
     if (kind === "likely_grounded" && time !== old.motorTime) this.#flightEvidence = null;
   }
+  async #sendDirect(command, { expectResponse, timeoutMs, onSent, physical }) {
+    const quarantined = this.clock() < this.#controlQuarantineUntil;
+    const unconfirmedRecovery = quarantined && physical && isRecoveryAction(command);
+    if (quarantined && !unconfirmedRecovery) {
+      throw new Error(`Canal UDP em quarentena por ${Math.ceil((this.#controlQuarantineUntil - this.clock()) / 1000)} s; aguarda antes de testar a ligação`);
+    }
+    let socket = this.#controlSocket, fresh = false;
+    if (!socket) {
+      socket = this.socketFactory("udp4");
+      this.#controlSocket = socket; fresh = true;
+      socket.on("message", (packet, peer) => {
+        if (this.#controlSocket === socket && peer.address === this.host && peer.port === this.commandPort && packet.length <= 1024)
+          this.#controlPending?.receive(packet.toString("utf8").trim());
+      });
+      socket.on("error", error => {
+        if (this.#controlSocket !== socket) return;
+        const cause = new Error(`UDP controlo: ${error.code ?? error.message}`);
+        if (this.#controlPending) this.#controlPending.finish(cause); else this.#fail(cause);
+        this.#controlSocket = null; this.#controlReady = false;
+        try { socket.close(); } catch {}
+      });
+      socket.on("close", () => {
+        if (this.#controlSocket !== socket) return;
+        this.#controlSocket = null; this.#controlReady = false;
+        const cause = new Error("Socket UDP de controlo encerrado");
+        if (this.#controlPending) this.#controlPending.finish(cause); else if (!this.#stopped) this.#fail(cause);
+      });
+    }
+    let pending;
+    try {
+      return await new Promise((resolve, reject) => {
+        let settled = false, transmitted = false, timer, drain;
+        const deadline = this.clock() + timeoutMs;
+        const finish = (error, answer) => {
+          if (settled) return;
+          settled = true; this.cancel(timer); this.cancel(drain);
+          if (this.#controlPending === pending) this.#controlPending = null;
+          if (error) {
+            error.transmitted = transmitted;
+            if (transmitted && !this.#stopped) this.#controlQuarantineUntil = this.clock() + this.lateResponseMs;
+            this.#fail(error); reject(error);
+          } else resolve(answer);
+        };
+        pending = { finish, receive: answer => {
+          // A recovery sent during quarantine may execute, but an old ACK is
+          // indistinguishable from its ACK. Never claim that it was confirmed.
+          if (settled || !transmitted || !expectResponse || unconfirmedRecovery) return;
+          if (this.clock() >= deadline) {
+            finish(Object.assign(new Error(`Resposta UDP tardia a ${command}, após ${timeoutMs} ms; resultado não confirmado`), { code: "TELLO_TIMEOUT" }));
+          } else finish(null, answer);
+        } };
+        this.#controlPending = pending;
+        this.#cancelCommand = error => finish(error ?? new Error("Gateway Tello encerrado"));
+        timer = this.schedule(() => finish(Object.assign(new Error(`Timeout UDP: Tello não respondeu a ${command} em ${timeoutMs} ms`), { code: "TELLO_TIMEOUT" })), timeoutMs);
+        const send = () => {
+          if (settled || this.#stopped) return;
+          transmitted = true; onSent?.();
+          socket.send(command, this.commandPort, this.host, error => {
+            if (settled) return;
+            if (error) { finish(error); return; }
+            if (unconfirmedRecovery) {
+              finish(Object.assign(new Error(`Recuperação ${command} enviada durante quarentena; resultado físico não confirmado`), { code: "TELLO_RECOVERY_UNCONFIRMED" }));
+            } else if (!expectResponse) {
+              // Video commands need no ACK in SDK 3. Drain possible replies
+              // before allowing another request on this same UDP endpoint.
+              this.cancel(timer);
+              drain = this.schedule(() => finish(null, null), this.timeouts.diagnostic);
+            }
+          });
+        };
+        if (fresh) socket.bind(this.localCommandPort, this.localAddress, () => {
+          if (this.#controlSocket !== socket) return;
+          this.#controlReady = true; send();
+        });
+        else if (this.#controlReady) send();
+        else finish(new Error("Socket UDP de controlo ainda não está disponível"));
+      });
+    } finally {
+      if (this.#controlPending === pending) this.#controlPending = null;
+      this.#cancelCommand = null;
+    }
+  }
   async #send(command, { expectResponse = true, timeoutMs = this.timeouts.diagnostic, onSent, physical = false } = {}) {
     if (!this.host) throw new Error("TT não encontrado nesta rede; usa Procurar TT");
+    if (!this.routerMode) return this.#sendDirect(command, { expectResponse, timeoutMs, onSent, physical });
     const socket = this.socketFactory("udp4");
     let timer, transmitted = false, retire = physical || !expectResponse;
     const deadline = this.clock() + timeoutMs;
@@ -407,7 +508,7 @@ export class TelloGateway {
           const uncertain = error.code !== "TELLO_REJECTED";
           this.#uncertain ||= uncertain;
           this.state.lastCommand = { ...this.state.lastCommand, state: uncertain ? "uncertain" : "rejected", completedAt: this.clock(), error: error.message };
-          if (uncertain) this.state.uncertainCommand = { ...this.state.lastCommand };
+          if (uncertain && !this.state.uncertainCommand) this.state.uncertainCommand = { ...this.state.lastCommand };
           this.#fail(error);
         } else {
           if (!this.#uncertain) this.state.lastCommand = { state: "rejected", action, completedAt: this.clock(), error: error.message };
@@ -426,6 +527,9 @@ export class TelloGateway {
     if (socket) await new Promise(resolve => { try { socket.close(resolve); } catch { resolve(); } });
     await this.#starting?.catch(() => {});
     await this.#draining;
+    const control = this.#controlSocket;
+    this.#controlSocket = null; this.#controlReady = false;
+    if (control) await new Promise(resolve => { try { control.close(resolve); } catch { resolve(); } });
     for (const [retired, timer] of this.#retired) {
       this.cancel(timer);
       await new Promise(resolve => { try { retired.close(resolve); } catch { resolve(); } });
