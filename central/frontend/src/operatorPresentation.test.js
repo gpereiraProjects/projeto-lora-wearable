@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compactFieldMarkers, compactSimId, eventCauses, eventHeartRateLine, operatorListPage, shortDateTime, telloDestinationLabel, workDateRange } from "./operatorPresentation.js";
+import { compactFieldMarkers, compactSimId, eventCauses, eventHeartRateLine, operatorListPage, shortDateTime, workDateRange } from "./operatorPresentation.js";
 
 const id = "SIM-12345678-1234-4321-8123-123456789abc-73";
 test("simulated IDs are compacted for presentation only, retaining the suffix and leaving real/custom IDs unchanged", () => {
@@ -58,13 +58,6 @@ test("event BPM follows the same validity model as inspection without inventing 
   assert.equal(eventHeartRateLine({ ...event, bpm_reference: 0 }), "BPM: 74");
   for (const bpm_mean of [0, null, 251]) assert.equal(eventHeartRateLine({ ...event, bpm_mean }), null);
   assert.equal(eventHeartRateLine({ ...event, bpm_valid: false }), null);
-});
-
-test("Tello destinations resolve readable work context without exposing raw alert UUIDs", () => {
-  const incident = { id: "raw-alert-uuid", kind: "automatic_alarm", sessionId: "work", createdAt: new Date(2026, 11, 6, 22, 33).toISOString() };
-  const label = telloDestinationLabel(incident, { sessions: new Map([["work", { technicianId: "t1", site: "Ponte de Lima" }]]), technicians: new Map([["t1", { name: "Leonor Martins" }]]) });
-  assert.equal(label, "Leonor Martins · Ponte de Lima · Alarme automático (22:33)");
-  assert.doesNotMatch(telloDestinationLabel({}), /undefined|null/);
 });
 
 test("dense field maps reduce only ordinary symbols at distant zoom levels", () => {

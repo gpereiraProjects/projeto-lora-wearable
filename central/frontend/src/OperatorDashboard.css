@@ -551,11 +551,14 @@
 .operator-triage-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .operator-triage-footer p { margin: 0; color: var(--lg-secondary); }
 .operator-triage-footer button { min-height: 40px; }
+.tello-mission-panel { width: 100%; min-width: 0; }
 .tello-mission-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lg-space-4); margin-top: var(--lg-space-4); }
 .tello-mission-grid > *, .tello-map-panel, .tello-mission-controls { min-width: 0; }
 .tello-video-placeholder { min-height: 300px; display: grid; place-content: center; padding: var(--lg-space-6); text-align: center; border: 1px dashed var(--lg-divider); border-radius: var(--lg-radius-panel); background: var(--lg-raised); }
 .tello-video-placeholder p { max-width: 330px; color: var(--lg-secondary); }
+.tello-video-placeholder .tello-video-state { margin: var(--lg-space-2) auto; color: var(--lg-ink); font-weight: 600; }
 .tello-video-placeholder .tello-video { display: block; width: min(100%, 640px); max-height: 360px; object-fit: contain; border-radius: var(--lg-radius-control); background: var(--lg-ink); }
+.tello-video-placeholder .tello-video[data-live="false"] { visibility: hidden; }
 .tello-mission-map { min-height: 300px; border-radius: var(--lg-radius-panel); overflow: hidden; }
 .tello-map-key { display: flex; flex-wrap: wrap; gap: var(--lg-space-2) var(--lg-space-4); margin: var(--lg-space-2) 0; color: var(--lg-secondary); font-size: 13px; }
 .tello-map-key span::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: var(--lg-space-2); border: 2px solid currentColor; border-radius: 50%; }
@@ -563,7 +566,6 @@
 .tello-map-key [data-gps="stale"] { color: var(--lg-warning); }
 .tello-map-key [data-gps="stale"]::before { border-style: dashed; }
 .tello-mission-controls { display: grid; gap: var(--lg-space-4); margin-top: var(--lg-space-4); }
-.tello-mission-controls > .lg-field { max-width: 480px; }
 .tello-gateway-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: var(--lg-space-4); margin: 0; }
 .tello-gateway-values > div { min-width: 0; padding: var(--lg-space-3); border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-panel); }
 .tello-gateway-values dt { color: var(--lg-secondary); font-size: 12px; }
@@ -590,13 +592,12 @@
 .operator-v2-shell .operator-device-card > .operator-device-delete { margin-top: auto; }
 .operator-v2-shell .operator-work-dates { font-variant-numeric: tabular-nums; }
 .operator-v2-shell .lg-field-map.is-dense .lg-field-marker:not(.is-selected):not(.is-emergency) .lg-field-marker-shape { width: 12px; height: 12px; }
-.operator-v2-shell .tello-command-groups { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--lg-space-4); }
+.operator-v2-shell .tello-command-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: var(--lg-space-4); }
 .operator-v2-shell .tello-command-group { min-width: 0; margin: 0; padding: var(--lg-space-3); border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control); }
 .operator-v2-shell .tello-command-group legend { padding: 0 var(--lg-space-2); color: var(--lg-secondary); font-size: 12px; font-weight: 500; }
 .operator-v2-shell .tello-command-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lg-space-2); }
 .operator-v2-shell .tello-command-pair button { padding: var(--lg-space-2); }
 .operator-v2-shell .tello-command-pair :is(.tello-connection-action, [data-tello-action="stop"]) { grid-column: 1 / -1; }
-.operator-v2-shell .operator-data-page .drone-mission button.primary:disabled { background: var(--lg-panel); color: var(--lg-secondary); border: 1px dashed var(--lg-secondary); cursor: not-allowed; opacity: 1; }
 @media (min-width: 1101px) {
   .operator-v2-shell .operator-work-administration { position: sticky; top: var(--lg-space-4); align-self: start; max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain; }
 }

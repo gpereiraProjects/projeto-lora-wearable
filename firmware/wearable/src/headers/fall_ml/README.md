@@ -1,16 +1,13 @@
-# Modelo de queda recebido — cópia de referência para o wearable
+# Modelo de queda integrado no wearable
 
-Estes headers foram copiados **sem alterações** da versão canónica auditada em 8 de dezembro de 2026:
+O `fall_model.h` integrado foi treinado em 9 de dezembro de 2026 com as 85 gravações de duas pessoas. O modelo foi treinado diretamente com 60 árvores; o SHA-256 do header exportado é `d41098e8c26765bdbe25e0c4e19f514820030c9755344e3b5e2742f2bf7773c9`. O cálculo das 19 features permanece em `fall_features.h`, com SHA-256 `d2624103ad83f2fd4eb0974ae40f4795d9c810c1f3f87c6fa8e81a5f617c23a3`.
 
-| Header | Origem, relativa à raiz do repositório | SHA-256 |
-| --- | --- | --- |
-| `fall_features.h` | `firmware/FallDetectionModel/FallDetectionModel/fall_features.h` | `d2624103ad83f2fd4eb0974ae40f4795d9c810c1f3f87c6fa8e81a5f617c23a3` |
-| `fall_model.h` | `firmware/FallDetectionModel/FallDetectionModel/esp32_fall_detector/fall_model.h` | `419113a67080903c0c6842c1608cc3fbb27edc1b96ef7fa4c2fc9a532cccd00c` |
+O contrato é 100 Hz, 200 amostras X/Y/Z em g, incluindo gravidade, avaliação a cada 25 amostras, 19 features, 60 árvores, limiar 0,8 e pico mínimo de 2 g. Não se aplica clipping, rotação de eixos ou remoção de gravidade. Os CSV originais tinham calibração nominal e foram convertidos em memória para os coeficientes medidos agora em `config.h`; usar a mesma montagem, sensor e alimentação.
 
-Contrato: 100 Hz, 200 amostras X/Y/Z em g, incluindo gravidade, 19 features na ordem original, 60 árvores e limiar 0,8 com pico mínimo de 2g. Não se aplica clipping, rotação de eixos ou remoção de gravidade. O dataset recebido não permite confirmar a orientação/fixação física; essa validação fica pendente na montagem final.
+A avaliação por pessoa detetou pelo menos uma janela em 24/25 gravações de queda e teve um alerta em 60 gravações negativas. Não havia tempos de evento anotados, apenas duas pessoas e nenhum teste independente para o modelo final treinado com todos os dados. Estas métricas não demonstram eficácia ou latência em operação. A descrição, limitações, versões, dados por gravação e reprodução estão em [treino](../../../../calibracao/treino/README.md).
 
-Só `fall_classifier_engine.cpp` inclui estes headers, dentro de um namespace. As macros `FS`, `WIN`, `N_FEATURES`, `N_TREES` e `FALL_PEAK_G` não escapam dessa unidade. O módulo RTOS não depende de OLED, rede ou aquisição ADC.
+O modo por omissão é `GUARDIAN_FALL_ML_MODE=1` (sombra): o modelo é observado sem controlar os alarmes. No modo 2 (ativo experimental), o ML pode iniciar uma suspeita quando a janela e o resultado são válidos, com fallback para a heurística em caso de indisponibilidade, invalidez ou expiração. Uma decisão negativa válida não ativa o fallback. O modo 2 está disponível para ensaios, mas ainda não foi validado em operação.
 
-Para atualizar após novo treino, substituir o header exportado, rever o contrato/metadados e executar os testes golden Python/C++ e o build ESP32. O `static_assert` exige 60 árvores e 19 features; uma mudança de contrato exige atualização explícita do motor/testes. Não editar manualmente nós/thresholds. A pasta original recebida permanece intacta.
+O teste golden usa a gravação já incluída em `tests/fixtures/fall_ml_golden.csv` com uma transformação fixa de -0,5 g em X e valores de referência calculados independentemente em Python. O teste verifica as 19 features, a probabilidade e a integração em modos 0, 1 e 2. A paridade nativa do treino abrangeu 3526 janelas, mas não substitui testes em hardware com o firmware completo.
 
-O modo predefinido é sombra (`GUARDIAN_FALL_ML_MODE=1`). O modelo recebido tem limitações de dados documentadas em `docs/audits/fall-model-2026-12-08/RELATORIO.md`; compilar não valida a eficácia do detetor em utilização real.
+Só `fall_classifier_engine.cpp` inclui estes headers, dentro de um namespace. Um `static_assert` exige 60 árvores e 19 features; uma mudança de contrato exige atualizar explicitamente o motor e os testes. Não editar manualmente nós/thresholds. A fonte e os resultados experimentais não devem ser confundidos com as auditorias do modelo anterior.

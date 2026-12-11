@@ -392,50 +392,18 @@ body { min-width: 0; }
 }
 
 /* Phase 4: Drone and Simulator opt into the shared operator data surface. */
-.operator-v2-shell .operator-phase4-page :is(.lg-drone-stack, .lg-drone-telemetry, .lg-drone-operations, .drone-mission, .lg-simulator, .lg-simulation-list) { display: grid; min-width: 0; gap: var(--lg-block-gap); }
-.operator-v2-shell .operator-phase4-page .drone-panel { margin: 0; }
-.operator-v2-shell .operator-phase4-page :is(.panel-head, .drone-mission-head, .drone-mission-body, .drone-position, .gps-tt-values, .drone-map) { padding: 0; }
-.operator-v2-shell .operator-phase4-page :is(.panel-head, .drone-mission-head) h2 { margin: 0; }
-.operator-v2-shell .operator-phase4-page :is(.panel-head, .drone-mission-head) p { margin: 8px 0; color: var(--lg-secondary); }
+.operator-v2-shell .operator-phase4-page :is(.lg-simulator, .lg-simulation-list) { display: grid; min-width: 0; gap: var(--lg-block-gap); }
+.operator-v2-shell .operator-phase4-page .panel-head { padding: 0; }
+.operator-v2-shell .operator-phase4-page .panel-head h2 { margin: 0; }
+.operator-v2-shell .operator-phase4-page .panel-head p { margin: 8px 0; color: var(--lg-secondary); }
 .operator-v2-shell .operator-phase4-page .panel-head { align-items: flex-start; gap: var(--lg-space-4); flex-wrap: wrap; }
 .operator-v2-shell .operator-phase4-page :is(.orange, .error) { color: var(--lg-warning); }
-.operator-v2-shell .operator-phase4-page :is(.drone-notice, .drone-mission-safety, .drone-planning-limit) {
+.operator-v2-shell .operator-phase4-page .drone-notice {
   margin: 0; padding: 12px var(--lg-space-4); border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control);
   background: var(--lg-panel); color: var(--lg-secondary); font-size: 13px; line-height: 1.6;
 }
-.operator-v2-shell .operator-phase4-page :is(.drone-planning-limit, .drone-notice.orange) { border-color: var(--lg-warning); color: var(--lg-ink); }
-.operator-v2-shell .operator-phase4-page .drone-metrics { gap: var(--lg-space-4); margin: 0; border: 0; }
-.operator-v2-shell .operator-phase4-page .drone-metrics article { min-width: 0; padding: 0; border: 0; }
-.operator-v2-shell .operator-phase4-page .drone-label { margin-bottom: 8px; color: var(--lg-secondary); }
-.operator-v2-shell .operator-phase4-page .drone-metrics strong { margin-bottom: 8px; font-size: 18px; font-weight: 600; }
-.operator-v2-shell .operator-phase4-page .drone-position { gap: var(--lg-space-4); padding-top: 20px; border-top: 1px solid var(--lg-divider); }
-.operator-v2-shell .operator-phase4-page .drone-position > div { min-width: 0; }
-.operator-v2-shell .operator-phase4-page .drone-coordinates { font-family: var(--lg-font-data); font-size: 14px; }
-.operator-v2-shell .operator-phase4-page .drone-map-link { display: inline-flex; align-items: center; min-height: 44px; border-color: var(--lg-secondary); border-radius: var(--lg-radius-control); color: var(--lg-ink); }
-.operator-v2-shell .operator-phase4-page .drone-map-link:hover { background: var(--lg-raised); }
-.operator-v2-shell .operator-phase4-page .drone-panel-foot { padding: var(--lg-space-4) 0 0; border-color: var(--lg-divider); color: var(--lg-secondary); font-size: 12px; }
-.operator-v2-shell .operator-phase4-page :is(.drone-mission-body, .drone-mission-review) { display: grid; gap: 20px; }
-.operator-v2-shell .operator-phase4-page .drone-mission-review { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.operator-v2-shell .operator-phase4-page .drone-notice.orange { border-color: var(--lg-warning); color: var(--lg-ink); }
 .operator-v2-shell .operator-phase4-page .drone-map-empty { margin: 0; padding: var(--lg-space-6) var(--lg-space-4); border-color: var(--lg-divider); border-radius: var(--lg-radius-control); color: var(--lg-secondary); }
-.operator-v2-shell .operator-phase4-page .drone-review-values { gap: var(--lg-space-4) 20px; }
-.operator-v2-shell .operator-phase4-page .drone-review-values dd { margin: 6px 0 0; }
-.operator-v2-shell .operator-phase4-page .drone-mission-row { gap: var(--lg-space-4); flex-wrap: wrap; padding-block: var(--lg-space-4); border-color: var(--lg-divider); }
-.operator-v2-shell .operator-phase4-page :is(.drone-execution, .lg-drone-test .dispatch-review) { padding: 0; border: 0; border-radius: 0; background: transparent; gap: var(--lg-space-4); }
-.operator-v2-shell .operator-phase4-page .lg-drone-test { padding-top: 20px; border-top: 1px solid var(--lg-divider); }
-.operator-v2-shell .operator-phase4-page .lg-drone-test .dispatch-review { margin-top: var(--lg-space-4); }
-.operator-v2-shell .operator-phase4-page .drone-execution > h3 { margin: 0; }
-.operator-v2-shell .operator-phase4-page .drone-execution .drone-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
-.operator-v2-shell .operator-phase4-page .drone-execution .drone-metrics article > small { margin-bottom: 8px; }
-.operator-v2-shell .operator-phase4-page .mission-flight-steps { gap: 8px; margin: 0; }
-.operator-v2-shell .operator-phase4-page .mission-flight-steps li { border-color: var(--lg-divider); border-radius: var(--lg-radius-control); background: var(--lg-panel); color: var(--lg-secondary); }
-.operator-v2-shell .operator-phase4-page .mission-flight-steps li.reached { color: var(--lg-ink); background: var(--lg-raised); }
-.operator-v2-shell .operator-phase4-page .mission-flight-steps li[aria-current="step"] { border-color: var(--lg-ink); font-weight: 600; box-shadow: none; }
-.operator-v2-shell .operator-phase4-page .mission-return-control { position: static; display: grid; gap: var(--lg-space-4); margin: 0; padding: var(--lg-space-4); border-color: var(--lg-warning); border-radius: var(--lg-radius-control); background: var(--lg-panel); box-shadow: none; }
-:root .operator-v2-shell .operator-phase4-page .mission-return-control button { color: var(--lg-ink); border-color: var(--lg-secondary); background: var(--lg-panel); font-weight: 600; }
-.operator-v2-shell .operator-phase4-page .mission-return-control button:hover:not(:disabled) { background: var(--lg-raised); }
-.operator-v2-shell .operator-phase4-page .mission-flight-result { border-radius: var(--lg-radius-control); background: var(--lg-raised); color: var(--lg-ink); }
-.operator-v2-shell .operator-phase4-page .gps-tt-panel { display: grid; gap: 20px; }
-.operator-v2-shell .operator-phase4-page .gps-tt-values { margin: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 20px; }
 .operator-v2-shell .operator-phase4-page :is(.drone-map-canvas, .work-location-map) { border-color: var(--lg-divider); border-radius: var(--lg-radius-control); }
 .operator-v2-shell .operator-phase4-page .leaflet-tile-pane, .technician-v2-shell .leaflet-tile-pane { filter: none; }
 .operator-v2-shell .operator-phase4-page .leaflet-container, .technician-v2-shell .leaflet-container { font-family: var(--lg-font-ui); }
@@ -545,8 +513,6 @@ body { min-width: 0; }
 @media (max-width: 620px) {
   .operator-v2-shell .operator-phase4-page .panel { padding: 20px var(--lg-space-4); }
   .operator-v2-shell .operator-phase4-page .lg-simulation-wearable { padding: 0; }
-  .operator-v2-shell .operator-phase4-page .drone-execution .drone-metrics { grid-template-columns: minmax(0, 1fr); }
-  .operator-v2-shell .operator-phase4-page :is(.drone-destination-fields, .drone-review-values) { grid-template-columns: minmax(0, 1fr); }
   :root .technician-v2-shell .technician-card, :root .technician-v2-shell .notice { padding: 20px var(--lg-space-4); }
   :root .technician-v2-shell :is(.technician-fields, .technician-summary, .work-coordinate-fields) { grid-template-columns: minmax(0, 1fr); }
   :root .technician-v2-shell :is(.technician-active-actions, .technician-confirm, .technician-pending-actions) { gap: 12px; }

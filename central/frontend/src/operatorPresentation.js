@@ -1,4 +1,3 @@
-import { eventLabels } from "./eventLabels.js";
 import { fieldHeartRate } from "./overviewTelemetry.js";
 
 export function compactSimId(id) {
@@ -44,15 +43,6 @@ export function operatorListPage(records, { query = "", page = 1, limit }, text)
   const pages = Math.max(1, Math.ceil(matched.length / size));
   const current = Math.max(1, Math.min(Number.isInteger(page) ? page : 1, pages));
   return { items: matched.slice((current - 1) * size, current * size), total: matched.length, page: current, pages };
-}
-
-export function telloDestinationLabel(incident, { technicians = new Map(), sessions = new Map(), devices = new Map() } = {}) {
-  const work = sessions.get(incident.sessionId);
-  const name = technicians.get(incident.technicianId ?? work?.technicianId)?.name ??
-    devices.get(incident.deviceId ?? work?.deviceId)?.name ?? "Sem técnico associado";
-  const site = incident.site ?? work?.site ?? "Local indisponível";
-  const date = asDate(incident.createdAt);
-  return `${name} · ${site} · ${eventLabels[incident.kind] ?? "Ocorrência"}${date ? ` (${timeOnly.format(date)})` : ""}`;
 }
 
 export const compactFieldMarkers = (count, zoom) => count > 30 && zoom < 10;

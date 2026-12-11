@@ -2,27 +2,33 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import * as L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { api, date } from "./client.js";
-import { telloDestinationLabel } from "./operatorPresentation.js";
-import { CustomSelect } from "./CustomSelect.jsx";
 import {
   createTelloController, initialTelloState, telloAvailability, telloCommands,
-  telloGpsView, telloShortcut, validMissionLocation, telloTelemetryView,
-  isRecoveryAction,
+  telloGpsView, telloShortcut, telloTelemetryView,
+  isRecoveryAction, telloVideoState,
 } from "./telloControl.js";
 
 const controlGroups = [
   { label: "Voo / ligação", actions: ["takeoff", "land", "stop"], connection: true },
-  { label: "Deslocação", actions: ["forward_20", "back_20", "left_20", "right_20"] },
-  { label: "Altitude", actions: ["up_20", "down_20"] },
+  { label: "Deslocação", actions: ["forward", "back", "left", "right"] },
+  { label: "Altitude", actions: ["up", "down"] },
+  { label: "Rotação", actions: ["ccw_45", "cw_45"] },
 ];
+const stepCommands = new Set(["forward", "back", "left", "right", "up", "down"]);
+function commandDescription(action, step) {
+  const label = telloCommands.find(([key]) => key === action)?.[1];
+  return label && stepCommands.has(action) ? `${label} ${step} cm` : label;
+}
 const openDialogSelector = 'dialog[open], [role="dialog"]:not([hidden]):not([aria-hidden="true"]), [role="alertdialog"]:not([hidden]):not([aria-hidden="true"])';
 
 export function TelloSafetyStatus({ status }) {
   const command = status?.lastCommand;
   const uncertain = status?.uncertain || command?.state === "uncertain" && !command?.resolvedAt;
   const uncertainAction = status?.uncertainCommand?.action ?? (command?.state === "uncertain" ? command.action : "comando físico anterior");
+  const physicalEvidence = status?.uncertainCommand?.physicalEvidence ?? command?.physicalEvidence;
   return <>
     {uncertain && <p className="drone-notice orange" role="alert">Resultado incerto (uncertain) de {uncertainAction}. Usa Testar ligação Tello antes de novos movimentos. Parar movimento e Aterrar continuam disponíveis para recuperação.</p>}
+    {uncertain && physicalEvidence && <p className="drone-notice orange">Telemetria recente após {uncertainAction}: altura {physicalEvidence.h == null ? "indisponível" : `${physicalEvidence.h} cm`}, ToF {physicalEvidence.tof == null ? "indisponível" : `${physicalEvidence.tof} cm`}. Estes valores sugerem uma alteração física, mas não confirmam o ACK nem removem a quarentena.</p>}
     <p className="drone-notice" role="status">Keepalive supervisionado: {status?.keepalive?.active ? "ativo" : "suspenso"}. {status?.keepalive?.reason ?? "A aguardar estado do gateway."} Último envio: {date(status?.keepalive?.lastSentAt)}.</p>
     {command?.action && <p className="drone-notice">Último comando: {command.action} — {command.state}.{command.resolvedAt ? " Diagnóstico posterior confirmado." : ""} O ACK não confirma o estado físico do voo.</p>}
   </>;
@@ -43,13 +49,12 @@ export function TelloTelemetry({ status, elapsedMs = 0, fresh = false }) {
   </dl>;
 }
 
-function MissionMap({ drone, fresh, target }) {
+function MissionMap({ drone, fresh }) {
   const element = useRef(null), instance = useRef(null), layer = useRef(null);
   const [tileError, setTileError] = useState(false);
   const points = useMemo(() => [
     drone && { label: fresh ? "GPS recente do ESP32" : "Última posição do ESP32 — desatualizada", point: [drone.latitude, drone.longitude], color: fresh ? "var(--lg-map-confirmed)" : "var(--lg-map-warning)", stale: !fresh },
-    target && { label: "Local do alerta de destino", point: [target.latitude, target.longitude], color: "var(--lg-map-ink)" },
-  ].filter(Boolean), [drone?.latitude, drone?.longitude, fresh, target?.latitude, target?.longitude]);
+  ].filter(Boolean), [drone?.latitude, drone?.longitude, fresh]);
   useEffect(() => {
     if (!element.current || !points.length) return undefined;
     const map = L.map(element.current, { scrollWheelZoom: false }).setView(points[0].point, 16);
@@ -72,23 +77,23 @@ function MissionMap({ drone, fresh, target }) {
     if (points.length === 1) instance.current?.setView(points[0].point, 16, { animate: false });
     else instance.current?.fitBounds(L.latLngBounds(points.map((item) => item.point)), { padding: [30, 30], maxZoom: 17, animate: false });
   }, [points]);
-  if (!points.length) return <p className="drone-map-empty">O mapa aparece quando o ESP32 ou o alerta tiver uma posição GPS válida.</p>;
+  if (!points.length) return <p className="drone-map-empty">O mapa aparece quando o ESP32 tiver uma posição GPS válida.</p>;
   return <>
     <div ref={element} className="drone-map-canvas tello-mission-map" role="region" aria-label="Mapa da missão do Tello" />
     {tileError && <p role="status">Mapa indisponível; as coordenadas continuam visíveis.</p>}
   </>;
 }
 
-export function TelloMissionPanel({ drones = [], incidents = [], connected = false, technicians = new Map(), sessions = new Map(), devices = new Map() }) {
-  const [view, setView] = useState(initialTelloState), [selectedId, setSelectedId] = useState("");
+export function TelloMissionPanel({ drones = [], connected = false }) {
+  const [view, setView] = useState(initialTelloState);
   const [confirmation, setConfirmation] = useState(null), [routerConfirmation, setRouterConfirmation] = useState(false),
-    [videoStatus, setVideoStatus] = useState(null), [videoBusy, setVideoBusy] = useState(false), [, setTick] = useState(0);
+    [videoStatus, setVideoStatus] = useState(null), [videoBusy, setVideoBusy] = useState(false),
+    [videoError, setVideoError] = useState(false), [videoKey, setVideoKey] = useState(() => Date.now()), [, setTick] = useState(0);
+  const videoImage = useRef(null);
   const requests = useRef(null), consoleRef = useRef(null), dialog = useRef(null), routerDialog = useRef(null), cancelButton = useRef(null);
   const origin = useRef(null), confirmationLock = useRef(null), gpsClock = useRef({ serverTime: null, start: 0 });
   const titleId = useId(), descriptionId = useId(), keyboardId = useId();
   const recoveryConfirm = useRef(null);
-  const targets = useMemo(() => incidents.filter((incident) => validMissionLocation(incident.location)), [incidents]);
-  const target = targets.find((incident) => String(incident.id) === selectedId) ?? targets[0];
   const gpsDrone = drones[0];
   useEffect(() => {
     const controller = createTelloController({ request: api, onChange: setView });
@@ -123,7 +128,7 @@ export function TelloMissionPanel({ drones = [], incidents = [], connected = fal
   const availability = telloAvailability(view);
   const pending = Boolean(view.pending);
   const status = view.status;
-  const commandLabel = telloCommands.find(([action]) => action === confirmation)?.[1];
+  const commandLabel = commandDescription(confirmation, status?.movementStepCm ?? 30);
   const recoveryConfirmation = isRecoveryAction(confirmation);
 
   useEffect(() => {
@@ -169,6 +174,9 @@ export function TelloMissionPanel({ drones = [], incidents = [], connected = fal
   async function videoAction(action) {
     if (videoBusy) return;
     setVideoBusy(true);
+    videoImage.current?.removeAttribute("src");
+    if (action === "start") setVideoKey(Date.now());
+    setVideoError(false);
     try { setVideoStatus(await api(`tello/video/${action}`, {})); }
     catch (requestError) { setView(current => ({ ...current, error: requestError.message })); }
     finally { setVideoBusy(false); }
@@ -191,11 +199,13 @@ export function TelloMissionPanel({ drones = [], incidents = [], connected = fal
     });
     if (!action) return;
     event.preventDefault();
-    openCommand(action, consoleRef.current.querySelector(`[data-tello-action="${action}"]`));
+    if (isRecoveryAction(action)) openCommand(action, consoleRef.current.querySelector(`[data-tello-action="${action}"]`));
+    else void requests.current?.execute(action);
   }
   const badgeLabel = status?.enabled === false ? "Gateway desativado" : !availability.fresh ? (view.phase === "loading" ? "A consultar gateway" : "Estado desatualizado") :
     availability.connected ? "Tello disponível" : "Tello não confirmado";
   const error = view.error || status?.lastError;
+  const videoLabel = telloVideoState(videoStatus, availability.connected, videoError);
 
   return <section ref={consoleRef} className="panel tello-mission-panel" aria-label="Consola manual do Tello" tabIndex={0} aria-describedby={keyboardId} onKeyDown={keyDown}>
     <div className="panel-head"><div><h2>Consola manual Tello</h2><p>O operador orienta o drone. O GPS exibido é do módulo ESP32 e não confirma estado de voo.</p></div>
@@ -203,24 +213,21 @@ export function TelloMissionPanel({ drones = [], incidents = [], connected = fal
     </div>
     <div className="tello-mission-grid">
       <div className="tello-video-placeholder"><strong>Vídeo do Tello</strong>
-        {videoStatus?.running ? <img className="tello-video" src="/api/tello/video" alt="Vídeo em direto da câmara do Tello" onError={() => setView(current => ({ ...current, error: "O navegador não recebeu vídeo do Tello." }))} /> : <p>{videoStatus?.enabled ? "Gateway de vídeo pronto para o stream ao vivo." : "O stream ao vivo está indisponível até ativar o gateway de vídeo."}</p>}
+        <p className="tello-video-state" role="status">{videoLabel}</p>
+        {videoStatus?.running && <img ref={videoImage} className="tello-video" data-live={videoLabel === "Vídeo em direto"} src={`/api/tello/video?t=${videoKey}`} alt="Vídeo em direto da câmara do Tello" onLoad={() => setVideoError(false)} onError={() => setVideoError(true)} />}
+        {!videoStatus?.running && <p>{videoStatus?.enabled ? "Inicia o stream ao vivo após confirmar a ligação." : "O stream ao vivo está indisponível até ativar o gateway de vídeo."}</p>}
         <div className="actions"><button type="button" disabled={videoBusy || !videoStatus?.enabled || videoStatus?.running || !availability.connected} onClick={() => { void videoAction("start"); }}>Iniciar vídeo</button><button type="button" disabled={videoBusy || !videoStatus?.running} onClick={() => { void videoAction("stop"); }}>Parar vídeo</button></div>
         {status?.routerMode && <div className="actions"><button type="button" disabled={pending || !availability.connected} onClick={() => setRouterConfirmation(true)}>Configurar TT para router</button><button type="button" disabled={pending} onClick={() => { void discoverTello(); }}>Procurar TT na rede</button></div>}
         {videoStatus?.lastError && <p className="operator-field-error" role="alert">Vídeo: {videoStatus.lastError}</p>}
       </div>
       <div className="tello-map-panel">
-        <MissionMap drone={gps.position} fresh={gps.fresh} target={target?.location} />
-        <p className="tello-map-key"><span data-gps={gps.fresh ? "fresh" : "stale"}>{gps.position ? gps.fresh ? "GPS ESP32 recente" : "GPS ESP32 desatualizado" : "ESP32 sem posição válida"}</span><span>Local do alerta</span></p>
+        <MissionMap drone={gps.position} fresh={gps.fresh} />
+        <p className="tello-map-key"><span data-gps={gps.fresh ? "fresh" : "stale"}>{gps.position ? gps.fresh ? "GPS ESP32 recente" : "GPS ESP32 desatualizado" : "ESP32 sem posição válida"}</span></p>
         {gps.position && <p className="tello-coordinates">ESP32: <span className="operator-identifier">{gps.position.latitude.toFixed(6)}, {gps.position.longitude.toFixed(6)}</span></p>}
-        {target && <p className="tello-coordinates">Destino: <span className="operator-identifier">{target.location.latitude.toFixed(6)}, {target.location.longitude.toFixed(6)}</span></p>}
         {gps.position && !gps.fresh && <p className="drone-notice orange">Última posição conhecida — não representa uma posição atual confirmada.</p>}
       </div>
     </div>
     <div className="tello-mission-controls">
-      <CustomSelect label="Alerta de destino" title={target ? String(target.id) : undefined} value={target?.id ?? ""} disabled={pending || Boolean(confirmation)} onChange={(event) => setSelectedId(event.target.value)}>
-        {!targets.length && <option value="">Sem alerta com GPS válido</option>}
-        {targets.map((incident) => <option value={incident.id} key={incident.id}>{telloDestinationLabel(incident, { technicians, sessions, devices })}</option>)}
-      </CustomSelect>
       <TelloTelemetry status={status} elapsedMs={view.updatedAt === null ? 0 : Math.max(0, Date.now() - view.updatedAt)} fresh={availability.fresh} />
       <TelloSafetyStatus status={status} />
       <div className="tello-command-actions tello-command-groups" aria-busy={pending}>
@@ -229,8 +236,9 @@ export function TelloMissionPanel({ drones = [], incidents = [], connected = fal
           <div className="tello-command-pair">
             {group.connection && <button className="tello-connection-action" type="button" disabled={pending || Boolean(confirmation)} onClick={() => { void requests.current?.execute("probe"); }}>{view.pending === "probe" ? "A testar ligação." : "Testar ligação Tello"}</button>}
             {group.actions.map((action) => {
-              const label = telloCommands.find(([key]) => key === action)[1];
-              return <button type="button" key={action} data-tello-action={action} aria-haspopup="dialog" disabled={!(isRecoveryAction(action) ? availability.recoveryEnabled : availability.enabled) || Boolean(confirmation)} onClick={(event) => openCommand(action, event.currentTarget)}>{view.pending === action ? `${label} - a enviar.` : label}</button>;
+              const label = commandDescription(action, status?.movementStepCm ?? 30);
+              const accessible = action === "ccw_45" ? "Rodar 45 graus à esquerda" : action === "cw_45" ? "Rodar 45 graus à direita" : undefined;
+              return <button type="button" key={action} data-tello-action={action} aria-label={accessible} aria-haspopup="dialog" disabled={!(isRecoveryAction(action) ? availability.recoveryEnabled : availability.enabled) || Boolean(confirmation)} onClick={(event) => openCommand(action, event.currentTarget)}>{view.pending === action ? `${label} - a enviar.` : label}</button>;
             })}
           </div>
         </fieldset>)}
@@ -245,7 +253,7 @@ export function TelloMissionPanel({ drones = [], incidents = [], connected = fal
       {status?.enabled === false && <p className="drone-notice orange">{status.disabledReason || "Gateway Tello desativado no backend (TELLO_ENABLED=false)."}</p>}
       {availability.fresh && status?.enabled !== false && !availability.connected && <p className="drone-notice orange">Ligação recente ao Tello não confirmada. Testa a ligação antes de comandar.</p>}
       {availability.fresh && !status?.flightEnabled && <p className="drone-notice">Os comandos físicos estão bloqueados na configuração do gateway deste PC.</p>}
-      <p id={keyboardId} className="drone-notice">Com o foco na consola e fora dos campos e botões: W/A/S/D para deslocar, ↑/↓ para altitude, Espaço para parar e L para aterrar. Cada comando pede confirmação; Parar e Aterrar usam confirmação rápida de recuperação.</p>
+      <p id={keyboardId} className="drone-notice">Com foco na consola e fora dos campos e botões: setas para deslocar {status?.movementStepCm ?? 30} cm; Q/E para rodar 45°; W/S para subir/descer. Estes atalhos enviam imediatamente um movimento. Espaço para parar e L para aterrar pedem confirmação rápida.</p>
       {error && <p className="operator-field-error" role="alert">{error}</p>}
       <p className="tello-feedback" role="status">{pending ? view.pending === "probe" ? "Diagnóstico em curso…" : "A aguardar confirmação do gateway…" : view.feedback}</p>
     </div>

@@ -2,11 +2,19 @@ import { gpsDroneView } from "./gpsDrone.js";
 
 export const telloCommands = [
   ["takeoff", "Descolar"], ["land", "Aterrar"], ["stop", "Parar movimento"],
-  ["forward_20", "Frente 20 cm"], ["back_20", "Trás 20 cm"],
-  ["left_20", "Esquerda 20 cm"], ["right_20", "Direita 20 cm"],
-  ["up_20", "Subir 20 cm"], ["down_20", "Descer 20 cm"],
+  ["forward", "Frente"], ["back", "Trás"], ["left", "Esquerda"], ["right", "Direita"],
+  ["up", "Subir"], ["down", "Descer"], ["ccw_45", "↺ 45°"], ["cw_45", "↻ 45°"],
 ];
 export const isRecoveryAction = action => action === "stop" || action === "land";
+
+export function telloVideoState(video, connected, imageError) {
+  if (!connected) return video?.running ? "Sem sinal / Drone desligado" : "A aguardar ligação";
+  if (!video?.enabled) return "Vídeo indisponível";
+  if (!video.running) return video.lastError ? "Sem sinal / Drone desligado" : "A aguardar ligação";
+  if (imageError || video.signal === "no_signal" || video.signal === "stopped") return "Sem sinal / Drone desligado";
+  if (video.signal === "live") return "Vídeo em direto";
+  return "A carregar stream";
+}
 
 export function validMissionLocation(location) {
   return Number.isFinite(location?.latitude) && Math.abs(location.latitude) <= 90 &&
@@ -44,12 +52,12 @@ export function telloTelemetryView(status, elapsedMs = 0, gatewayFresh = true) {
 }
 
 const keys = {
-  w: "forward_20", s: "back_20", a: "left_20", d: "right_20",
-  ArrowUp: "up_20", ArrowDown: "down_20", " ": "stop", l: "land",
+  ArrowUp: "forward", ArrowDown: "back", ArrowLeft: "left", ArrowRight: "right",
+  w: "up", s: "down", q: "ccw_45", e: "cw_45", " ": "stop", l: "land",
 };
 
 export function telloShortcut(event, { inConsole, enabled, recoveryEnabled = enabled, busy, modalOpen }) {
-  const action = keys[event.key];
+  const action = keys[event.key?.length === 1 ? event.key.toLowerCase() : event.key];
   if (!action || !inConsole || (isRecoveryAction(action) ? !recoveryEnabled : !enabled || busy) || modalOpen || event.defaultPrevented || event.repeat || event.isComposing ||
       event.ctrlKey || event.altKey || event.metaKey) return null;
   if (event.target?.isContentEditable || event.target?.closest?.(
@@ -120,7 +128,8 @@ export function createTelloController({ request, onChange, clock = Date.now, sch
       if (active && ticket === sequence) publish({ phase: "error", error: error.message,
         ...(action !== "probe" && !(error.status >= 400 && error.status < 500) ? { status: { ...view.status, connected: false, uncertain: true,
           lastCommand: { state: "uncertain", action } } } : {}),
-        feedback: action === "probe" ? "Não foi possível concluir o diagnóstico." : "Resultado do comando não confirmado. Verifica o Tello antes de voltar a comandar." });
+        feedback: action === "probe" ? "Não foi possível concluir o diagnóstico." : error.status >= 400 && error.status < 500 ?
+          "Comando não concluído. Consulta o erro apresentado." : "Resultado do comando não confirmado. Verifica o Tello antes de voltar a comandar." });
       return false;
     } finally {
       if (active && ticket === sequence) { operation = null; publish({ pending: null }); schedulePoll(); }

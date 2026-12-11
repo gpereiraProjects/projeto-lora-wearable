@@ -180,7 +180,7 @@ function Get-DroneConfiguration {
 function Use-DroneEnvironment {
     # Node --env-file must win over inherited shell values. Values stay in the
     # private file; particularly, never assign flight safeguards in this script.
-    foreach ($name in @($droneConfiguration.environmentKeys) + @('DOTENV_CONFIG_OVERRIDE', 'DOTENV_CONFIG_PATH', 'TELLO_LOCAL_PORT', 'TELLO_KEEPALIVE_COMMAND')) {
+    foreach ($name in @($droneConfiguration.environmentKeys) + @('DOTENV_CONFIG_OVERRIDE', 'DOTENV_CONFIG_PATH', 'TELLO_LOCAL_PORT', 'TELLO_KEEPALIVE_COMMAND', 'TELLO_MOVE_STEP_CM')) {
         if (!$savedEnvironment.ContainsKey($name)) {
             $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
         }

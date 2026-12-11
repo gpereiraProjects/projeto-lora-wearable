@@ -2,11 +2,20 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   createTelloController, initialTelloState, telloAvailability, telloCommands,
-  telloGpsView, telloShortcut, validMissionLocation, telloTelemetryView,
+  telloGpsView, telloShortcut, validMissionLocation, telloTelemetryView, telloVideoState,
 } from "./telloControl.js";
 
 const ready = { enabled: true, configured: true, connected: true, flightEnabled: true, lastError: null,
   batteryPercent: 75, batteryFresh: true, serverTime: 1000, batteryUpdatedAt: 1000 };
+
+test("video states distinguish connection, loading, live frames and signal loss", () => {
+  assert.equal(telloVideoState(null, false, false), "A aguardar ligação");
+  assert.equal(telloVideoState({ enabled: true, running: true, signal: "loading" }, true, false), "A carregar stream");
+  assert.equal(telloVideoState({ enabled: true, running: true, signal: "live" }, true, false), "Vídeo em direto");
+  assert.equal(telloVideoState({ enabled: true, running: true, signal: "no_signal" }, true, false), "Sem sinal / Drone desligado");
+  assert.equal(telloVideoState({ enabled: true, running: true, signal: "live" }, true, true), "Sem sinal / Drone desligado");
+  assert.equal(telloVideoState({ enabled: true, running: true, signal: "live" }, false, false), "Sem sinal / Drone desligado");
+});
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
 function harness(t, options = {}) {
   let now = 1000, nextTimer = 0;
@@ -38,10 +47,10 @@ function harness(t, options = {}) {
   };
 }
 
-test("all nine manual commands keep their endpoint and exact confirmation contract", async (t) => {
+test("all eleven manual commands keep their endpoint and exact confirmation contract", async (t) => {
   const h = harness(t);
   await h.connect();
-  assert.equal(telloCommands.length, 9);
+  assert.equal(telloCommands.length, 11);
   for (const [action] of telloCommands) {
     const pending = h.controller.execute(action), call = h.calls.at(-1);
     assert.equal(call.path, "tello/command");
@@ -68,6 +77,15 @@ test("pending commands reject repeated clicks, other commands, diagnostics and p
   assert.equal(await command, true);
   assert.equal(h.controller.getSnapshot().pending, null);
   assert.equal(h.available().enabled, true);
+});
+
+test("direction and rotation cannot overlap while a movement is pending", async t => {
+  const h = harness(t); await h.connect();
+  const first = h.controller.execute("forward"), count = h.calls.length;
+  assert.equal(await h.controller.execute("cw_45"), false);
+  assert.equal(await h.controller.execute("left"), false);
+  assert.equal(h.calls.length, count);
+  h.calls.at(-1).resolve(ready); assert.equal(await first, true);
 });
 
 test("a pending diagnostic holds the same lock and uses the existing probe endpoint", async (t) => {
@@ -138,7 +156,7 @@ test("confirmation is revalidated at submission time, including expiry while the
 test("command failures release loading, mark status stale and never automatically retry the command", async (t) => {
   const h = harness(t);
   await h.connect();
-  const command = h.controller.execute("forward_20");
+  const command = h.controller.execute("forward");
   h.calls.at(-1).reject(new Error("Gateway indisponível"));
   assert.equal(await command, false);
   assert.equal(h.controller.getSnapshot().pending, null);
@@ -147,6 +165,16 @@ test("command failures release loading, mark status stale and never automaticall
   await h.advance(3000);
   assert.equal(h.calls.at(-1).path, "tello/status");
   assert.equal(h.calls.filter((call) => call.path === "tello/command").length, 1);
+});
+
+test("a low battery rejection is shown as a controlled failure without inventing uncertainty", async t => {
+  const h = harness(t); await h.connect();
+  const pending = h.controller.execute("takeoff");
+  h.calls.at(-1).reject(Object.assign(new Error("Bateria fraca para descolar (< 20%): 19%"), { status: 400 }));
+  assert.equal(await pending, false);
+  assert.match(h.controller.getSnapshot().error, /Bateria fraca para descolar/);
+  assert.match(h.controller.getSnapshot().feedback, /Comando não concluído/);
+  assert.notEqual(h.controller.getSnapshot().status.uncertain, true);
 });
 
 test("HTTP-successful diagnostics with gateway errors do not claim a confirmed connection", async (t) => {
@@ -222,8 +250,8 @@ test("battery and UDP state age independently and expire locally between polls",
   assert.equal(telloTelemetryView({ ...status, lastStateAt: 20000 }).stateFresh, false);
 });
 
-test("all original shortcuts resolve only in the enabled console", () => {
-  for (const [key, action] of Object.entries({ w: "forward_20", a: "left_20", s: "back_20", d: "right_20", ArrowUp: "up_20", ArrowDown: "down_20", " ": "stop", l: "land" })) {
+test("direction and rotation shortcuts resolve only in the enabled console", () => {
+  for (const [key, action] of Object.entries({ ArrowUp: "forward", ArrowDown: "back", ArrowLeft: "left", ArrowRight: "right", w: "up", s: "down", q: "ccw_45", Q: "ccw_45", e: "cw_45", E: "cw_45", " ": "stop", l: "land" })) {
     assert.equal(telloShortcut({ key }, context), action);
     assert.equal(telloShortcut({ key }, { ...context, inConsole: false }), null);
   }
@@ -233,7 +261,7 @@ test("all original shortcuts resolve only in the enabled console", () => {
 
 test("shortcuts leave modifiers, repeated/composing keys, editable descendants and custom controls alone", () => {
   for (const flag of ["ctrlKey", "altKey", "metaKey", "repeat", "isComposing", "defaultPrevented"]) {
-    assert.equal(telloShortcut({ key: "a", [flag]: true }, context), null);
+    assert.equal(telloShortcut({ key: "q", [flag]: true }, context), null);
   }
   for (const selector of ["input", "textarea", "button", '[contenteditable]:not([contenteditable="false"])', '[role="combobox"]', '[role="listbox"]', "dialog"]) {
     const target = { closest: (query) => query.includes(selector) ? {} : null };
@@ -258,7 +286,7 @@ test("mission GPS uses the shared fix/age/connection criteria and rejects invali
 
 test("land preempts the browser wait for movement and late results cannot overwrite recovery", async t => {
   const h = harness(t); await h.connect();
-  const moving = h.controller.execute("forward_20"), old = h.calls.at(-1);
+  const moving = h.controller.execute("forward"), old = h.calls.at(-1);
   assert.equal(h.available().enabled, false); assert.equal(h.available().recoveryEnabled, true);
   const recovering = h.controller.execute("land"), current = h.calls.at(-1);
   assert.equal(old.signal.aborted, true);
@@ -278,10 +306,10 @@ test("land preempts the browser wait for movement and late results cannot overwr
 test("recovery is independent of fresh SDK/battery/status; uncertainty blocks normal commands until diagnostic", async t => {
   const h = harness(t);
   await h.connect({ ...ready, connected: false, batteryFresh: false, uncertain: true,
-    lastCommand: { state: "uncertain", action: "forward_20" } });
+    lastCommand: { state: "uncertain", action: "forward" } });
   const count = h.calls.length;
   assert.equal(await h.controller.execute("takeoff"), false);
-  assert.equal(await h.controller.execute("up_20"), false);
+  assert.equal(await h.controller.execute("up"), false);
   assert.equal(h.calls.length, count);
   await h.advance(16000);
   assert.equal(h.available().recoveryEnabled, true);

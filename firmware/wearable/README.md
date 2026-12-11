@@ -2,20 +2,20 @@
 
 ## Modelo de queda em modo sombra
 
-Integração de 8 de dezembro de 2026: `GUARDIAN_FALL_ML_MODE=1` por omissão.
+Modelo treinado com os ensaios de 9 de dezembro de 2026; `GUARDIAN_FALL_ML_MODE=1` por omissão.
 O ML recebe as mesmas amostras ADXL335 usadas pela heurística, calcula 19 features
-e executa as 60 árvores canónicas a cada 25 amostras, após reunir 200 amostras válidas
+e executa as 60 árvores treinadas a cada 25 amostras, após reunir 200 amostras válidas
 a 100 Hz. Só a heurística atual inicia alarmes em modo sombra. ECG, cancelamento,
 persistência, OLED e contrato LoRaWAN permanecem nos caminhos existentes.
 
 | Flag de compilação | Comportamento |
 | --- | --- |
 | `GUARDIAN_FALL_ML_MODE=0` | ML desativado; sem tarefa, fila ou buffers ML |
-| `GUARDIAN_FALL_ML_MODE=1` | Sombra, predefinido: score só no diagnóstico série |
+| `GUARDIAN_FALL_ML_MODE=1` | Sombra: score só no diagnóstico série |
 | `GUARDIAN_FALL_ML_MODE=2` | Experimental: decisão ML válida; fallback para a heurística se indisponível, inválida ou expirada |
 
-O modo 2 não foi validado com um dataset representativo e não é ativado por esta
-integração. Nenhum score é acrescentado ao payload de 24 bytes. A linha `ml` do
+O modo 2 está disponível para ensaios, mas não foi validado com um dataset representativo.
+Nenhum score é acrescentado ao payload de 24 bytes. A linha `ml` do
 diagnóstico inclui validade, score, pico, janela, avaliações, positivos, perdas,
 reinícios, tempo último/máximo e stack mínima. `infer_us` inclui preempções;
 não é uma medida isolada do tempo de CPU. `score` só é utilizável com `valid=1`.
@@ -29,8 +29,9 @@ dinâmicas introduzidas pelo caminho ML.
 Pinagem mantida por decisão do grupo: X=GPIO4/ADC2, Y=GPIO34/ADC1, Z=GPIO39/ADC1;
 ECG=GPIO36/ADC1. Não ativar Wi-Fi sem rever ADC2. O mutex ADC existente continua a
 serializar as três leituras ADXL e a leitura ECG; inferência e envio para a fila
-ocorrem depois de libertar o mutex. Os coeficientes X/Y/Z em `config.h` são ainda
-nominais (1650 mV e 330 mV/g); `calibrated=0` até calibração física em seis posições.
+ocorrem depois de libertar o mutex. Os coeficientes X/Y/Z em `config.h` foram
+medidos em seis posições para o sensor e alimentação do ensaio; `calibrated=1`.
+Confirmar a montagem, sensor e alimentação antes de os usar noutra placa.
 `analogReadMilliVolts()` calibra a conversão ADC, não substitui essa calibração do
 sensor. Não se alteram orientação X/Y/Z, gravidade, oversampling ou clipping.
 

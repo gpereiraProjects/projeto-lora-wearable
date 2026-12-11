@@ -13,7 +13,7 @@ function Read-DroneSettings([string]$Contents) {
     # Parse quoted/multiline dotenv values as data, never as PowerShell code.
     # Only these non-secret keys are retained; all credentials are discarded.
     $allowed = @('TT_HTTPS_HOST', 'TT_HTTPS_PORT', 'TT_TLS_KEY', 'TT_TLS_CERT',
-        'TELLO_FFMPEG', 'TELLO_BIND', 'TELLO_VIDEO_PORT', 'TELLO_LOCAL_PORT', 'TELLO_KEEPALIVE_COMMAND', 'TELLO_ENABLED',
+        'TELLO_FFMPEG', 'TELLO_BIND', 'TELLO_VIDEO_BIND', 'TELLO_VIDEO_PORT', 'TELLO_LOCAL_PORT', 'TELLO_KEEPALIVE_COMMAND', 'TELLO_MOVE_STEP_CM', 'TELLO_ENABLED',
         'TELLO_VIDEO_ENABLED', 'TELLO_FLIGHT_ENABLED', 'DRONE_EXECUTION_ENABLED')
     $settings = @{}
     $pattern = '(?m)^\s*(?:export\s+)?(?<key>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?<value>''[^'']*''|"(?:\\.|[^"\\])*"|`[^`]*`|[^\r\n#]*)[^\S\r\n]*(?:#[^\r\n]*)?$'
@@ -173,6 +173,8 @@ else {
     Write-Check 'AVISO' 'Interface Tello' 'TELLO_BIND nao coincide; escolher o IPv4 do adaptador USB correto entre os seguintes:'
     foreach ($address in $telloIps) { Write-Host "  TELLO_BIND=$address" }
 }
+if ($settings.ContainsKey('TELLO_VIDEO_BIND')) { Write-Check 'AVISO' 'Interface video' 'TELLO_VIDEO_BIND deixa de ser usado: o Node escuta em todas as interfaces.' }
+else { Write-Check 'OK' 'Interface video' 'Node escuta em todas as interfaces; confirmar sinal no painel apos iniciar o stream.' }
 
 $localPort = 0
 $videoPort = 0
@@ -183,6 +185,9 @@ if (![int]::TryParse((Get-Setting $settings 'TELLO_LOCAL_PORT' '9000'), [ref]$lo
 $supervision = Get-Setting $settings 'TELLO_KEEPALIVE_COMMAND' 'keepalive'
 if ($supervision -cnotin @('command', 'keepalive')) { Write-Check 'ERRO' 'TELLO_KEEPALIVE_COMMAND' 'Esperado command ou keepalive.' }
 else { Write-Check 'OK' 'TELLO_KEEPALIVE_COMMAND' "Supervisao configurada: $supervision." }
+$step = 0
+if (![int]::TryParse((Get-Setting $settings 'TELLO_MOVE_STEP_CM' '30'), [ref]$step) -or $step -lt 20 -or $step -gt 500) { Write-Check 'ERRO' 'TELLO_MOVE_STEP_CM' 'Distancia invalida; esperado inteiro entre 20 e 500 cm.' }
+else { Write-Check 'OK' 'TELLO_MOVE_STEP_CM' "Distancia por movimento: $step cm." }
 
 foreach ($key in @('TELLO_ENABLED', 'TELLO_VIDEO_ENABLED', 'TELLO_FLIGHT_ENABLED', 'DRONE_EXECUTION_ENABLED')) {
     $value = Get-Setting $settings $key ''

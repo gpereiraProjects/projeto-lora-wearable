@@ -88,9 +88,10 @@ $env:TELLO_FLIGHT_ENABLED = 'inherited-value'
 $env:DRONE_EXECUTION_ENABLED = 'inherited-value'
 $env:TELLO_LOCAL_PORT = 'inherited-value'
 $env:TELLO_KEEPALIVE_COMMAND = 'inherited-value'
+$env:TELLO_MOVE_STEP_CM = 'inherited-value'
 Use-DroneEnvironment
 if ($env:TELLO_FLIGHT_ENABLED -or $env:DRONE_EXECUTION_ENABLED) { throw 'Inherited flight environment was not cleared' }
-if ($env:TELLO_LOCAL_PORT -or $env:TELLO_KEEPALIVE_COMMAND) { throw 'Inherited Tello settings were not cleared' }
+if ($env:TELLO_LOCAL_PORT -or $env:TELLO_KEEPALIVE_COMMAND -or $env:TELLO_MOVE_STEP_CM) { throw 'Inherited Tello settings were not cleared' }
 if ($savedEnvironment['TELLO_FLIGHT_ENABLED'] -ne 'inherited-value') { throw 'Environment was not saved for restoration' }
 Write-Output 'Launcher parser and mocked lifecycle OK'
 `;

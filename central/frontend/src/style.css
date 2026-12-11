@@ -58,68 +58,18 @@
 .badge.work-badge-neutral, .badge.work-badge-warning { font-size: 12px; }
 .work-badge-warning { color: var(--lg-ink); background: var(--lg-raised); border-color: var(--lg-warning); }
 @media (max-width: 650px) { .wearable-form-grid { grid-template-columns: 1fr; } .wearable-map { height: 260px; } }
-.drone-panel { margin-bottom: 22px; }
 .dispatch-review { display: grid; gap: 14px; padding: 14px; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-panel); }
 .dispatch-review > label { display: grid; gap: 8px; font-size: 12px; }
 .dispatch-review textarea { min-height: 75px; background: var(--lg-canvas); color: var(--lg-ink); border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-panel); padding: 10px; font: inherit; width: 100%; }
 .dispatch-review label.dispatch-confirm { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; line-height: 1.7; }
 .dispatch-review .dispatch-confirm input { width: 16px; height: 16px; flex: 0 0 auto; margin-top: 3px; }
-.drone-mission { border-top: 1px solid var(--lg-divider); }
-.drone-mission-head, .drone-mission-body { padding: 20px 22px; }
-.drone-mission-head h3 { margin: 0 0 8px; font-size: 16px; }
-.drone-mission-head p, .drone-mission-body p { font-size: 12px; line-height: 1.7; color: var(--lg-secondary); }
-.drone-destination-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.drone-destination-fields label { display: grid; gap: 8px; font-size: 12px; }
-.drone-destination-fields input { width: 100%; min-width: 0; }
-.drone-mission-review { padding: 18px; background: var(--lg-raised); border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-panel); }
-.drone-mission-review .panel-head { padding: 0; }
-.drone-review-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin: 0; }
-.drone-review-values dt { color: var(--lg-secondary); font-size: 12px; margin-bottom: 6px; }
-.drone-review-values dd { margin: 0; font-size: 14px; }
-.drone-mission-body summary { cursor: pointer; font-size: 12px; }
-.drone-mission-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--lg-divider); font-size: 12px; }
-.drone-mission-review small { overflow-wrap: anywhere; }
-.drone-mission-review label.check-row { display: flex; flex-direction: row; align-items: flex-start; gap: 12px; text-align: left; font-size: 12px; line-height: 1.7; }
-.drone-mission-review label.check-row input { flex: 0 0 auto; width: 16px; height: 16px; margin-top: 3px; }
-.drone-mission-safety { padding: 14px 0; }
-.drone-planning-limit { margin: 14px 22px; padding: 12px 14px; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-panel); background: var(--lg-panel); line-height: 1.5; }
-@media (max-width: 650px) { .drone-destination-fields, .drone-review-values { grid-template-columns: 1fr; } }
-.gps-tt-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--lg-space-4); padding: 0 22px 20px; }
-.gps-tt-values dt { color: var(--lg-secondary); font-size: 12px; }
-.gps-tt-values dd { margin: 5px 0 0; font-size: 13px; overflow-wrap: anywhere; }
-.drone-map { padding: 0 22px 22px; }
 .drone-map-canvas { height: 300px; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control); isolation: isolate; }
 .drone-map-canvas .leaflet-control-attribution { font-size: 12px; }
 .drone-map-canvas .leaflet-tooltip { color: var(--lg-map-ink); background: var(--lg-map-surface); }
 .drone-map-empty { margin: 0 22px 22px; padding: 30px 18px; border: 1px dashed var(--lg-divider); border-radius: var(--lg-radius-panel); color: var(--lg-secondary); text-align: center; font-size: 12px; }
 @media (max-width: 500px) { .drone-map-canvas { height: 240px; } }
-.drone-panel h2, .drone-label, .drone-panel .badge { display: flex; align-items: center; gap: 9px; }
-.drone-panel-heading { flex-wrap: wrap; gap: var(--lg-space-4); }
-.drone-panel .drone-muted { color: var(--lg-secondary); background: var(--lg-raised); }
-.drone-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--lg-divider); border-bottom: 1px solid var(--lg-divider); }
-.drone-metrics article { padding: 22px; min-width: 0; }
-.drone-metrics article + article { border-left: 1px solid var(--lg-divider); }
-.drone-label { color: var(--lg-secondary); font-size: 12px; margin-bottom: 12px; }
-.drone-metrics strong { display: block; font-size: clamp(17px, 1.7vw, 25px); margin-bottom: 9px; }
-.drone-panel small { display: block; color: var(--lg-secondary); font-size: 12px; line-height: 1.7; }
-.drone-position { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 18px; padding: 22px; }
-.drone-position h3 { font-size: 13px; margin: 0 0 9px; }
-.drone-coordinates { font-size: 18px; font-variant-numeric: tabular-nums; margin: 0 0 8px; }
-.drone-map-link { color: var(--lg-action); border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-panel); padding: 10px 14px; text-decoration: none; font-size: 12px; }
-.drone-panel-foot { border-top: 1px solid var(--lg-divider); padding: var(--lg-space-4) 22px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; color: var(--lg-secondary); font-size: 12px; }
-.drone-panel-foot summary { cursor: pointer; }
-.drone-panel-foot p { overflow-wrap: anywhere; }
 .drone-notice { padding: 0 22px var(--lg-space-4); font-size: 12px; }
-@media (max-width: 1000px) {
-  .drone-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .drone-metrics article:nth-child(3) { border-left: 0; }
-  .drone-metrics article:nth-child(n+3) { border-top: 1px solid var(--lg-divider); }
-}
-@media (max-width: 500px) {
-  .drone-metrics { grid-template-columns: 1fr; }
-  .drone-metrics article + article { border-left: 0; border-top: 1px solid var(--lg-divider); }
-  .drone-coordinates { font-size: 16px; }
-}
+
 * {
   box-sizing: border-box;
 }
@@ -373,16 +323,4 @@ summary {
     flex-wrap: wrap;
   }
 }
-.mission-flight-steps {display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:18px 0}
-.mission-flight-steps li {padding:7px 12px;border-radius:var(--lg-radius-panel);background:var(--lg-canvas);color:var(--lg-secondary);font-size:12px;border:1px solid var(--lg-divider)}
-.mission-flight-steps li.reached {background:var(--lg-raised);color:var(--lg-ink)}
-.mission-flight-steps li[aria-current=step] {border-color:var(--lg-ink);font-weight:700;box-shadow:none}
-.mission-return-control {position:sticky;bottom:12px;z-index:450;background:var(--lg-panel);border:1px solid var(--lg-divider);border-radius:var(--lg-radius-panel);padding:12px;margin-top:14px;box-shadow:none}
-.mission-return-control button {border-color:var(--lg-secondary);color:var(--lg-ink)}
-:root[data-theme="light"] .mission-return-control button {color:var(--lg-ink)}
-.drone-execution .mission-flight-result {padding:12px;background:var(--lg-raised);color:var(--lg-ink);border-radius:var(--lg-radius-panel);font-weight:600}
-.drone-execution .drone-metrics {grid-template-columns:repeat(3,minmax(0,1fr));margin:14px 0}
-.drone-execution .drone-map {margin:12px 0;padding:0}
-.drone-execution small, .dispatch-review article>small {display:block}
-@media(max-width:600px){.drone-execution .drone-metrics {grid-template-columns:1fr}.mission-return-control {bottom:4px}.mission-flight-steps li {padding:5px 8px}}
 

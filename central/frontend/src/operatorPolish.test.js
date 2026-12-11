@@ -15,8 +15,6 @@ before(async () => {
       import React from "react";
       import { renderToStaticMarkup } from "react-dom/server";
       import { WearableDashboard } from "./src/WearableDashboard.jsx";
-      import { GpsDronePanel } from "./src/GpsDronePanel.jsx";
-      import { DroneMissionPlanner } from "./src/DroneMissionPlanner.jsx";
       export function dashboard(page, state, mode="simulated") {
         globalThis.__operatorPolishState = state;
         globalThis.localStorage = {getItem:()=>mode};
@@ -24,8 +22,6 @@ before(async () => {
         try { return renderToStaticMarkup(<WearableDashboard user={{id:"operator",name:"Operador"}}/>); }
         finally { delete globalThis.window; delete globalThis.localStorage; delete globalThis.__operatorPolishState; }
       }
-      export const gps = () => renderToStaticMarkup(<GpsDronePanel drones={[]} connected/>);
-      export const planner = () => renderToStaticMarkup(<DroneMissionPlanner position={null} validPosition={false} online={false} now={Date.now()}/>);
     `, loader: "jsx", resolveDir: process.cwd() },
     bundle: true, platform: "node", format: "cjs", jsx: "automatic", outfile: output, logLevel: "silent",
     loader: { ".css": "empty" },
@@ -145,12 +141,9 @@ test("operator technicians use Eliminar consistently and preserve irreversible c
   assert.doesNotMatch(html, />Apagar</);
 });
 
-test("drone planning has coordinate hints and a disabled draft action; missing ESP32 measurements use a dash", () => {
-  const planner = render.planner();
-  assert.match(planner, /placeholder="Ex\.: 40\.6140"/);
-  assert.match(planner, /placeholder="Ex\.: -7\.9120"/);
-  assert.match(planner, /<button class="primary" disabled="">Criar rascunho para revisão/);
-  const gps = render.gps();
-  assert.match(gps, /Satélites \/ HDOP atuais<\/dt><dd>—/);
-  assert.doesNotMatch(gps, /Não disponível|Não disponível \/ Não disponível/);
+test("drone page renders only the manual Tello console", () => {
+  const html = render.dashboard("Drone", fixture());
+  assert.match(html, /Consola manual Tello/);
+  for (const removed of ["Drone ArduPilot", "Planeamento de missão", "Execução e testes", "Alerta de destino", "Satélites / HDOP atuais"]) assert.ok(!html.includes(removed), removed);
+  for (const kept of ["Vídeo do Tello", "Testar ligação Tello", "Keepalive supervisionado", "Voo / ligação", "Deslocação", "Altitude", "Rotação"]) assert.ok(html.includes(kept), kept);
 });

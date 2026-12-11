@@ -5,8 +5,6 @@ import { api, date, useRealtime } from "./client.js";
 import { OperatorOverview, Origin } from "./OperatorOverview.jsx";
 import { OperatorDevices } from "./OperatorDevices.jsx";
 import { OperatorTechnicians } from "./OperatorTechnicians.jsx";
-import { DronePanel } from "./DronePanel.jsx";
-import { GpsDronePanel } from "./GpsDronePanel.jsx";
 import { TelloMissionPanel } from "./TelloMissionPanel.jsx";
 import { TaskCatalog, WearableAssignmentPanel, WearableWorkPanel } from "./WearableWorkPanel.jsx";
 import { BrandMark } from "./BrandMark.jsx";
@@ -605,11 +603,7 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
             }}>Ver atribuições pendentes</button>}
           </div>}
         {!connected && ready && <p className="operator-notice" role="status">A mostrar os últimos dados recebidos. Podem estar desatualizados.</p>}
-        {isDronePage ? <>
-          <DronePanel />
-          <GpsDronePanel drones={state.gpsDrones} connected={connected} />
-          <TelloMissionPanel drones={state.gpsDrones} incidents={open} connected={connected} technicians={techniciansById} sessions={sessionsById} devices={devicesById} />
-        </> : !ready && page !== "Visão geral" ? <p className="panel operator-empty" role="status">A aguardar os primeiros dados da central…</p> : <>
+        {isDronePage ? <TelloMissionPanel drones={state.gpsDrones} connected={connected} /> : !ready && page !== "Visão geral" ? <p className="panel operator-empty" role="status">A aguardar os primeiros dados da central…</p> : <>
           {page === "Visão geral" && <OperatorOverview
             sourceFilter={mode}
             devices={devices} events={events} open={open} openOverdue={openOverdue}

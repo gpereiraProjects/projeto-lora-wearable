@@ -47,10 +47,10 @@ test("telemetry distinguishes SDK, battery age, UDP counters, stale altitude and
 });
 after(() => rmSync(output, { force: true }));
 
-test("console preserves nine command buttons, diagnostic, telemetry and video placeholder with safe initial controls", () => {
+test("console preserves eleven command buttons, diagnostic, telemetry and video placeholder with safe initial controls", () => {
   const html = render({});
   const commands = [...html.matchAll(/<button[^>]*data-tello-action="([^"]+)"[^>]*>/g)];
-  assert.equal(commands.length, 9);
+  assert.equal(commands.length, 11);
   for (const [button] of commands) {
     assert.match(button, /disabled=""/);
     assert.match(button, /aria-haspopup="dialog"/);
@@ -61,30 +61,24 @@ test("console preserves nine command buttons, diagnostic, telemetry and video pl
   assert.doesNotMatch(html, /<select\b|class="badge danger"/);
 });
 
-test("destination uses the labelled custom combobox, preserves numeric IDs and excludes invalid GPS destinations", () => {
-  const html = render({ incidents: [
-    { id: 12, createdAt: "2026-12-06T12:00:00Z", location: { latitude: 39.55, longitude: -8 } },
-    { id: "invalid-destination", location: { latitude: 100, longitude: 0 } },
-  ] });
-  assert.match(html, /role="combobox"/);
-  assert.match(html, /Alerta de destino/);
-  assert.match(html, /value="12"/);
-  assert.doesNotMatch(html, /invalid-destination/);
+test("console keeps the ESP32 map without incident destination controls", () => {
+  const html = render({ drones: [{ serverTime: "2026-12-06T12:00:00Z", lastPosition: { latitude: 39.55, longitude: -8 } }] });
+  assert.match(html, /Mapa da missão do Tello/);
   assert.match(html, /39\.550000, -8\.000000/);
+  assert.doesNotMatch(html, /Alerta de destino|Local do alerta|Destino:/);
 });
 
-test("manual controls retain nine commands in three named groups and destinations use human context", () => {
-  const html = render({
-    incidents: [{ id: "raw-alert-id", kind: "automatic_alarm", technicianId: "t1", site: "Ponte de Lima", createdAt: "2026-12-06T22:33:00Z", location: { latitude: 40, longitude: -8 } }],
-    technicians: new Map([["t1", { name: "Leonor Martins" }]]),
-  });
-  assert.equal([...html.matchAll(/<fieldset class="tello-command-group"/g)].length, 3);
-  for (const label of ["Voo / ligação", "Deslocação", "Altitude"]) assert.ok(html.includes(`<legend>${label}</legend>`));
-  assert.match(html, /Leonor Martins · Ponte de Lima · Alarme automático/);
-  assert.match(html, /value="raw-alert-id"/);
+test("manual controls retain eleven commands in four named groups", () => {
+  const html = render({});
+  assert.equal([...html.matchAll(/<fieldset class="tello-command-group"/g)].length, 4);
+  for (const label of ["Voo / ligação", "Deslocação", "Altitude", "Rotação"]) assert.ok(html.includes(`<legend>${label}</legend>`));
   const altitude = html.match(/<legend>Altitude<\/legend>(.*?)<\/fieldset>/s)[1];
-  assert.match(altitude, /data-tello-action="up_20"/);
-  assert.match(altitude, /data-tello-action="down_20"/);
+  assert.match(altitude, /data-tello-action="up"/);
+  assert.match(altitude, /data-tello-action="down"/);
+  const rotation = html.match(/<legend>Rotação<\/legend>(.*?)<\/fieldset>/s)[1];
+  assert.match(rotation, /data-tello-action="ccw_45"/); assert.match(rotation, /data-tello-action="cw_45"/);
+  assert.match(rotation, /Rodar 45 graus à esquerda/); assert.match(rotation, /Rodar 45 graus à direita/);
+  assert.match(html, /atalhos enviam imediatamente um movimento/);
 });
 
 test("video and router controls use protected API routes and accessible confirmation without native confirm", () => {
@@ -92,7 +86,8 @@ test("video and router controls use protected API routes and accessible confirma
   const html = render({});
   assert.match(html, /Vídeo do Tello/);
   assert.match(html, /aria-labelledby="[^"]+-router"/);
-  assert.match(source, /src="\/api\/tello\/video"/);
+  assert.match(source, /\/api\/tello\/video\?t=/);
+  assert.match(source, /removeAttribute\("src"\)/);
   assert.match(source, /api\(`tello\/video\/\$\{action\}`/);
   assert.match(source, /api\("tello\/router"/);
   assert.match(source, /api\("tello\/discover"/);
@@ -108,6 +103,9 @@ test("uncertainty and supervised keepalive are visible without claiming confirme
   assert.match(html, /Aterrar continuam disponíveis/);
   assert.match(html, /Keepalive supervisionado: suspenso/); assert.match(html, /Sem operador recente/);
   assert.match(safety({ status: { keepalive: { active: true } } }), /Keepalive supervisionado: ativo/);
+  const evidence = safety({ status: { uncertain: true, uncertainCommand: { action: "takeoff", physicalEvidence: { h: 25, tof: 32 } } } });
+  assert.match(evidence, /altura 25 cm/); assert.match(evidence, /ToF 32 cm/);
+  assert.match(evidence, /não confirmam o ACK nem removem a quarentena/);
   assert.doesNotMatch(safety({ status: { uncertain: false, lastCommand: { state: "uncertain", resolvedAt: 20000 } } }), /role="alert"/);
 });
 

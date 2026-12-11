@@ -26,14 +26,15 @@ bool prolongarMovimento = true;
 void avancarAcc() {
   relogioTeste += 10;
   if (relogioTeste > 14500) throw FimTeste{};
-  for (int pino : {configuracao::PINO_ACELEROMETRO_X, configuracao::PINO_ACELEROMETRO_Y,
-                   configuracao::PINO_ACELEROMETRO_Z}) milivoltsTeste[pino] = 1650;
+  const int pinos[] = {configuracao::PINO_ACELEROMETRO_X, configuracao::PINO_ACELEROMETRO_Y,
+                       configuracao::PINO_ACELEROMETRO_Z};
+  for (int i = 0; i < 3; ++i) milivoltsTeste[pinos[i]] = lroundf(configuracao::ZERO_ACELEROMETRO_EIXO_MV[i]);
   if (relogioTeste <= 100) return; // Queda livre de pelo menos 80 ms.
   if (relogioTeste == 110) {
-    milivoltsTeste[configuracao::PINO_ACELEROMETRO_Z] = 2475; // Impacto de 2,5 g.
+    milivoltsTeste[pinos[2]] = lroundf(configuracao::ZERO_ACELEROMETRO_EIXO_MV[2] + 2.5f * configuracao::SENSIBILIDADE_ACELEROMETRO_EIXO_MV_G[2]);
   } else if (prolongarMovimento && relogioTeste < 11000 && (relogioTeste / 10) % 2) {
-    milivoltsTeste[configuracao::PINO_ACELEROMETRO_X] = 1980;
-  } else milivoltsTeste[configuracao::PINO_ACELEROMETRO_Z] = 1980;
+    milivoltsTeste[pinos[0]] = lroundf(configuracao::ZERO_ACELEROMETRO_EIXO_MV[0] + configuracao::SENSIBILIDADE_ACELEROMETRO_EIXO_MV_G[0]);
+  } else milivoltsTeste[pinos[2]] = lroundf(configuracao::ZERO_ACELEROMETRO_EIXO_MV[2] + configuracao::SENSIBILIDADE_ACELEROMETRO_EIXO_MV_G[2]);
 }
 
 int main() {

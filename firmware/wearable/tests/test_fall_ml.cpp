@@ -20,6 +20,7 @@ static void carregar(const char* caminho) {
   for (auto& amostra : golden) {
     assert(bool(std::getline(in, linha)));
     assert(std::sscanf(linha.c_str(), "%f,%f,%f", &amostra[0], &amostra[1], &amostra[2]) == 3);
+    amostra[0] -= 0.5f; // Transformacao fixa do vetor de referencia, exercita decisao positiva.
   }
 }
 

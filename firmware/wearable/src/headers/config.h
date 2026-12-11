@@ -9,7 +9,7 @@
 static_assert(GUARDIAN_DEMONSTRACAO == 0 || GUARDIAN_DEMONSTRACAO == 1, "Perfil invalido");
 
 // 0 = heuristica apenas; 1 = ML em sombra; 2 = ML ativo com fallback.
-// A omissao nunca permite ao ML iniciar um alarme.
+// Modo sombra por omissao; definir 2 para ensaiar o modo ativo experimental.
 #ifndef GUARDIAN_FALL_ML_MODE
 #define GUARDIAN_FALL_ML_MODE 1
 #endif
@@ -125,12 +125,11 @@ constexpr uint32_t TAMANHO_BUFFER_GPS = 2048;
 constexpr float ALIMENTACAO_ACELEROMETRO_MV = 3300.0f;
 constexpr float ZERO_ACELEROMETRO_MV = ALIMENTACAO_ACELEROMETRO_MV / 2.0f;
 constexpr float SENSIBILIDADE_ACELEROMETRO_MV_G = ALIMENTACAO_ACELEROMETRO_MV * 0.1f;
-// Coeficientes por eixo, em ordem fisica X/Y/Z. Valores NOMINAIS ate ensaio
-// em seis orientacoes; analogReadMilliVolts calibra o ADC, nao o sensor.
-constexpr float ZERO_ACELEROMETRO_EIXO_MV[3] = {ZERO_ACELEROMETRO_MV, ZERO_ACELEROMETRO_MV, ZERO_ACELEROMETRO_MV};
-constexpr float SENSIBILIDADE_ACELEROMETRO_EIXO_MV_G[3] = {
-    SENSIBILIDADE_ACELEROMETRO_MV_G, SENSIBILIDADE_ACELEROMETRO_MV_G, SENSIBILIDADE_ACELEROMETRO_MV_G};
-constexpr bool CALIBRACAO_ADXL335_MEDIDA = false;
+// Calibracao medida em seis orientacoes para o sensor e alimentacao do ensaio.
+// AnalogReadMilliVolts calibra o ADC, nao o sensor. Ordem fisica X/Y/Z.
+constexpr float ZERO_ACELEROMETRO_EIXO_MV[3] = {1644.127f, 1616.073f, 1736.710f};
+constexpr float SENSIBILIDADE_ACELEROMETRO_EIXO_MV_G[3] = {320.862f, 323.142f, 318.080f};
+constexpr bool CALIBRACAO_ADXL335_MEDIDA = true;
 static_assert(SENSIBILIDADE_ACELEROMETRO_EIXO_MV_G[0] > 0 &&
               SENSIBILIDADE_ACELEROMETRO_EIXO_MV_G[1] > 0 &&
               SENSIBILIDADE_ACELEROMETRO_EIXO_MV_G[2] > 0, "Sensibilidade ADXL335 invalida");
