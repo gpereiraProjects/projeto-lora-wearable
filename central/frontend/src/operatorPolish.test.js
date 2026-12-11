@@ -75,6 +75,18 @@ test("global emergency banner uses the event label and plural-aware action", () 
   assert.doesNotMatch(html, /Emergência automática/);
 });
 
+test("incident page puts acknowledged emergencies first and provides search", () => {
+  const state = fixture();
+  state.alerts = [
+    { id: "waiting", kind: "manual_sos", source: "simulated", createdAt: at, sessionId: "w0", deviceId: deviceId(0), acknowledged: false },
+    { id: "owned", kind: "automatic_alarm", source: "simulated", createdAt: at, sessionId: "w0", deviceId: deviceId(0), acknowledged: true },
+  ];
+  const html = render.dashboard("Incidentes", state);
+  assert.ok(html.indexOf("Em acompanhamento") < html.indexOf("Por assumir"));
+  assert.ok(html.indexOf('id="operator-incident-owned"') < html.indexOf('id="operator-incident-waiting"'));
+  assert.match(html, /Pesquisar emergências por técnico, wearable, alerta ou localização/);
+});
+
 test("inspection moves source out of the four-cell readings grid", () => {
   const html = render.dashboard("Visão geral", fixture());
   const grid = html.match(/<dl class="lg-inspection-grid">(.*?)<\/dl>/s)[1];

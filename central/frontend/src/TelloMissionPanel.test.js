@@ -58,14 +58,32 @@ test("console preserves eleven command buttons, diagnostic, telemetry and video 
   for (const text of ["Testar ligação Tello", "Bateria Tello", "Última resposta", "Vídeo do Tello", "stream ao vivo", "A consultar gateway"]) assert.ok(html.includes(text), text);
   assert.match(html, /tabindex="0"/);
   assert.match(html, /<dialog[^>]*aria-labelledby="[^"]+"[^>]*aria-describedby="[^"]+"/);
-  assert.doesNotMatch(html, /<select\b|class="badge danger"/);
+  assert.match(html, /Não há emergências ativas na central para selecionar/);
+  assert.doesNotMatch(html, /role="combobox"/);
+  assert.doesNotMatch(html, /class="badge danger"/);
 });
 
-test("console keeps the ESP32 map without incident destination controls", () => {
-  const html = render({ drones: [{ serverTime: "2026-12-06T12:00:00Z", lastPosition: { latitude: 39.55, longitude: -8 } }] });
+test("console offers active incident selection and queries weather through the real provider", () => {
+  const html = render({
+    drones: [{ serverTime: "2026-12-06T12:00:00Z", lastPosition: { latitude: 39.55, longitude: -8 } }],
+    incidents: [{ id: "alert-1", eventId: 7, kind: "automatic_alarm", fall_detected: true,
+      cardiac_change_detected: false, technicianId: "tech-1", sessionId: "session-1", createdAt: "2026-12-11T13:49:00Z",
+      site: "Baixa, Lisboa", location: { latitude: 38.73, longitude: -9.14 } }],
+    technicians: [{ id: "tech-1", name: "Ana Martins" }], sessions: [{ id: "session-1", technicianId: "tech-1", site: "Baixa, Lisboa" }],
+    telemetry: [{ deviceId: "wearable-1", event_id: 7, bpm_valid: true, bpm_mean: 88, bpm_reference: 75 }],
+  });
+  const source = readFileSync(join(process.cwd(), "src", "TelloMissionPanel.jsx"), "utf8");
   assert.match(html, /Mapa da missão do Tello/);
   assert.match(html, /39\.550000, -8\.000000/);
-  assert.doesNotMatch(html, /Alerta de destino|Local do alerta|Destino:/);
+  assert.match(html, /Selecionar incidente de destino/);
+  assert.match(html, /<span class="lg-field-value">Ana Martins · Queda detetada/);
+  assert.match(html, /Baixa, Lisboa · 38\.73000, -9\.14000/);
+  assert.match(html, /Técnico responsável<\/dt><dd>Ana Martins/);
+  assert.match(html, /A aguardar dados meteorológicos/);
+  assert.match(source, /searchable searchLabel="Pesquisar técnico, alerta ou localidade"/);
+  assert.match(source, /onChange=\{event => setSelectedIncidentId\(event\.target\.value\)\}/);
+  assert.match(source, /fetchLocalWeather\(targetLocation/);
+  assert.doesNotMatch(source, /demoDispatchIncidents|Valores mock/);
 });
 
 test("manual controls retain eleven commands in four named groups", () => {

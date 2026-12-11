@@ -127,6 +127,8 @@ body { min-width: 0; }
 :root .lg-field-popover ::selection { color: var(--lg-on-action); background: var(--lg-action); }
 :root .lg-field .lg-field-trigger:focus-visible, :root .lg-field-popover :is(button, input):focus-visible { outline: 2px solid var(--lg-ink); outline-offset: -3px; }
 :root .lg-field .lg-field-trigger:focus-visible { outline-offset: 3px; }
+:root .lg-select-searchable .lg-select-search { position: sticky; top: 0; z-index: 1; display: grid; gap: 6px; padding: 8px; border-bottom: 1px solid var(--lg-divider); background: var(--lg-raised); color: var(--lg-secondary); font-size: 12px; }
+:root .lg-select-searchable .lg-select-search input { width: 100%; min-width: 0; min-height: 40px; padding: 8px 10px; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control); background: var(--lg-canvas); color: var(--lg-ink); font: inherit; }
 :root .lg-select-menu .lg-select-option {
   display: flex; align-items: center; justify-content: space-between; gap: var(--lg-space-3);
   min-height: 44px; padding: 10px 12px; border: 1px solid transparent; border-radius: var(--lg-radius-control);

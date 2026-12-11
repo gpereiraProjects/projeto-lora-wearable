@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clampDay, dateValidity, dateValue, dayAllowed, displayDate, matchingOption, monthGrid, monthLabel, nextEnabledOption, popoverPosition, shiftDay, shiftMonth, todayKey, validDay } from "./fieldUtils.js";
+import { clampDay, dateValidity, dateValue, dayAllowed, displayDate, filterOptionsBySearch, matchingOption, monthGrid, monthLabel, nextEnabledOption, popoverPosition, shiftDay, shiftMonth, todayKey, validDay } from "./fieldUtils.js";
 
 test("dropdown navigation skips disabled choices, wraps and tolerates empty lists", () => {
   const options = [{ value: "", text: "Seleciona", disabled: true }, { value: "A", text: "Ana" }, { value: "B", text: "Bruno", disabled: true }, { value: "C", text: "Carla" }];
@@ -17,6 +17,13 @@ test("dropdown typeahead finds Portuguese names without accents and skips disabl
   assert.equal(matchingOption(options, "an"), 1);
   assert.equal(matchingOption(options, "AN", 1), 2);
   assert.equal(matchingOption(options, "zzz"), -1);
+});
+
+test("searchable dropdown filters option labels by technician or incident without accents", () => {
+  const options = [{ value: "a", text: "Inês Carvalho · Queda detetada" }, { value: "b", text: "Miguel Santos · SOS manual" }];
+  assert.deepEqual(filterOptionsBySearch(options, "ines carvalho").map(option => option.value), ["a"]);
+  assert.deepEqual(filterOptionsBySearch(options, "sos").map(option => option.value), ["b"]);
+  assert.equal(filterOptionsBySearch(options, "sem resultado").length, 0);
 });
 
 test("floating menus open upwards near the bottom and stay inside narrow or shifted viewports", () => {

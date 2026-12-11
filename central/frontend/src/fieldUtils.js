@@ -16,6 +16,13 @@ export function matchingOption(options, text, from = -1) {
   return -1;
 }
 
+export function filterOptionsBySearch(options, text) {
+  const normalize = (value) => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-PT");
+  const query = normalize(text.trim());
+  return options.map((option, index) => ({ ...option, index }))
+    .filter(option => !query || normalize(option.text).includes(query));
+}
+
 export function popoverPosition(rect, viewport, desiredWidth, desiredHeight, matchWidth = false) {
   const margin = 8, gap = 6;
   const leftEdge = viewport.left ?? 0, topEdge = viewport.top ?? 0;

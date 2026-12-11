@@ -12,7 +12,7 @@ import { SourceBadge, sourceLabel } from "./SourceBadge.jsx";
 import { downloadSimulationReport, stopSimulationAndDownloadReport, useSimulationObservations } from "./enterpriseSimulation.js";
 import { formatWorkLocation, taskName, wearableAssociation, wearableContact } from "./work.js";
 import { elapsedSince, sortOpenEmergencies } from "./incidentPriority.js";
-import { filterIncidentQueue } from "./incidentTriage.js";
+import { filterIncidentQueue, prioritizeAcknowledgedIncidents } from "./incidentTriage.js";
 import { defaultOperatorView, readOperatorView, saveOperatorView } from "./operatorView.js";
 import { operatorActionLabel, operatorEntityKey } from "./operatorActions.js";
 import { OperatorActionFeedback } from "./OperatorActionFeedback.jsx";
@@ -332,7 +332,7 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
   const phase2 = ["Incidentes", "Dispositivos", "Monitorização"].includes(page);
   const phase3 = ["Trabalhos", "Técnicos", "Histórico"].includes(page);
   const phase4 = ["Drone", "Simulador"].includes(page);
-  const [triage, setTriage] = useState({ urgency: "all", device: "", status: "all" });
+  const [triage, setTriage] = useState({ urgency: "all", device: "", status: "all", search: "" });
   const [monitorPage, setMonitorPage] = useState(1);
   const [monitorWindow, setMonitorWindow] = useState({ from: "", to: "", limit: 25 });
   const [historyWindow, setHistoryWindow] = useState({ from: "", to: "", limit: 25 });
@@ -408,8 +408,16 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
   const leadingEmergency = allOpenEmergencies[0];
   const allOpenOverdue = state.alerts.filter((alert) => alert.kind === "overdue" && !alert.resolvedAt);
   const incidentDevice = (alert) => String(alert.deviceId ?? sessionsById.get(alert.sessionId)?.deviceId ?? "__unassigned__");
-  const filteredQueue = filterIncidentQueue([...allOpenEmergencies, ...allOpenOverdue], { ...triage, source: mode }, incidentSource, incidentDevice);
-  const filteredOpen = filteredQueue.filter((alert) => alert.kind !== "overdue");
+  const incidentSearchText = (alert) => {
+    const work = sessionsById.get(alert.sessionId);
+    const device = devicesById.get(alert.deviceId ?? work?.deviceId);
+    const technician = techniciansById.get(alert.technicianId ?? work?.technicianId);
+    return [alert.id, alert.eventId, alert.kind, labels[alert.kind], alert.fall_detected && "queda",
+      alert.cardiac_change_detected && "alteração cardíaca", technician?.name, device?.name, device?.id,
+      work?.site, alert.site, alert.location?.latitude, alert.location?.longitude, alert.acknowledgedBy].filter(Boolean).join(" ");
+  };
+  const filteredQueue = filterIncidentQueue([...allOpenEmergencies, ...allOpenOverdue], { ...triage, source: mode }, incidentSource, incidentDevice, incidentSearchText);
+  const filteredOpen = prioritizeAcknowledgedIncidents(filteredQueue.filter((alert) => alert.kind !== "overdue"));
   const filteredOverdue = filteredQueue.filter((alert) => alert.kind === "overdue");
   const incidentDeviceOptions = [...new Set([...allOpenEmergencies, ...allOpenOverdue].map(incidentDevice))]
     .map((id) => ({ id, name: id === "__unassigned__" ? "Sem wearable associado" : devicesById.get(id)?.name ?? id }))
@@ -507,7 +515,7 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
 
   function openIncident(incident) {
     const source = incidentSource(incident);
-    setTriage({ urgency: "all", device: "", status: "all" });
+    setTriage({ urgency: "all", device: "", status: "all", search: "" });
     setIncidentToFocus(incident.id);
     if (!matchesSource(source, mode)) changeMode(source === "real" || source === "simulated" ? source : "both");
     navigate("Incidentes");
@@ -587,7 +595,7 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
             <SourceBadge source={source} />
             <button type="button" className="primary lg-button" onClick={() => {
               if (allOpenEmergencies.length === 1) openIncident(leadingEmergency);
-              else { setTriage({ urgency: "all", device: "", status: "all" }); setIncidentToFocus(null); changeMode("both"); navigate("Incidentes"); }
+              else { setTriage({ urgency: "all", device: "", status: "all", search: "" }); setIncidentToFocus(null); changeMode("both"); navigate("Incidentes"); }
             }}>{allOpenEmergencies.length === 1 ? "Abrir incidente" : "Ver incidentes"}</button>
           </div>;
         })()}
@@ -603,7 +611,7 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
             }}>Ver atribuições pendentes</button>}
           </div>}
         {!connected && ready && <p className="operator-notice" role="status">A mostrar os últimos dados recebidos. Podem estar desatualizados.</p>}
-        {isDronePage ? <TelloMissionPanel drones={state.gpsDrones} connected={connected} /> : !ready && page !== "Visão geral" ? <p className="panel operator-empty" role="status">A aguardar os primeiros dados da central…</p> : <>
+        {isDronePage ? <TelloMissionPanel drones={state.gpsDrones} connected={connected} incidents={state.alerts} telemetry={state.telemetry} technicians={state.technicians} sessions={state.sessions} /> : !ready && page !== "Visão geral" ? <p className="panel operator-empty" role="status">A aguardar os primeiros dados da central…</p> : <>
           {page === "Visão geral" && <OperatorOverview
             sourceFilter={mode}
             devices={devices} events={events} open={open} openOverdue={openOverdue}
@@ -678,6 +686,10 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
               <div className="operator-panel-heading">
                 <div><h2 id="incident-triage-title">Triagem de incidentes</h2><p>Filtra as ocorrências abertas sem alterar o histórico.</p></div>
               </div>
+              <label className="operator-triage-search">Pesquisar emergências
+                <input type="search" value={triage.search} onChange={(event) => setTriage((current) => ({ ...current, search: event.target.value }))}
+                  placeholder="Técnico, wearable, tipo de alerta ou localização" aria-label="Pesquisar emergências por técnico, wearable, alerta ou localização" />
+              </label>
               <div className="operator-triage-fields">
                 <label>Urgência
                   <CustomSelect value={triage.urgency} onChange={(event) => setTriage((current) => ({ ...current, urgency: event.target.value }))}>
@@ -709,13 +721,14 @@ export function WearableDashboard({ user, onLogout, themeControl }) {
               </div>
               <div className="operator-triage-footer">
                 <p role="status">{filteredQueue.length} de {allOpenEmergencies.length + allOpenOverdue.length} ocorrências abertas</p>
-                {(mode !== "both" || triage.urgency !== "all" || triage.device || triage.status !== "all") &&
-                  <button type="button" onClick={() => { changeMode("both"); setTriage({ urgency: "all", device: "", status: "all" }); }}>Limpar filtros</button>}
+                {(mode !== "both" || triage.urgency !== "all" || triage.device || triage.status !== "all" || triage.search) &&
+                  <button type="button" onClick={() => { changeMode("both"); setTriage({ urgency: "all", device: "", status: "all", search: "" }); }}>Limpar filtros</button>}
               </div>
             </section>
             <section className="panel wearable-panel lg-incident-group">
               <h2>Emergências abertas</h2>
-              {filteredOpen.map(renderIncident)}
+              {filteredOpen.some((alert) => alert.acknowledged) && <div className="operator-emergency-priority"><h3>Em acompanhamento</h3>{filteredOpen.filter((alert) => alert.acknowledged).map(renderIncident)}</div>}
+              {filteredOpen.some((alert) => !alert.acknowledged) && <div className="operator-emergency-priority"><h3>Por assumir</h3>{filteredOpen.filter((alert) => !alert.acknowledged).map(renderIncident)}</div>}
               {!filteredOpen.length && <p className="operator-empty">Nenhuma emergência aberta corresponde aos filtros.</p>}
             </section>
             <section className="panel wearable-panel lg-incident-group">

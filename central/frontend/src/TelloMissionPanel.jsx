@@ -2,6 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import * as L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { api, date } from "./client.js";
+import { distanceKm, evaluateFlightWeather, fetchLocalWeather } from "./dispatchReadiness.js";
+import { CustomSelect } from "./CustomSelect.jsx";
 import {
   createTelloController, initialTelloState, telloAvailability, telloCommands,
   telloGpsView, telloShortcut, telloTelemetryView,
@@ -49,12 +51,13 @@ export function TelloTelemetry({ status, elapsedMs = 0, fresh = false }) {
   </dl>;
 }
 
-function MissionMap({ drone, fresh }) {
+function MissionMap({ drone, fresh, target }) {
   const element = useRef(null), instance = useRef(null), layer = useRef(null);
   const [tileError, setTileError] = useState(false);
   const points = useMemo(() => [
     drone && { label: fresh ? "GPS recente do ESP32" : "Última posição do ESP32 — desatualizada", point: [drone.latitude, drone.longitude], color: fresh ? "var(--lg-map-confirmed)" : "var(--lg-map-warning)", stale: !fresh },
-  ].filter(Boolean), [drone?.latitude, drone?.longitude, fresh]);
+    target && { label: `Destino ${target.label}`, point: [target.latitude, target.longitude], color: "var(--lg-emergency)", destination: true },
+  ].filter(Boolean), [drone?.latitude, drone?.longitude, fresh, target?.latitude, target?.longitude, target?.label]);
   useEffect(() => {
     if (!element.current || !points.length) return undefined;
     const map = L.map(element.current, { scrollWheelZoom: false }).setView(points[0].point, 16);
@@ -72,7 +75,7 @@ function MissionMap({ drone, fresh }) {
     if (!layer.current || !points.length) return;
     layer.current.clearLayers();
     for (const item of points) L.circleMarker(item.point, {
-      radius: 9, color: item.color, fillColor: item.color, fillOpacity: 1, weight: 3, dashArray: item.stale ? "4 4" : undefined,
+      radius: item.destination ? 10 : 9, color: item.color, fillColor: item.color, fillOpacity: 1, weight: 3, dashArray: item.stale ? "4 4" : undefined,
     }).bindTooltip(item.label).addTo(layer.current);
     if (points.length === 1) instance.current?.setView(points[0].point, 16, { animate: false });
     else instance.current?.fitBounds(L.latLngBounds(points.map((item) => item.point)), { padding: [30, 30], maxZoom: 17, animate: false });
@@ -84,8 +87,9 @@ function MissionMap({ drone, fresh }) {
   </>;
 }
 
-export function TelloMissionPanel({ drones = [], connected = false }) {
+export function TelloMissionPanel({ drones = [], connected = false, incidents = [], telemetry = [], technicians = [], sessions = [] }) {
   const [view, setView] = useState(initialTelloState);
+  const [weatherState, setWeatherState] = useState({ status: "unavailable", incidentId: null, weather: null, error: null });
   const [confirmation, setConfirmation] = useState(null), [routerConfirmation, setRouterConfirmation] = useState(false),
     [videoStatus, setVideoStatus] = useState(null), [videoBusy, setVideoBusy] = useState(false),
     [videoError, setVideoError] = useState(false), [videoKey, setVideoKey] = useState(() => Date.now()), [, setTick] = useState(0);
@@ -95,6 +99,56 @@ export function TelloMissionPanel({ drones = [], connected = false }) {
   const titleId = useId(), descriptionId = useId(), keyboardId = useId();
   const recoveryConfirm = useRef(null);
   const gpsDrone = drones[0];
+  const liveIncidents = incidents.filter(incident => !incident.resolvedAt && ["manual_sos", "automatic_alarm"].includes(incident.kind));
+  const dispatchIncidents = liveIncidents;
+  const [selectedIncidentId, setSelectedIncidentId] = useState(null);
+  const incidentType = incident => incident.kind === "manual_sos" ? "SOS manual" : incident.fall_detected && incident.cardiac_change_detected ? "Queda e anomalia cardíaca" : incident.fall_detected ? "Queda detetada" : incident.cardiac_change_detected ? "Anomalia cardíaca" : "Alarme automático";
+  const technicianNameFor = incident => {
+    const session = sessions.find(item => item.id === incident?.sessionId);
+    return incident?.technicianName ?? technicians.find(item => item.id === (incident?.technicianId ?? session?.technicianId))?.name ?? "Técnico não atribuído";
+  };
+  const localityFor = incident => incident?.site ?? sessions.find(item => item.id === incident?.sessionId)?.site ?? incident?.location?.zone ?? null;
+  const coordinatesFor = incident => Number.isFinite(incident?.location?.latitude) && Number.isFinite(incident?.location?.longitude)
+    ? `${incident.location.latitude.toFixed(5)}, ${incident.location.longitude.toFixed(5)}` : null;
+  const placeFor = incident => [localityFor(incident), coordinatesFor(incident)].filter(Boolean).join(" · ") || "Localização indisponível";
+  const selectedIncident = dispatchIncidents.find(incident => incident.id === selectedIncidentId) ?? dispatchIncidents[0] ?? null;
+  const technicianName = technicianNameFor(selectedIncident);
+  const targetLocation = selectedIncident?.location;
+  const hasTargetLocation = Number.isFinite(targetLocation?.latitude) && Number.isFinite(targetLocation?.longitude);
+  const eventReading = telemetry.find(event => event.deviceId === selectedIncident?.deviceId && event.event_id === selectedIncident?.eventId) ??
+    [...telemetry].reverse().find(event => event.deviceId === selectedIncident?.deviceId);
+  const weather = weatherState.incidentId === selectedIncident?.id ? weatherState.weather : null;
+  const weatherAssessment = evaluateFlightWeather(weather);
+  const weatherBadgeLabel = weatherState.status === "loading" ? "A consultar meteorologia…" :
+    weatherState.status === "refreshing" ? "A atualizar meteorologia…" :
+      weatherState.status === "error" && !weather ? "Meteorologia indisponível" : weatherAssessment.label;
+  useEffect(() => {
+    let active = true, inFlight = false;
+    let controller;
+    const incidentId = selectedIncident?.id;
+    if (!selectedIncident || !hasTargetLocation) {
+      setWeatherState({ status: "unavailable", incidentId, weather: null, error: null });
+      return undefined;
+    }
+    setWeatherState({ status: "loading", incidentId, weather: null, error: null });
+    const refresh = async () => {
+      if (!active || inFlight) return;
+      inFlight = true;
+      controller = new AbortController();
+      setWeatherState(current => ({ ...current, incidentId, status: current.incidentId === incidentId && current.weather ? "refreshing" : "loading", error: null }));
+      try {
+        const next = await fetchLocalWeather(targetLocation, { signal: controller.signal });
+        if (active) setWeatherState({ status: "ready", incidentId, weather: next, error: null });
+      } catch (error) {
+        if (active && error.name !== "AbortError") setWeatherState(current => ({
+          status: "error", incidentId, weather: current.incidentId === incidentId ? current.weather : null, error: error.message,
+        }));
+      } finally { inFlight = false; }
+    };
+    void refresh();
+    const timer = setInterval(() => { void refresh(); }, 10 * 60 * 1000);
+    return () => { active = false; clearInterval(timer); controller?.abort(); };
+  }, [selectedIncident?.id, targetLocation?.latitude, targetLocation?.longitude, hasTargetLocation]);
   useEffect(() => {
     const controller = createTelloController({ request: api, onChange: setView });
     requests.current = controller;
@@ -125,6 +179,7 @@ export function TelloMissionPanel({ drones = [], connected = false }) {
   // The local tick expires GPS and gateway status even when no new snapshot arrives.
   const elapsed = gpsClock.current.serverTime === gpsDrone?.serverTime ? Math.max(0, performance.now() - gpsClock.current.start) : 0;
   const gps = telloGpsView(gpsDrone, elapsed, connected);
+  const targetDistance = distanceKm(gps.position, targetLocation);
   const availability = telloAvailability(view);
   const pending = Boolean(view.pending);
   const status = view.status;
@@ -211,6 +266,47 @@ export function TelloMissionPanel({ drones = [], connected = false }) {
     <div className="panel-head"><div><h2>Consola manual Tello</h2><p>O operador orienta o drone. O GPS exibido é do módulo ESP32 e não confirma estado de voo.</p></div>
       <span role="status" className={`badge ${availability.connected ? "good" : "work-badge-warning"}`}>{badgeLabel}</span>
     </div>
+    <section className="tello-dispatch-panel" aria-labelledby="tello-dispatch-title">
+      <div className="tello-dispatch-heading"><div><h3 id="tello-dispatch-title">Destino e avaliação pré-voo</h3><p>Seleciona uma emergência ativa para rever o destino e as condições no local.</p></div>
+        {selectedIncident && <span className={`badge tello-weather-badge ${weatherAssessment.status}`} role="status">{weatherBadgeLabel}</span>}
+      </div>
+      {dispatchIncidents.length ? <>
+        <CustomSelect searchable searchLabel="Pesquisar técnico, alerta ou localidade" searchPlaceholder="Técnico, alerta ou localidade"
+          className="tello-dispatch-select" id="tello-dispatch-target" label="Incidente ativo"
+          aria-label="Selecionar incidente de destino" value={selectedIncident?.id ?? ""} onChange={event => setSelectedIncidentId(event.target.value)}>
+            {dispatchIncidents.map(incident => <option key={incident.id} value={incident.id}>
+              {technicianNameFor(incident)} · {incidentType(incident)} · {date(incident.createdAt)} · {placeFor(incident)}
+            </option>)}
+        </CustomSelect>
+        {selectedIncident ? <div className="tello-dispatch-grid">
+          <div className="tello-dispatch-details"><h4>{incidentType(selectedIncident)} · #{selectedIncident.eventId ?? "—"}</h4>
+            <p>{selectedIncident.description ?? (selectedIncident.kind === "manual_sos" ? "Pedido de ajuda manual recebido do wearable." : "Alerta automático recebido do wearable.")}</p>
+            <dl className="tello-dispatch-values">
+              <div><dt>Recebido</dt><dd>{date(selectedIncident.createdAt)}</dd></div>
+              <div><dt>Técnico responsável</dt><dd>{technicianName}</dd></div>
+              <div><dt>Dados vitais</dt><dd>{eventReading?.bpm_valid === false ? "Sem leitura cardíaca válida" : eventReading?.bpm_mean != null ? `${eventReading.bpm_mean} BPM${eventReading.bpm_reference != null ? ` · referência ${eventReading.bpm_reference}` : ""}` : "Sem leitura cardíaca disponível"}</dd></div>
+              <div><dt>Movimento</dt><dd>{selectedIncident.fall_detected ? "Queda sinalizada" : "Sem queda sinalizada"}</dd></div>
+              <div><dt>Localização</dt><dd>{hasTargetLocation ? <><span className="operator-identifier">{targetLocation.latitude.toFixed(6)}, {targetLocation.longitude.toFixed(6)}</span>{localityFor(selectedIncident) ? ` · ${localityFor(selectedIncident)}` : ""}</> : localityFor(selectedIncident) ?? "GPS indisponível para este incidente"}</dd></div>
+              <div><dt>Distância ao drone</dt><dd>{targetDistance == null ? "Indisponível — GPS do drone não confirmado" : `cerca de ${targetDistance.toFixed(1)} km em linha reta${gps.fresh ? "" : " · última posição conhecida, GPS desatualizado"}`}</dd></div>
+            </dl>
+          </div>
+          <div className="tello-weather-panel"><div className="tello-weather-title"><h4>Meteorologia no destino</h4><span className="tello-weather-source">{weather ? `Open-Meteo · consultado ${date(weather.observedAt)}` : "Open-Meteo"}</span></div>
+            {weather ? <dl className="tello-dispatch-values tello-weather-values">
+              <div><dt>Condição</dt><dd>{weather.description}</dd></div><div><dt>Temperatura</dt><dd>{weather.temperatureC} °C</dd></div>
+              <div><dt>Vento / rajadas</dt><dd>{weather.windKmh} / {weather.gustKmh} km/h</dd></div>
+              <div><dt>Precipitação</dt><dd>{weather.precipitationMm} mm · humidade {weather.humidityPct}%</dd></div>
+              <div><dt>Visibilidade</dt><dd>{weather.visibilityM >= 1000 ? `${(weather.visibilityM / 1000).toFixed(1)} km` : `${weather.visibilityM} m`}</dd></div>
+            </dl> : <p>{weatherState.status === "loading" ? "A consultar as condições atuais para as coordenadas do incidente…" :
+              weatherState.status === "error" ? `Não foi possível obter a meteorologia: ${weatherState.error}` :
+                hasTargetLocation ? "A aguardar dados meteorológicos." : "Não há coordenadas GPS válidas para consultar a meteorologia."}</p>}
+            {weather && <p className={`tello-weather-warning ${weatherAssessment.status}`} role={weatherAssessment.status === "go" ? "status" : "alert"}>{weatherAssessment.reasons.join(" ")}</p>}
+            {weather && <p className="tello-weather-disclaimer">Dados atuais estimados por modelo meteorológico para a célula mais próxima. A avaliação usa limites de triagem configurados; confirma as condições e os limites operacionais do drone antes de voar.</p>}
+            {weatherState.status === "error" && weather && <p className="tello-weather-warning caution" role="alert">Falhou a atualização; a informação apresentada pode estar desatualizada. {weatherState.error}</p>}
+            {!weather && weatherState.status === "error" && <p className="tello-weather-warning unknown" role="alert">A decisão pré-voo não pode ser avaliada sem dados meteorológicos atuais.</p>}
+          </div>
+        </div> : null}
+      </> : <p>Não há emergências ativas na central para selecionar.</p>}
+    </section>
     <div className="tello-mission-grid">
       <div className="tello-video-placeholder"><strong>Vídeo do Tello</strong>
         <p className="tello-video-state" role="status">{videoLabel}</p>
@@ -221,7 +317,7 @@ export function TelloMissionPanel({ drones = [], connected = false }) {
         {videoStatus?.lastError && <p className="operator-field-error" role="alert">Vídeo: {videoStatus.lastError}</p>}
       </div>
       <div className="tello-map-panel">
-        <MissionMap drone={gps.position} fresh={gps.fresh} />
+        <MissionMap drone={gps.position} fresh={gps.fresh} target={hasTargetLocation ? { latitude: targetLocation.latitude, longitude: targetLocation.longitude, label: selectedIncident?.id } : null} />
         <p className="tello-map-key"><span data-gps={gps.fresh ? "fresh" : "stale"}>{gps.position ? gps.fresh ? "GPS ESP32 recente" : "GPS ESP32 desatualizado" : "ESP32 sem posição válida"}</span></p>
         {gps.position && <p className="tello-coordinates">ESP32: <span className="operator-identifier">{gps.position.latitude.toFixed(6)}, {gps.position.longitude.toFixed(6)}</span></p>}
         {gps.position && !gps.fresh && <p className="drone-notice orange">Última posição conhecida — não representa uma posição atual confirmada.</p>}
