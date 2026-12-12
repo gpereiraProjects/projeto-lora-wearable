@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
-import { Store } from "../src/store.js";
-import { Engine } from "../src/engine.js";
+import { Store } from "../src/persistence/store.js";
+import { Engine } from "../src/domain/engine.js";
 import { telemetrySchema } from "../src/domain/contracts.js";
-import { PostgresAuth } from "../src/auth.js";
-import { createApplication } from "../src/app.js";
-import { deleteEnterpriseSimulation, startEnterpriseSimulation, stopEnterpriseSimulation } from "../src/enterpriseSimulation.js";
-import { recoverFinishedSimulations, simulationReport } from "../src/simulationReport.js";
+import { PostgresAuth } from "../src/http/auth.js";
+import { createApplication } from "../src/http/app.js";
+import { deleteEnterpriseSimulation, startEnterpriseSimulation, stopEnterpriseSimulation } from "../src/simulation/enterpriseSimulation.js";
+import { recoverFinishedSimulations, simulationReport } from "../src/simulation/simulationReport.js";
 const adminUrl =
   process.env.POSTGRES_TEST_URL ??
   "postgres://guardian:CHANGE_ME_DEV_ONLY@localhost:55432/guardian";

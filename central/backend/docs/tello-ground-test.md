@@ -33,7 +33,7 @@ O CLI conta datagramas e permite validar a receção UDP. Para observar imagens 
 ## Validação de software
 
 ```powershell
-node --test src/telloProbe.test.js
+node --test src/drones/telloProbe.test.js
 ```
 
 Os testes usam UDP em localhost para verificar a sequência exata de comandos permitidos, bateria/estado/vídeo, vídeo desativado por padrão e falha perante um destino sem resposta. O ensaio físico fica pendente da ligação ao Tello real.

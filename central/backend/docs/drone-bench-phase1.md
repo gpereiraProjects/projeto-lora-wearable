@@ -98,7 +98,7 @@ Sem NTP nem GNSS UTC válido, HTTPS continua bloqueado; nunca desativar TLS.
 ```powershell
 # central/backend
 npm run check
-node --test src/telloGateway.test.js src/gpsProxyTarget.test.js
+node --test src/drones/telloGateway.test.js src/drones/gpsProxyTarget.test.js
 npm test
 # central/frontend
 npm test

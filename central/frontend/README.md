@@ -2,7 +2,7 @@
 
 ## Arranque principal e configuração única
 
-Na raiz do projeto, executar `.\central\iniciar-dashboard.ps1`; acrescentar `-Demo` para forçar apenas `STORAGE=memory`, sem `.env.demo`. O drone integra o dashboard e segue a configuração de `central/backend/.env`, tal como TTN, SITL, Tello e HTTPS. Num checkout novo, copiar `central/backend/.env.example` para `.env` nesse diretório, sem sobrescrever configuração existente. O `.env.drone-tt` antigo é apenas backup temporário e já não é carregado.
+Na raiz do projeto, executar `.\central\iniciar-dashboard.ps1`; acrescentar `-Demo` para forçar apenas `STORAGE=memory`, sem `.env.demo`. O drone integra o dashboard e segue a configuração de `central/backend/.env`, tal como TTN, SITL, Tello e HTTPS. Num checkout novo, copiar `central/backend/.env.example` para `.env` nesse diretório, sem sobrescrever configuração existente.
 
 O lançador dá precedência ao `.env` sobre o ambiente herdado; os overrides de armazenamento, endereço local e proxy são aplicados depois. As flags de voo omitidas ficam desativadas. `COOKIE_SECURE` controla cookies HTTPS e `WEB_ORIGINS` as origens autorizadas. Hash GPS, hotspot ou TLS indisponíveis impedem apenas o proxy HTTPS, com avisos. As restrições do SITL mantêm-se. Não são necessários flags de seleção de perfil drone.
 
@@ -66,19 +66,101 @@ O ensaio de 24 de novembro mostrou FPort 3 em **Live data** da TTN. O grupo repo
 ```text
 frontend/
 ├── src/
-│   ├── main.jsx                  # Entrada, sessão e seleção da área pelo perfil
-│   ├── Login.jsx                 # Autenticação
-│   ├── WearableDashboard.jsx     # Área do operador
-│   ├── OperatorDevices.jsx       # Registo, identidade TTN e limiar de contacto
-│   ├── WearableWorkPanel.jsx     # Trabalhos e catálogo do operador
-│   ├── TechnicianWork.jsx        # Início e acompanhamento do trabalho
-│   ├── WearableMap.jsx           # Mapa de wearables do operador
-│   ├── WorkMap.jsx               # Mapa de trabalho do técnico
-│   └── client.js                 # Pedidos à API e WebSocket
-├── public/                       # Marca e fontes
+│   ├── components/
+│   │   ├── BrandMark.jsx
+│   │   ├── CustomSelect.jsx
+│   │   ├── DatePickerField.jsx
+│   │   ├── FieldPopover.jsx
+│   │   ├── OperatorActionFeedback.jsx
+│   │   ├── RecordWindowControls.jsx
+│   │   ├── SourceBadge.jsx
+│   │   ├── TtnDiagnostics.jsx
+│   │   ├── WearableMap.jsx
+│   │   ├── WorkLocationPicker.jsx
+│   │   ├── WorkMap.jsx
+│   │   ├── WorkSelect.jsx
+│   │   └── customFields.test.js
+│   ├── drones/
+│   │   ├── TelloMissionPanel.jsx
+│   │   ├── TelloMissionPanel.test.js
+│   │   ├── dispatchReadiness.js
+│   │   ├── dispatchReadiness.test.js
+│   │   ├── gpsDrone.js
+│   │   ├── gpsDrone.test.js
+│   │   ├── missionTracking.js
+│   │   ├── missionTracking.test.js
+│   │   ├── telloControl.js
+│   │   └── telloControl.test.js
+│   ├── hooks/
+│   │   └── useOperatorList.js
+│   ├── pages/
+│   │   ├── operator/
+│   │   │   ├── OperatorDevices.jsx
+│   │   │   ├── OperatorOverview.jsx
+│   │   │   ├── OperatorTechnicians.jsx
+│   │   │   ├── WearableDashboard.jsx
+│   │   │   ├── WearableWorkPanel.jsx
+│   │   │   ├── operatorPolish.test.js
+│   │   │   └── wearableInspection.test.js
+│   │   ├── technician/
+│   │   │   ├── TechnicianWork.jsx
+│   │   │   └── TechnicianWork.test.js
+│   │   └── Login.jsx
+│   ├── services/
+│   │   ├── client.js
+│   │   ├── client.test.js
+│   │   └── enterpriseSimulation.js
+│   ├── styles/
+│   │   ├── Login.css
+│   │   ├── OperatorDashboard.css
+│   │   ├── TechnicianWork.css
+│   │   ├── design-v2.css
+│   │   ├── designSystem.test.js
+│   │   └── style.css
+│   ├── utils/
+│   │   ├── alertNotifications.js
+│   │   ├── alertNotifications.test.js
+│   │   ├── devEui.js
+│   │   ├── devEui.test.js
+│   │   ├── domain.js
+│   │   ├── eventLabels.js
+│   │   ├── fieldUtils.js
+│   │   ├── fieldUtils.test.js
+│   │   ├── incidentPriority.js
+│   │   ├── incidentPriority.test.js
+│   │   ├── incidentTriage.js
+│   │   ├── incidentTriage.test.js
+│   │   ├── mapViewport.js
+│   │   ├── mapViewport.test.js
+│   │   ├── mapWheelZoom.js
+│   │   ├── operatorActions.js
+│   │   ├── operatorActions.test.js
+│   │   ├── operatorPresentation.js
+│   │   ├── operatorPresentation.test.js
+│   │   ├── operatorView.js
+│   │   ├── operatorView.test.js
+│   │   ├── overviewTelemetry.js
+│   │   ├── overviewTelemetry.test.js
+│   │   ├── pendingWork.js
+│   │   ├── pendingWork.test.js
+│   │   ├── recordWindow.js
+│   │   ├── recordWindow.test.js
+│   │   ├── technicianPresentation.js
+│   │   ├── technicianValidation.js
+│   │   ├── technicianValidation.test.js
+│   │   ├── ttnIdentity.js
+│   │   ├── ttnIdentity.test.js
+│   │   ├── work.js
+│   │   └── work.test.js
+│   └── main.jsx
+├── public/
+├── .env.example
+├── .gitignore
+├── README.md
 ├── index.html
-├── vite.config.js
-└── package.json
+├── package-lock.json
+├── package.json
+└── vite.config.js
 ```
 
 ## Build e testes

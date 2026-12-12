@@ -1,13 +1,13 @@
 import { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { Sun, Moon, LogOut } from "lucide-react";
-import { api, useRealtime, date } from "./client.js";
-import { WearableDashboard } from "./WearableDashboard.jsx";
-import { BrandMark } from "./BrandMark.jsx";
-import { Login } from "./Login.jsx";
-import { ActiveWork, WorkSetup } from "./TechnicianWork.jsx";
-import { pendingWorkLabel, pendingWorkState } from "./pendingWork.js";
-import "./style.css";
+import { api, useRealtime, date } from "./services/client.js";
+import { WearableDashboard } from "./pages/operator/WearableDashboard.jsx";
+import { BrandMark } from "./components/BrandMark.jsx";
+import { Login } from "./pages/Login.jsx";
+import { ActiveWork, WorkSetup } from "./pages/technician/TechnicianWork.jsx";
+import { pendingWorkLabel, pendingWorkState } from "./utils/pendingWork.js";
+import "./styles/style.css";
 function Theme() {
   const [light, setLight] = useState(
     localStorage.getItem("guardian-theme") !== "dark",

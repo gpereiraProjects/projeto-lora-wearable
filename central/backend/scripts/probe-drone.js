@@ -1,4 +1,4 @@
-import { DroneAdapter } from '../src/drone.js';
+import { DroneAdapter } from '../src/drones/drone.js';
 const adapter = new DroneAdapter({ enabled: true, endpoint: process.env.DRONE_ENDPOINT ?? 'tcp://127.0.0.1:5760',
   systemId: Number(process.env.DRONE_SYSTEM_ID ?? 1), componentId: Number(process.env.DRONE_COMPONENT_ID ?? 1) });
 const durationMs = Number(process.env.DRONE_PROBE_MS ?? 8000);

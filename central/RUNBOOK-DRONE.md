@@ -467,11 +467,11 @@ Este runbook descreve o código atual, sem alterar firmware, gateway ou salvagua
 | --- | --- |
 | [`iniciar-dashboard.ps1`](iniciar-dashboard.ps1) e [`scripts/launcher-drone.js`](backend/scripts/launcher-drone.js) | Ordem de arranque, perfil, validações, omissão do proxy com aviso, encerramento e opções. |
 | [`backend/package.json`](backend/package.json) | Scripts de arranque `start:tt:*`, `db:down` e versão mínima Node. |
-| [`tt-gps-https.js`](backend/scripts/tt-gps-https.js) e [`gpsProxyTarget.js`](backend/src/gpsProxyTarget.js) | Caminho único, TLS, Bearer e resolução de upstream. |
-| [`droneGps.js`](backend/src/droneGps.js) e [`app.js`](backend/src/app.js) | Schema, sequência, respostas HTTP, frescura e publicação GPS para operadores. |
+| [`tt-gps-https.js`](backend/scripts/tt-gps-https.js) e [`gpsProxyTarget.js`](backend/src/drones/gpsProxyTarget.js) | Caminho único, TLS, Bearer e resolução de upstream. |
+| [`droneGps.js`](backend/src/drones/droneGps.js) e [`app.js`](backend/src/http/app.js) | Schema, sequência, respostas HTTP, frescura e publicação GPS para operadores. |
 | [`index.js`](backend/src/index.js) | Leitura exata das flags Tello/SITL, bind de vídeo e inicialização/encerramento. |
-| [`telloGateway.js`](backend/src/telloGateway.js) | SDK, estado 8890, prioridades, bateria, keepalive, timeouts e quarentena. |
-| [`telloVideo.js`](backend/src/telloVideo.js) | FFmpeg/UDP, MJPEG HTTP, limite de frames e paragem do processo. |
-| [`vite.config.js`](frontend/vite.config.js), [`telloControl.js`](frontend/src/telloControl.js) e [`TelloMissionPanel.jsx`](frontend/src/TelloMissionPanel.jsx) | Proxy API/WS, 9 ações, confirmações, recuperação e leitor de vídeo. |
+| [`telloGateway.js`](backend/src/drones/telloGateway.js) | SDK, estado 8890, prioridades, bateria, keepalive, timeouts e quarentena. |
+| [`telloVideo.js`](backend/src/drones/telloVideo.js) | FFmpeg/UDP, MJPEG HTTP, limite de frames e paragem do processo. |
+| [`vite.config.js`](frontend/vite.config.js), [`telloControl.js`](frontend/src/drones/telloControl.js) e [`TelloMissionPanel.jsx`](frontend/src/drones/TelloMissionPanel.jsx) | Proxy API/WS, 9 ações, confirmações, recuperação e leitor de vídeo. |
 | [`sketch.yaml`](../firmware/tt_gps/sketch.yaml), [`tt_gps.ino`](../firmware/tt_gps/tt_gps.ino) e [`config.example.h`](../firmware/tt_gps/config.example.h) | FQBN, UART/pinos, AP/ponte, Wi-Fi, relógio GNSS/NTP, HTTPS e métricas. |
 | [`verificar-drone.ps1`](verificar-drone.ps1) e [`compose.yaml`](backend/compose.yaml) | Diagnóstico de leitura e publicação local do PostgreSQL. |

@@ -1,16 +1,16 @@
-import { DroneGps, PostgresGpsRepository, MemoryGpsRepository } from "./droneGps.js";
-import { DroneAdapter } from "./drone.js";
-import { TelloGateway } from "./telloGateway.js";
-import { TelloVideoGateway, monitorTelloVideo } from "./telloVideo.js";
+import { DroneGps, PostgresGpsRepository, MemoryGpsRepository } from "./drones/droneGps.js";
+import { DroneAdapter } from "./drones/drone.js";
+import { TelloGateway } from "./drones/telloGateway.js";
+import { TelloVideoGateway, monitorTelloVideo } from "./drones/telloVideo.js";
 import { readFile } from "node:fs/promises";
 import "dotenv/config";
-import { Engine } from "./engine.js";
-import { Store } from "./store.js";
-import { Auth, PostgresAuth } from "./auth.js";
-import { createApplication } from "./app.js";
-import { startTtnMqtt } from "./ttnMqtt.js";
-import { tickEnterpriseSimulation } from "./enterpriseSimulation.js";
-import { recoverFinishedSimulations } from "./simulationReport.js";
+import { Engine } from "./domain/engine.js";
+import { Store } from "./persistence/store.js";
+import { Auth, PostgresAuth } from "./http/auth.js";
+import { createApplication } from "./http/app.js";
+import { startTtnMqtt } from "./ttn/ttnMqtt.js";
+import { tickEnterpriseSimulation } from "./simulation/enterpriseSimulation.js";
+import { recoverFinishedSimulations } from "./simulation/simulationReport.js";
 const store = new Store(process.env.STORAGE === "memory");
 const radius = Number(process.env.WEARABLE_ASSOCIATION_RADIUS_M ?? 50);
 if (!Number.isFinite(radius) || radius <= 0 || radius > 1000)

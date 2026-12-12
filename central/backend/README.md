@@ -2,7 +2,7 @@
 
 ## Arranque principal e configuração única
 
-Na raiz do projeto, executar `.\central\iniciar-dashboard.ps1`; acrescentar `-Demo` para forçar apenas `STORAGE=memory`, sem `.env.demo`. O drone integra o dashboard e segue a configuração de `central/backend/.env`, tal como TTN, SITL, Tello e HTTPS. Num checkout novo, copiar `central/backend/.env.example` para `.env` nesse diretório, sem sobrescrever configuração existente. O `.env.drone-tt` antigo é apenas backup temporário e já não é carregado.
+Na raiz do projeto, executar `.\central\iniciar-dashboard.ps1`; acrescentar `-Demo` para forçar apenas `STORAGE=memory`, sem `.env.demo`. O drone integra o dashboard e segue a configuração de `central/backend/.env`, tal como TTN, SITL, Tello e HTTPS. Num checkout novo, copiar `central/backend/.env.example` para `.env` nesse diretório, sem sobrescrever configuração existente.
 
 O lançador dá precedência ao `.env` sobre o ambiente herdado; os overrides de armazenamento, endereço local e proxy são aplicados depois. As flags de voo omitidas ficam desativadas. `COOKIE_SECURE` controla cookies HTTPS e `WEB_ORIGINS` as origens autorizadas. Hash GPS, hotspot ou TLS indisponíveis impedem apenas o proxy HTTPS, com avisos. As restrições do SITL mantêm-se. Não são necessários flags de seleção de perfil drone.
 
@@ -59,24 +59,68 @@ Cada comando pede uma palavra-passe de pelo menos 12 caracteres, sem a mostrar n
 ```text
 backend/
 ├── src/
-│   ├── index.js          # Arranque e ciclo do simulador
-│   ├── app.js            # API HTTP, permissões e WebSocket
-│   ├── auth.js           # Contas e sessões
-│   ├── engine.js         # Dispositivos, trabalhos, simulador e alertas
-│   ├── enterpriseSimulation.js  # Cenários, ciclos e observações da simulação empresarial
-│   ├── simulationReport.js     # Métricas e folhas do relatório Excel
-│   ├── ttnMqtt.js        # Subscrição MQTT de uplinks TTN
-│   ├── ttnUplink.js      # Descodificação FPort 3 do envelope TTN
-│   ├── wearable.js       # Contrato e validação dos eventos FPort 3
-│   ├── drone*.js         # Integrações de drones
-│   ├── store.js          # PostgreSQL
-│   ├── domain/contracts.js  # Validação dos dados com Zod
-│   └── *.test.js         # Testes do sistema
-├── scripts/              # Contas, verificações e ferramentas de integração
-├── migrations/           # GPS do drone, contas, wearables, trabalhos e catálogo
-├── docs/                 # Guias da TTN e dos percursos de drone
+│   ├── domain/
+│   │   ├── associationMatching.js
+│   │   ├── contracts.js
+│   │   ├── engine.js
+│   │   ├── engine.test.js
+│   │   ├── gps.test.js
+│   │   └── workAssociation.test.js
+│   ├── drones/
+│   │   ├── drone.js
+│   │   ├── drone.test.js
+│   │   ├── droneDispatch.js
+│   │   ├── droneDispatch.test.js
+│   │   ├── droneGps.js
+│   │   ├── droneGps.test.js
+│   │   ├── gpsProxyTarget.js
+│   │   ├── gpsProxyTarget.test.js
+│   │   ├── launcherDrone.test.js
+│   │   ├── missionExecution.js
+│   │   ├── missionExecution.test.js
+│   │   ├── sitlControl.js
+│   │   ├── telloGateway.js
+│   │   ├── telloGateway.test.js
+│   │   ├── telloProbe.js
+│   │   ├── telloProbe.test.js
+│   │   ├── telloVideo.js
+│   │   └── telloVideo.test.js
+│   ├── http/
+│   │   ├── app.js
+│   │   ├── app.test.js
+│   │   ├── auth.js
+│   │   ├── deleteDevice.js
+│   │   ├── deleteDevice.test.js
+│   │   ├── deleteTechnician.js
+│   │   └── deleteTechnician.test.js
+│   ├── persistence/
+│   │   └── store.js
+│   ├── simulation/
+│   │   ├── enterpriseSimulation.js
+│   │   ├── enterpriseSimulation.test.js
+│   │   ├── simulationReport.js
+│   │   └── xlsx.js
+│   ├── ttn/
+│   │   ├── identity.test.js
+│   │   ├── protocol.js
+│   │   ├── protocol.test.js
+│   │   ├── ttnDownlink.js
+│   │   ├── ttnMqtt.js
+│   │   ├── ttnMqtt.test.js
+│   │   ├── ttnUplink.js
+│   │   ├── wearable.js
+│   │   └── wearable.test.js
+│   └── index.js
+├── docs/
+├── migrations/
+├── scripts/
+├── .env.example
+├── .gitignore
+├── README.md
+├── TTN_DOWNLINK.md
 ├── compose.yaml
-└── .env.example
+├── package-lock.json
+└── package.json
 ```
 
 Sem workspaces npm ou pasta partilhada. A API é responsável pelos contratos, validação e regras. O frontend contém apenas o modelo de apresentação.

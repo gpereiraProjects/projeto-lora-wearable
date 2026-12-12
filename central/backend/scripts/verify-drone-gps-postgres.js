@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
-import { DroneGps, PostgresGpsRepository } from "../src/droneGps.js";
+import { DroneGps, PostgresGpsRepository } from "../src/drones/droneGps.js";
 const url = process.env.POSTGRES_TEST_URL ?? "postgres://guardian:CHANGE_ME_DEV_ONLY@localhost:55432/guardian";
 const admin = new pg.Client({ connectionString: url, connectionTimeoutMillis: 5000 });
 const dbName = "guardian_gps_test_" + randomUUID().replaceAll("-", "");

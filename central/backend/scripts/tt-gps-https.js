@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:https";
 import { request } from "node:http";
 import { timingSafeEqual, createHash } from "node:crypto";
-import { gpsProxyTarget } from "../src/gpsProxyTarget.js";
+import { gpsProxyTarget } from "../src/drones/gpsProxyTarget.js";
 
 // A LAN-only TLS entrance for GPS ingestion. The dashboard and flight APIs stay on localhost.
 const host = process.env.TT_HTTPS_HOST;

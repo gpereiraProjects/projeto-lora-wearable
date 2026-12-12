@@ -3,8 +3,8 @@ import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { text } from "node:stream/consumers";
 import { createAccountSchema } from "../src/domain/contracts.js";
-import { PostgresAuth } from "../src/auth.js";
-import { Store } from "../src/store.js";
+import { PostgresAuth } from "../src/http/auth.js";
+import { Store } from "../src/persistence/store.js";
 
 async function readPassword() {
   if (!process.stdin.isTTY) return (await text(process.stdin)).replace(/\r?\n$/, "");

@@ -20,7 +20,7 @@ Os dados são estimativas de modelos e não medições locais; pontos próximos 
 
 ## Avaliação
 
-Perfil **experimental SITL**, definido explicitamente em `src/droneDispatch.js`:
+Perfil **experimental SITL**, definido explicitamente em `src/drones/droneDispatch.js`:
 
 - Até 500 m em linha reta, com distância de ida e volta apresentada separadamente.
 - Bateria recente de pelo menos 30%; não equivale a um cálculo de autonomia.

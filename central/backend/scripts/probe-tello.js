@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 import { networkInterfaces } from "node:os";
 import { writeFile } from "node:fs/promises";
-import { probeTello } from "../src/telloProbe.js";
+import { probeTello } from "../src/drones/telloProbe.js";
 
 const { values } = parseArgs({ options: {
   bind: { type: "string" }, host: { type: "string", default: "192.168.10.1" },

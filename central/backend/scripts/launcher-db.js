@@ -1,5 +1,5 @@
 import dotenv from "dotenv";
-import { configuredDockerDatabase, Store } from "../src/store.js";
+import { configuredDockerDatabase, Store } from "../src/persistence/store.js";
 
 dotenv.config({ quiet: true });
 

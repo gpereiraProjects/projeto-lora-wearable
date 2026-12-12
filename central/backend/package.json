@@ -8,7 +8,7 @@
     "dev:demo": "node --watch scripts/start-demo.js",
     "start:demo": "node scripts/start-demo.js",
     "check": "node scripts/check-syntax.js",
-    "test": "node --test src/*.test.js",
+    "test": "node --test src/**/*.test.js",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
     "user:create": "node scripts/create-user.js",
