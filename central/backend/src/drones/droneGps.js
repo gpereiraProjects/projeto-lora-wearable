@@ -1,3 +1,4 @@
+import { gpsConfig } from "../config.js";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
@@ -111,7 +112,7 @@ export class DroneGps {
   drone = emptyDrone();
   queue = Promise.resolve();
   lastAcceptedAt = null;
-  constructor(repository = new MemoryGpsRepository(), tokenHash = process.env.DRONE_TT_TOKEN_SHA256) {
+  constructor(repository = new MemoryGpsRepository(), tokenHash = gpsConfig().tokenHash) {
     this.repository = repository;
     this.tokenHash = tokenHash;
     if (tokenHash && !/^[a-f0-9]{64}$/i.test(tokenHash)) throw new Error("DRONE_TT_TOKEN_SHA256 inválido");

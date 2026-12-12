@@ -1,7 +1,7 @@
-import dotenv from "dotenv";
+import { loadEnvironment } from "../src/config.js";
 import { configuredDockerDatabase, Store } from "../src/persistence/store.js";
 
-dotenv.config({ quiet: true });
+loadEnvironment();
 
 async function probe(command) {
   if (command === "configuration") return { docker: configuredDockerDatabase() };

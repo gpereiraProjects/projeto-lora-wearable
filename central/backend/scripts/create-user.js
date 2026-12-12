@@ -1,4 +1,5 @@
-import "dotenv/config";
+import { loadEnvironment, storageConfig } from "../src/config.js";
+loadEnvironment();
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { text } from "node:stream/consumers";
@@ -23,7 +24,7 @@ async function createUser() {
   const [role, rawEmail, rawName] = process.argv.slice(2);
   if (!["operator", "technician"].includes(role) || !rawEmail || !rawName?.trim())
     throw new Error("Uso: npm run user:create -- <operator|technician> <email> \"<nome>\"");
-  if (process.env.STORAGE === "memory")
+  if (storageConfig().memory)
     throw new Error("Configura o PostgreSQL no .env antes de criar contas");
   const password = await readPassword();
   const account = createAccountSchema.parse({ role, email: rawEmail, name: rawName, password });

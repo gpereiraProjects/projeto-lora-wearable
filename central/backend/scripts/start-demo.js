@@ -1,7 +1,6 @@
 // Same private configuration as the integrated launcher; only storage is overridden.
-import { loadEnvFile } from "node:process";
-loadEnvFile(".env");
-process.env.STORAGE = "memory";
-process.env.TELLO_FLIGHT_ENABLED ??= "false";
-process.env.DRONE_EXECUTION_ENABLED ??= "false";
+import { loadEnvironment, prepareDemoEnvironment } from "../src/config.js";
+const result = loadEnvironment({ path: ".env" });
+if (result.error) throw new Error("Não foi possível ler central/backend/.env");
+prepareDemoEnvironment();
 await import("../src/index.js");

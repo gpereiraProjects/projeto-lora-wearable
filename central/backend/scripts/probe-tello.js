@@ -1,3 +1,4 @@
+import { telloProbePort } from "../src/config.js";
 import { parseArgs } from "node:util";
 import { networkInterfaces } from "node:os";
 import { writeFile } from "node:fs/promises";
@@ -6,7 +7,7 @@ import { probeTello } from "../src/drones/telloProbe.js";
 const { values } = parseArgs({ options: {
   bind: { type: "string" }, host: { type: "string", default: "192.168.10.1" },
   video: { type: "boolean", default: false }, duration: { type: "string", default: "8000" },
-  "local-port": { type: "string", default: process.env.TELLO_LOCAL_PORT ?? "9000" },
+  "local-port": { type: "string", default: telloProbePort() },
   output: { type: "string" }, help: { type: "boolean", default: false },
 } });
 if (values.help || !values.bind) {

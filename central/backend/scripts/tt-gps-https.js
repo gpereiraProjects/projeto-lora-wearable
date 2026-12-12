@@ -1,4 +1,5 @@
-import "dotenv/config";
+import { loadEnvironment, gpsHttpsConfig } from "../src/config.js";
+loadEnvironment();
 import { readFileSync } from "node:fs";
 import { createServer } from "node:https";
 import { request } from "node:http";
@@ -6,9 +7,8 @@ import { timingSafeEqual, createHash } from "node:crypto";
 import { gpsProxyTarget } from "../src/drones/gpsProxyTarget.js";
 
 // A LAN-only TLS entrance for GPS ingestion. The dashboard and flight APIs stay on localhost.
-const host = process.env.TT_HTTPS_HOST;
-const tokenHash = process.env.DRONE_TT_TOKEN_SHA256;
-if (!host || !/^[a-f0-9]{64}$/i.test(tokenHash ?? "")) throw new Error("Configurar TT_HTTPS_HOST e DRONE_TT_TOKEN_SHA256");
+const config = gpsHttpsConfig();
+const { host, tokenHash } = config;
 const endpoint = "/api/ingest/drones/drone-tt-01/gps";
 const target = gpsProxyTarget();
 export function gpsHttpsHandler(req, res) {
@@ -38,11 +38,11 @@ export function gpsHttpsHandler(req, res) {
   });
 }
 const server = createServer({
-  key: readFileSync(process.env.TT_TLS_KEY ?? ".tt-tls/server.key"),
-  cert: readFileSync(process.env.TT_TLS_CERT ?? ".tt-tls/server.pem"),
+  key: readFileSync(config.tlsKey),
+  cert: readFileSync(config.tlsCert),
   minVersion: "TLSv1.2",
 }, gpsHttpsHandler);
 server.requestTimeout = 5000;
 server.headersTimeout = 5000;
-server.listen(Number(process.env.TT_HTTPS_PORT ?? 3443), host, () => console.log(`GPS HTTPS: https://${host}:${process.env.TT_HTTPS_PORT ?? 3443}${endpoint}`));
+server.listen(config.port, host, () => console.log(`GPS HTTPS: https://${host}:${config.port}${endpoint}`));
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => server.close());

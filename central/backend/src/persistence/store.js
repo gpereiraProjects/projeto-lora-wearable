@@ -1,13 +1,14 @@
+import { DEFAULTS, storageConfig } from "../config.js";
 import pg from "pg";
 import { readFile } from "node:fs/promises";
 
 const workSchema = new URL("../../migrations/002-users-work.sql", import.meta.url);
 const taskCatalog = new URL("../../migrations/003-task-catalog.sql", import.meta.url);
-const dockerDatabaseUrl = "postgres://guardian:CHANGE_ME_DEV_ONLY@localhost:55432/guardian";
+const dockerDatabaseUrl = DEFAULTS.databaseUrl;
 
 export function configuredDockerDatabase() {
   try {
-    const url = process.env.DATABASE_URL ?? dockerDatabaseUrl;
+    const url = storageConfig().databaseUrl;
     const { host, port, database } = new pg.Client({ connectionString: url }).connectionParameters;
     return ["localhost", "127.0.0.1", "::1"].includes(host) && port === 55432 && database === "guardian";
   } catch {
@@ -22,9 +23,9 @@ export class Store {
     this.pool = memory
       ? null
       : new pg.Pool({
-          connectionString: process.env.GUARDIAN_DOCKER_DATABASE === "1" && !configuredDockerDatabase()
+          connectionString: storageConfig().dockerOverride && !configuredDockerDatabase()
             ? dockerDatabaseUrl
-            : process.env.DATABASE_URL ?? dockerDatabaseUrl,
+            : storageConfig().databaseUrl,
           connectionTimeoutMillis: 5000,
         });
   }

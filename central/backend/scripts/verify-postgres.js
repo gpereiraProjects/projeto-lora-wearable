@@ -1,3 +1,4 @@
+import { storageConfig } from "../src/config.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
@@ -9,8 +10,7 @@ import { createApplication } from "../src/http/app.js";
 import { deleteEnterpriseSimulation, startEnterpriseSimulation, stopEnterpriseSimulation } from "../src/simulation/enterpriseSimulation.js";
 import { recoverFinishedSimulations, simulationReport } from "../src/simulation/simulationReport.js";
 const adminUrl =
-  process.env.POSTGRES_TEST_URL ??
-  "postgres://guardian:CHANGE_ME_DEV_ONLY@localhost:55432/guardian";
+  storageConfig().postgresTestUrl;
 const admin = new pg.Client({
   connectionString: adminUrl,
   connectionTimeoutMillis: 5000,

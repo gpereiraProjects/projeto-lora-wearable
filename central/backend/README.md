@@ -86,13 +86,24 @@ backend/
 │   │   ├── telloVideo.js
 │   │   └── telloVideo.test.js
 │   ├── http/
+│   │   ├── accountsRoutes.js
 │   │   ├── app.js
 │   │   ├── app.test.js
 │   │   ├── auth.js
+│   │   ├── authRoutes.js
+│   │   ├── config.test.js
 │   │   ├── deleteDevice.js
 │   │   ├── deleteDevice.test.js
 │   │   ├── deleteTechnician.js
-│   │   └── deleteTechnician.test.js
+│   │   ├── deleteTechnician.test.js
+│   │   ├── devicesRoutes.js
+│   │   ├── dronesRoutes.js
+│   │   ├── incidentsRoutes.js
+│   │   ├── jobsRoutes.js
+│   │   ├── simulationRoutes.js
+│   │   ├── snapshots.js
+│   │   ├── ws.js
+│   │   └── ws.test.js
 │   ├── persistence/
 │   │   └── store.js
 │   ├── simulation/
@@ -110,18 +121,22 @@ backend/
 │   │   ├── ttnUplink.js
 │   │   ├── wearable.js
 │   │   └── wearable.test.js
+│   ├── config.js
 │   └── index.js
 ├── docs/
 ├── migrations/
 ├── scripts/
 ├── .env.example
-├── .gitignore
-├── README.md
-├── TTN_DOWNLINK.md
 ├── compose.yaml
+├── package.json
 ├── package-lock.json
-└── package.json
+├── TTN_DOWNLINK.md
+└── README.md
 ```
+
+`src/config.js` reúne leitura, defaults e validação por área (storage, HTTP, TTN e drones). Não carrega `.env` nem captura o ambiente durante o import: `index.js` e os scripts chamam `loadEnvironment()` explicitamente e leem a configuração depois dos overrides. As funções aceitam ambiente injetado para testes; configurar MQTT/HTTPS só é obrigatório quando esse percurso é utilizado. Os erros de configuração não reproduzem credenciais. As flags de voo omitidas ficam desativadas; o adaptador e o controlo SITL conservam as verificações de loopback, instalação e processo autorizado.
+
+`http/app.js` coordena a aplicação e mantém a fila de alterações/persistência. `http/ws.js` trata upgrades, sessões, publicação e encerramento WebSocket; `http/snapshots.js` mantém a filtragem por utilizador. Os módulos `*Routes.js` registam autenticação, trabalhos, contas, dispositivos, simulação, incidentes e drones nas mesmas posições relativas aos middlewares: público → sessão autenticada → operador. A ingestão GPS conserva a autenticação de dispositivo independente. A API e o formato das mensagens WebSocket mantêm-se.
 
 Sem workspaces npm ou pasta partilhada. A API é responsável pelos contratos, validação e regras. O frontend contém apenas o modelo de apresentação.
 

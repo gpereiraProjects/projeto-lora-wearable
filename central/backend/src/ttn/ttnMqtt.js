@@ -1,3 +1,4 @@
+import { ttnMqttConfig } from "../config.js";
 import mqtt from "mqtt";
 import { bindTtnDeviceSchema, devEuiSchema } from "../domain/contracts.js";
 
@@ -19,20 +20,13 @@ export function startTtnMqtt({ ingest, onDiagnostics = () => {}, env = process.e
     update({ log: diagnostics.log.filter((entry) => !matches(entry)),
       ...Object.fromEntries(["lastUplink", "lastAccepted", "lastRejected"].filter((key) => matches(diagnostics[key])).map((key) => [key, null])) });
   }
-  if (env.TTN_MQTT_ENABLED !== "true") {
+  const config = ttnMqttConfig(env);
+  if (!config.enabled) {
     update({});
     return { stop: () => {}, forgetDevice };
   }
 
-  const applicationId = env.TTN_APPLICATION_ID?.trim();
-  const apiKey = env.TTN_MQTT_API_KEY?.trim();
-  const url = env.TTN_MQTT_URL?.trim();
-  if (!applicationId || !/^[a-z0-9][a-z0-9-]*$/.test(applicationId) || !apiKey || !url)
-    throw new Error("Configuração MQTT TTN incompleta: TTN_APPLICATION_ID, TTN_MQTT_API_KEY e TTN_MQTT_URL são obrigatórios");
-  const endpoint = new URL(url);
-  if (endpoint.protocol !== "mqtts:" || !endpoint.hostname || endpoint.username || endpoint.password ||
-      (endpoint.pathname && endpoint.pathname !== "/") || endpoint.search || endpoint.hash)
-    throw new Error("TTN_MQTT_URL deve usar mqtts:// sem credenciais no URL");
+  const { applicationId, apiKey, url } = config;
 
   const username = `${applicationId}@ttn`;
   const topic = `v3/${username}/devices/+/up`;

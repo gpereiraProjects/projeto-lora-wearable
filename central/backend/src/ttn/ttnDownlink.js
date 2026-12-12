@@ -1,12 +1,9 @@
+import { ttnDownlinkConfig } from "../config.js";
 import { DOWNLINK_FPORT } from "./protocol.js";
 const commandBytes = Buffer.from("RESET_NORMAL", "ascii");
 
 export async function enqueueResetNormal(deviceId, requestId) {
-  const baseUrl = (process.env.TTN_BASE_URL ?? "https://eu1.cloud.thethings.network").replace(/\/$/, "");
-  const applicationId = process.env.TTN_APPLICATION_ID;
-  const apiKey = process.env.TTN_API_KEY;
-  if (!applicationId || !apiKey)
-    throw new Error("Configura TTN_APPLICATION_ID e TTN_API_KEY no backend para enviar downlinks");
+  const { baseUrl, applicationId, apiKey } = ttnDownlinkConfig();
 
   const endpoint = `${baseUrl}/api/v3/as/applications/${encodeURIComponent(applicationId)}/devices/${encodeURIComponent(deviceId)}/down/push`;
   const response = await fetch(endpoint, {

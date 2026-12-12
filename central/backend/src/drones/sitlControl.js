@@ -1,14 +1,14 @@
+import { sitlBinaryPath } from "../config.js";
 import net from 'node:net';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import path from 'node:path';
 import { MavlinkReader, checksum } from './drone.js';
 const execFileAsync=promisify(execFile);
 const SYS=254,COMP=190;
 // No arbitrary destination or remote transport: the independent command channel is pinned to local SITL.
 export async function verifyLocalSitl(clientPort=0) {
   if(process.platform!=='win32')throw new Error('Execução disponível apenas no SITL Windows local verificado');
-  const expected=path.join(process.env.USERPROFILE??'','Documents','Mission Planner','sitl','ArduCopter.exe');
+  const expected=sitlBinaryPath();
   const script=String.raw`
 $ErrorActionPreference = 'Stop'
 $a = @(Get-NetTCPConnection -State Listen -LocalPort 5760)
