@@ -3,10 +3,12 @@ dist/
 .env
 .env.*
 !.env.example
-!.env.demo
 *.log
 coverage/
 .npm-cache/
 .tools/ffmpeg-9.1-full_build.zip
 .DS_Store
 Thumbs.db
+
+# Material TLS local, incluindo CSR e configuração específica da máquina
+.tt-tls/

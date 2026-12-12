@@ -31,7 +31,7 @@ O operador filtra os dados por **Real**, **Simulação** ou **Ambos**. Os filtro
 
 O ensaio de rádio de 24 de novembro confirmou o percurso entre a LILYGO e a TTN nas duas direções. A equipa já reportou receção de dados na central. Falta demonstrar o percurso completo de reposição com o ID correspondente no Monitor Série, TTN e dashboard. [Resultados de validação](validation.md)
 
-O apoio por drone é experimental e usa percursos independentes da comunicação LoRaWAN. [Runbook do drone](../central/RUNBOOK-DRONE.md)
+O apoio por drone integra o dashboard e usa transportes independentes da comunicação LoRaWAN. [Runbook do drone](../central/RUNBOOK-DRONE.md)
 
 | Percurso | Transporte |
 | --- | --- |

@@ -1,7 +1,6 @@
 ﻿param(
     [switch]$Demo,
     [switch]$NoBrowser,
-    [switch]$WithoutDrone,
     [switch]$ValidateOnly,
     [ValidateRange(0, 86400)]
     [int]$StopAfterSeconds = 0
@@ -20,8 +19,7 @@ $expectedPostgresMajor = 17
 $backendProcess = $null
 $frontendProcess = $null
 $gpsProcess = $null
-$droneEnvPath = Join-Path $backendDir '.env.drone-tt'
-$useDrone = -not $Demo -and -not $WithoutDrone -and (Test-Path -LiteralPath $droneEnvPath -PathType Leaf)
+$useDrone = $true # O drone integra sempre o dashboard; configuração única em backend/.env
 $droneConfiguration = $null
 $gpsUrl = $null
 $logId = [guid]::NewGuid().ToString('N')
@@ -177,15 +175,18 @@ function Get-DroneConfiguration {
     } finally { Pop-Location }
 }
 
-function Use-DroneEnvironment {
+function Use-BackendEnvironment {
     # Node --env-file must win over inherited shell values. Values stay in the
-    # private file; particularly, never assign flight safeguards in this script.
-    foreach ($name in @($droneConfiguration.environmentKeys) + @('DOTENV_CONFIG_OVERRIDE', 'DOTENV_CONFIG_PATH', 'TELLO_LOCAL_PORT', 'TELLO_KEEPALIVE_COMMAND', 'TELLO_MOVE_STEP_CM')) {
+    # private file; only missing flight safeguards receive a safe default here.
+    foreach ($name in @($droneConfiguration.environmentKeys) + @('DOTENV_CONFIG_OVERRIDE', 'DOTENV_CONFIG_PATH', 'TELLO_LOCAL_PORT', 'TELLO_KEEPALIVE_COMMAND', 'TELLO_MOVE_STEP_CM', 'TELLO_ENABLED', 'TELLO_VIDEO_ENABLED', 'DRONE_ENABLED', 'TELLO_FLIGHT_ENABLED', 'DRONE_EXECUTION_ENABLED')) {
         if (!$savedEnvironment.ContainsKey($name)) {
             $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
         }
         [Environment]::SetEnvironmentVariable($name, $null, 'Process')
     }
+    # Missing safety flags always fail closed, even when inherited from a shell.
+    if ($droneConfiguration.environmentKeys -notcontains 'TELLO_FLIGHT_ENABLED') { $env:TELLO_FLIGHT_ENABLED = 'false' }
+    if ($droneConfiguration.environmentKeys -notcontains 'DRONE_EXECUTION_ENABLED') { $env:DRONE_EXECUTION_ENABLED = 'false' }
 }
 
 function Start-NpmService {
@@ -306,7 +307,7 @@ function Invoke-DatabaseProbe([string]$Command) {
     Push-Location $backendDir
     try {
         $arguments = @('scripts/launcher-db.js', $Command)
-        if ($useDrone) { $arguments = @('--env-file=.env.drone-tt') + $arguments }
+        if ($useDrone) { $arguments = @('--env-file=.env') + $arguments }
         $output = & $nodeExecutable @arguments
         if ($LASTEXITCODE -ne 0) { throw 'Falhou a verificação da configuração do PostgreSQL.' }
         return $output | ConvertFrom-Json
@@ -373,7 +374,7 @@ function Offer-OperatorAccount {
     Push-Location $backendDir
     try {
         $arguments = @('scripts/create-user.js', 'operator', $email, $displayName)
-        if ($useDrone) { $arguments = @('--env-file=.env.drone-tt') + $arguments }
+        if ($useDrone) { $arguments = @('--env-file=.env') + $arguments }
         & $nodeExecutable @arguments
         if ($LASTEXITCODE -ne 0) { throw 'Falhou a criação da conta de operador.' }
     } finally {
@@ -388,7 +389,7 @@ try {
         if ($useDrone) {
             $droneConfiguration = Get-DroneConfiguration
             foreach ($warning in $droneConfiguration.warnings) { Write-Warning $warning }
-            Write-Host 'Backend planeado: npm run start:tt:console (perfil .env.drone-tt).'
+            Write-Host 'Backend planeado: node --env-file=.env src/index.js.'
             if ($droneConfiguration.proxyReady) { Write-Host "Proxy planeado: npm run start:tt:https em $($droneConfiguration.host):$($droneConfiguration.port)." }
             else { Write-Warning 'Proxy GPS omitido; o restante dashboard pode arrancar.' }
         } else { Write-Host 'Integração drone não selecionada; arranque habitual do dashboard.' }
@@ -397,28 +398,23 @@ try {
     }
     Assert-PortAvailable 3001
     Assert-PortAvailable 5173
-    if (!$Demo) {
-        $dockerExecutable = Get-DockerExecutable
-        Wait-ForDocker $dockerExecutable
-    }
     $nodeExecutable = Get-NodeExecutable
+    Ensure-Dependencies -Directory $backendDir
+    $droneConfiguration = Get-DroneConfiguration
+    Use-BackendEnvironment
+    $expectedStorage = if ($Demo) { 'memory' } else { $droneConfiguration.storage }
     $env:STORAGE = $expectedStorage
     $env:PORT = '3001'
     $env:HOST = '127.0.0.1'
     $env:API_PROXY_TARGET = $backendBase
     $env:GUARDIAN_DOCKER_DATABASE = '0'
-
-    Ensure-Dependencies -Directory $backendDir
-    if ($useDrone) {
-        $droneConfiguration = Get-DroneConfiguration
-        Use-DroneEnvironment
-        foreach ($warning in $droneConfiguration.warnings) { Write-Warning $warning }
-    }
-    $backendArguments = @('src/index.js')
-    if ($Demo) {
-        Write-Host 'A iniciar o backend em modo de demonstração...'
-        if (Test-Path -LiteralPath (Join-Path $backendDir '.env.demo')) { $backendArguments = @('--env-file=.env.demo', 'src/index.js') }
+    foreach ($warning in $droneConfiguration.warnings) { Write-Warning $warning }
+    $backendArguments = @('--env-file=.env', 'src/index.js')
+    if ($expectedStorage -eq 'memory') {
+        Write-Host 'A iniciar o backend em memória (override -Demo quando indicado)...'
     } else {
+        $dockerExecutable = Get-DockerExecutable
+        Wait-ForDocker $dockerExecutable
         $configuration = Invoke-DatabaseProbe 'configuration'
         if (!$configuration.docker) {
             if (!(Confirm-Action 'A configuração aponta para outra base. Queres usar a base guardian do Docker nesta execução?')) {
@@ -432,16 +428,12 @@ try {
         Write-Host 'A iniciar o backend com PostgreSQL...'
     }
 
-    if ($useDrone) {
-        Write-Host 'A iniciar o backend com npm run start:tt:console...'
-        $backendProcess = Start-NpmService -Script 'start:tt:console' -OutputLog $backendLog -ErrorLog $backendErrorLog
-    } else {
-        $backendProcess = Start-Process -FilePath $nodeExecutable -ArgumentList $backendArguments `
+    Write-Host 'A iniciar o backend com backend/.env...'
+    $backendProcess = Start-Process -FilePath $nodeExecutable -ArgumentList $backendArguments `
         -WorkingDirectory $backendDir -WindowStyle Hidden -PassThru `
         -RedirectStandardOutput $backendLog -RedirectStandardError $backendErrorLog
-    }
     Wait-ForService -Name 'O backend' -Url "$backendBase/api/health" -Process $backendProcess -ErrorLog $backendErrorLog -Api
-    if (!$Demo) { Offer-OperatorAccount }
+    if ($expectedStorage -eq 'postgres') { Offer-OperatorAccount }
 
     if ($useDrone -and $droneConfiguration.proxyReady) {
         try {

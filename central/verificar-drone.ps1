@@ -133,9 +133,9 @@ Write-Host 'LoRa Guardian - diagnostico pre-hardware (apenas leitura)'
 Write-Host 'Nao inicia backend/proxy/video, nao altera flags e nao envia pacotes ao drone.'
 $settings = @{}
 try {
-    $settings = Read-DroneSettings ([IO.File]::ReadAllText((Join-Path $backendDir '.env.drone-tt')))
-    Write-Check 'OK' 'Configuracao' '.env.drone-tt lido; credenciais omitidas.'
-} catch { Write-Check 'ERRO' 'Configuracao' 'Nao foi possivel ler central/backend/.env.drone-tt.' }
+    $settings = Read-DroneSettings ([IO.File]::ReadAllText((Join-Path $backendDir '.env')))
+    Write-Check 'OK' 'Configuracao' '.env lido; credenciais omitidas.'
+} catch { Write-Check 'ERRO' 'Configuracao' 'Nao foi possivel ler central/backend/.env.' }
 
 $hostIp = Get-Setting $settings 'TT_HTTPS_HOST' ''
 $parsedIp = $null
@@ -168,7 +168,7 @@ $telloIps = @($activeIps | Where-Object { $_ -match '^192\.168\.10\.(\d{1,3})$' 
 $bind = Get-Setting $settings 'TELLO_BIND' ''
 if (!$telloIps.Count) { Write-Check 'AVISO' 'Interface Tello' 'Sem IPv4 local ativo 192.168.10.x (PC: .2 a .254); ligar o adaptador Wi-Fi USB ao AP do Tello.' }
 elseif ($telloIps -contains $bind) { Write-Check 'OK' 'Interface Tello' "TELLO_BIND=$bind coincide com um IPv4 ativo na rede direta do Tello." }
-elseif ($telloIps.Count -eq 1) { Write-Check 'AVISO' 'Interface Tello' "TELLO_BIND nao coincide. Atualizar manualmente .env.drone-tt para TELLO_BIND=$($telloIps[0])" }
+elseif ($telloIps.Count -eq 1) { Write-Check 'AVISO' 'Interface Tello' "TELLO_BIND nao coincide. Atualizar manualmente .env para TELLO_BIND=$($telloIps[0])" }
 else {
     Write-Check 'AVISO' 'Interface Tello' 'TELLO_BIND nao coincide; escolher o IPv4 do adaptador USB correto entre os seguintes:'
     foreach ($address in $telloIps) { Write-Host "  TELLO_BIND=$address" }

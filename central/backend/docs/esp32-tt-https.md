@@ -22,7 +22,7 @@ O TT sincroniza por NTP ou inicializa o relógio com UTC GNSS recente e coerente
 
 ## Retomar o ensaio
 
-Na raiz, `.\central\iniciar-dashboard.ps1` prepara o PostgreSQL, inicia o backend com `.env.drone-tt`, abre o proxy HTTPS se estiver pronto e inicia o frontend. Para arranque manual, confirmar que o PostgreSQL está disponível e que as portas 3001 e 3443 estão livres. Na pasta `central/backend`, iniciar primeiro a API e depois o proxy em dois terminais:
+Na raiz, `.\central\iniciar-dashboard.ps1` prepara o PostgreSQL, inicia o backend com `.env`, abre o proxy HTTPS se estiver pronto e inicia o frontend. Para arranque manual, confirmar que o PostgreSQL está disponível e que as portas 3001 e 3443 estão livres. Na pasta `central/backend`, iniciar primeiro a API e depois o proxy em dois terminais:
 
 ```powershell
 npm run start:tt:console

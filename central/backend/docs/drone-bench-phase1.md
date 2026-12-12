@@ -25,7 +25,7 @@ O gateway Tello corre no backend. A entrada HTTPS GPS é separada e encaminha ap
 
 ## Arranque PowerShell
 
-Configurar o perfil privado `central/backend/.env.drone-tt` de acordo com o [runbook](../../RUNBOOK-DRONE.md#21-dependências-e-perfil-de-bancada). Para esta bancada, conferir:
+Configurar o perfil privado `central/backend/.env` de acordo com o [runbook](../../RUNBOOK-DRONE.md#21-dependências-e-perfil-de-bancada). Para esta bancada, conferir:
 
 ```dotenv
 TELLO_ENABLED=true

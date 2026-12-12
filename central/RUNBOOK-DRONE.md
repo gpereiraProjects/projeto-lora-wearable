@@ -30,7 +30,7 @@ Assim, a API de voo, o login e o WebSocket permanecem em loopback, sem exposiç�
 
 Preparar Docker Desktop com motor local Linux, Node.js **22.12+** com npm, FFmpeg e, para o ESP32, Arduino IDE ou `arduino-cli`. O launcher pode oferecer instalação de dependências em falta e criação do PostgreSQL. Os ficheiros TLS e o perfil privado têm de estar preparados previamente.
 
-Em `central/backend/.env.drone-tt`, conferir estas definições; **não substituir o ficheiro inteiro por este excerto**, para preservar credenciais e outras opções existentes:
+Em `central/backend/.env`, conferir estas definições; **não substituir o ficheiro inteiro por este excerto**, para preservar credenciais e outras opções existentes:
 
 ```dotenv
 HOST=127.0.0.1
@@ -57,7 +57,7 @@ TELLO_FFMPEG=<CAMINHO_COMPLETO_FFMPEG_EXE>
 | Definição / ficheiro privado | Verificação |
 | --- | --- |
 | `DATABASE_URL` | Credenciais locais existentes para PostgreSQL em `127.0.0.1:55432`; o launcher verifica o destino e pede confirmação antes de usar a base Docker se necessário. |
-| `DRONE_TT_TOKEN_SHA256` | Manter o hash local correspondente a `<GUARDIAN_DEVICE_TOKEN>`; nunca usar o token em claro nesta variável. Tem de existir e ser SHA-256 hexadecimal válido para o launcher aceitar o perfil. |
+| `DRONE_TT_TOKEN_SHA256` | Manter o hash local correspondente a `<GUARDIAN_DEVICE_TOKEN>`; nunca usar o token em claro nesta variável. Tem de ser SHA-256 hexadecimal válido para iniciar o proxy GPS; a ausência gera um aviso e não impede o dashboard. |
 | `TT_TLS_KEY`, `TT_TLS_CERT` | Chave privada e certificado PEM existentes; caminhos relativos são resolvidos a partir de `central/backend`. O SAN do certificado deve incluir o IPv4 `<TT_HTTPS_HOST>`. |
 | `central/backend/.tt-tls/ca.pem` | CA que assinou o certificado do proxy; usada pelo teste `curl.exe`. |
 | `firmware/tt_gps/guardian_tt_config.h` | Configuração local do ESP32: `GUARDIAN_WIFI_SSID`/`GUARDIAN_WIFI_PASSWORD` da rede A, `GUARDIAN_GPS_URL` igual ao URL HTTPS da tabela, `GUARDIAN_DEVICE_TOKEN`, `GUARDIAN_ROOT_CA` com a CA emissora e `GUARDIAN_ALLOW_HTTP=false`. |
@@ -139,7 +139,7 @@ if (result.error || result.status !== 0 || !/^ffmpeg version /m.test(result.stdo
 } else {
   console.log(result.stdout.split(/\r?\n/, 1)[0]);
 }
-'@ | node --env-file=.env.drone-tt --input-type=module
+'@ | node --env-file=.env --input-type=module
   if ($LASTEXITCODE -ne 0) { throw 'Falha no teste FFmpeg.' }
 } finally { Pop-Location }
 ```
@@ -158,7 +158,7 @@ $deviceToken = $null
 $tokenMatch = $null
 $curlConfig = $null
 try {
-  $gps = node --env-file=central/backend/.env.drone-tt -p `
+  $gps = node --env-file=central/backend/.env -p `
     'JSON.stringify({host:process.env.TT_HTTPS_HOST,port:process.env.TT_HTTPS_PORT||3443})' |
     ConvertFrom-Json
   if ($LASTEXITCODE -ne 0 -or !$gps.host) { throw 'Perfil GPS invalido.' }
@@ -231,22 +231,18 @@ NEO-M8N: TX do GPS → **GPIO26 / UART2 RX**, GND comum; UART a 9600 baud por om
 .\central\iniciar-dashboard.ps1
 ```
 
-Manter este terminal aberto. A ordem é PostgreSQL → backend → proxy GPS → frontend. Com `.env.drone-tt` existente, o launcher usa os scripts atuais do backend:
+Manter este terminal aberto. A ordem é PostgreSQL → backend → proxy GPS → frontend. O launcher lê sempre `central/backend/.env`; o drone integra o dashboard:
 
 | Script / opção | Efeito |
 | --- | --- |
-| `npm run start:tt:console` | `node --env-file=.env.drone-tt src/index.js`; carrega o perfil antes do fallback `.env`. |
-| `npm run start:tt:https` | `node --env-file=.env.drone-tt scripts/tt-gps-https.js`. |
-| `npm run start:tt:video-direct` | Arranque manual alternativo do backend com `.env.drone-tt` e a sobreposição `.env.tello-direct`. |
-| `npm run start:tt:xiaomi` | Arranque manual alternativo do backend com `.env.drone-tt` e a sobreposição `.env.tello-router`. |
+| `npm run start:tt:console` | `node --env-file=.env src/index.js`; carrega a configuração única do backend. |
+| `npm run start:tt:https` | `node --env-file=.env scripts/tt-gps-https.js`. |
 | `-NoBrowser` | Arranca sem abrir o navegador. |
 | `-ValidateOnly` | Inspeciona o plano e o perfil sem iniciar serviços, instalar dependências ou contactar hardware. A inspeção do perfil usa as dependências Node já instaladas. |
-| `-WithoutDrone` | Omite o perfil/proxy drone; não usar para este teste GPS. |
-| `-Demo` | Usa memória, sem o fluxo PostgreSQL/perfil drone deste runbook. |
+| `-Demo` | Mesmo `.env`, com override `STORAGE=memory`; restantes opções mantidas. |
 
 O launcher confirma API/armazenamento e proxy do Vite; no resumo imprime os endpoints ativos. Se o IP do hotspot, TLS ou a porta GPS não estiverem disponíveis, avisa e pode manter backend/dashboard ativos **sem o proxy GPS**. Resolver o aviso e reiniciar o launcher; não existe reativação automática do proxy ao ligar o hotspot mais tarde.
 
-Os scripts `start:tt:video-direct` e `start:tt:xiaomi` exigem os respetivos ficheiros privados e pressupõem que o PostgreSQL já está acessível. Iniciam apenas o backend. O lançador unificado usa o perfil `.env.drone-tt` diretamente e gere o proxy e o frontend.
 
 Iniciar sessão como **operador** em `http://127.0.0.1:5173` e abrir **Drone**. Se não existir conta, o launcher oferece a sua criação. A conta de técnico não recebe `gpsDrones`. Num segundo terminal, confirmar:
 
@@ -336,7 +332,7 @@ Get-NetIPAddress -AddressFamily IPv4 -AddressState Preferred |
   Select-Object InterfaceAlias, InterfaceIndex, IPAddress, PrefixLength
 ```
 
-3. Atualizar **manualmente apenas as chaves abaixo** em `central/backend/.env.drone-tt`. Se houver várias interfaces `192.168.10.x`, selecionar a que corresponde ao USB. O vídeo escuta em todas as interfaces; `TELLO_VIDEO_BIND` não é utilizado.
+3. Atualizar **manualmente apenas as chaves abaixo** em `central/backend/.env`. Se houver várias interfaces `192.168.10.x`, selecionar a que corresponde ao USB. O vídeo escuta em todas as interfaces; `TELLO_VIDEO_BIND` não é utilizado.
 
 ```dotenv
 TELLO_HOST=192.168.10.1
@@ -387,7 +383,7 @@ Não habilitar voo para resolver falhas de GPS, vídeo ou SDK. Antes de iniciar:
 - Confirmar Tello íntegro, bateria **≥ 20% com leitura recente** (preferir carga confortável), área livre, sem pessoas/obstáculos próximos, boa iluminação e solo adequado ao posicionamento visual.
 - Ter um operador atento com visão direta do drone e acesso imediato aos controlos. Não tratar GPS do ESP32 como confirmação da posição/estado físico do Tello.
 - Exigir handshake recente sem erro, pacotes 8890 contínuos, interface USB correta e nenhum movimento em curso. A imagem deve estar validada se for usada para apoio; não substitui visão direta.
-- Com o drone pousado, editar `TELLO_FLIGHT_ENABLED=true` **apenas em `.env.drone-tt`**, mantendo `DRONE_ENABLED=false` e `DRONE_EXECUTION_ENABLED=false`. Reiniciar o launcher e voltar a **Testar ligação Tello** antes de comandar.
+- Com o drone pousado, editar `TELLO_FLIGHT_ENABLED=true` **apenas em `.env`**, mantendo `DRONE_ENABLED=false` e `DRONE_EXECUTION_ENABLED=false`. Reiniciar o launcher e voltar a **Testar ligação Tello** antes de comandar.
 
 Primeiro ciclo: **Descolar → confirmar resultado físico/telemetria → Aterrar → confirmar pouso**. Não empilhar cliques nem repetir automaticamente após timeout. Só depois de um ciclo controlado considerar movimentos individuais na distância configurada.
 

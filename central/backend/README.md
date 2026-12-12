@@ -1,5 +1,11 @@
 # LoRa Guardian — backend
 
+## Arranque principal e configuração única
+
+Na raiz do projeto, executar `.\central\iniciar-dashboard.ps1`; acrescentar `-Demo` para forçar apenas `STORAGE=memory`, sem `.env.demo`. O drone integra o dashboard e segue a configuração de `central/backend/.env`, tal como TTN, SITL, Tello e HTTPS. Num checkout novo, copiar `central/backend/.env.example` para `.env` nesse diretório, sem sobrescrever configuração existente. O `.env.drone-tt` antigo é apenas backup temporário e já não é carregado.
+
+O lançador dá precedência ao `.env` sobre o ambiente herdado; os overrides de armazenamento, endereço local e proxy são aplicados depois. As flags de voo omitidas ficam desativadas. `COOKIE_SECURE` controla cookies HTTPS e `WEB_ORIGINS` as origens autorizadas. Hash GPS, hotspot ou TLS indisponíveis impedem apenas o proxy HTTPS, com avisos. As restrições do SITL mantêm-se. Não são necessários flags de seleção de perfil drone.
+
 API em **Node.js + JavaScript (ES Modules)**. Executa diretamente com Node, sem compilação ou TypeScript. O dashboard está em `../frontend` e tem instalação independente.
 
 ## Executar em demonstração
@@ -62,7 +68,7 @@ backend/
 │   ├── ttnMqtt.js        # Subscrição MQTT de uplinks TTN
 │   ├── ttnUplink.js      # Descodificação FPort 3 do envelope TTN
 │   ├── wearable.js       # Contrato e validação dos eventos FPort 3
-│   ├── drone*.js         # Integrações experimentais de drones
+│   ├── drone*.js         # Integrações de drones
 │   ├── store.js          # PostgreSQL
 │   ├── domain/contracts.js  # Validação dos dados com Zod
 │   └── *.test.js         # Testes do sistema
@@ -70,7 +76,7 @@ backend/
 ├── migrations/           # GPS do drone, contas, wearables, trabalhos e catálogo
 ├── docs/                 # Guias da TTN e dos percursos de drone
 ├── compose.yaml
-└── .env.demo
+└── .env.example
 ```
 
 Sem workspaces npm ou pasta partilhada. A API é responsável pelos contratos, validação e regras. O frontend contém apenas o modelo de apresentação.
@@ -139,17 +145,15 @@ A API escuta em `127.0.0.1`, usa cookies HttpOnly/SameSite e limita os dados de 
 
 ### Drone
 
-O [runbook do drone](../RUNBOOK-DRONE.md) descreve o arranque local, o teste HTTPS do GPS do ESP32, o diagnóstico SDK, o vídeo e as verificações de voo. A ordem no perfil integrado é PostgreSQL, backend com `.env.drone-tt`, proxy HTTPS e frontend. A execução [ArduPilot SITL](docs/sitl-execution.md) é experimental, usa MAVLink e está desativada por omissão. O Tello real usa o gateway SDK e também mantém o voo desativado por omissão.
+O [runbook do drone](../RUNBOOK-DRONE.md) descreve o arranque local, o teste HTTPS do GPS do ESP32, o diagnóstico SDK, o vídeo e as verificações de voo. A ordem no perfil integrado é PostgreSQL, backend com `.env`, proxy HTTPS e frontend. A execução [ArduPilot SITL](docs/sitl-execution.md) é experimental, usa MAVLink e está desativada por omissão. O Tello real usa o gateway SDK e também mantém o voo desativado por omissão.
 
 | Comando em `central/backend` | Processo |
 | --- | --- |
-| `npm run start:tt:console` | Backend com `.env.drone-tt`. |
-| `npm run start:tt:https` | Proxy GPS HTTPS com `.env.drone-tt`. |
-| `npm run start:tt:video-direct` | Backend com `.env.drone-tt` e `.env.tello-direct`. |
-| `npm run start:tt:xiaomi` | Backend com `.env.drone-tt` e `.env.tello-router`. |
+| `npm run start:tt:console` | Backend com `.env`. |
+| `npm run start:tt:https` | Proxy GPS HTTPS com `.env`. |
 
 Escolher apenas um dos comandos de backend e iniciar o proxy à parte se estiver a arrancar manualmente. Usar `Ctrl+C` no lançador integrado ou nos terminais dos processos manuais.
 
 ## GitHub
 
-`backend` e `frontend` têm dependências npm independentes. O ficheiro versionado `.env.demo` seleciona armazenamento em memória. Configuração local e credenciais ficam em `.env`, ignorado pelo Git, junto com dependências instaladas, logs e builds.
+`backend` e `frontend` têm dependências npm independentes. O ficheiro versionado `.env.example` documenta a configuração; os comandos `*:demo` aplicam o override em memória. Configuração local e credenciais ficam em `.env`, ignorado pelo Git, junto com dependências instaladas, logs e builds.

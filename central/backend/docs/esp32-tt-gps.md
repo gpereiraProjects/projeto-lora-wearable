@@ -47,7 +47,7 @@ Na pasta `central/backend`:
 npm run device:tt:provision
 ```
 
-Gera uma credencial aleatória de 256 bits em `firmware/tt_gps/guardian_tt_config.h` (ignorado pelo Git), sem a imprimir. O comando recusa sobrescrever a configuração existente. Guardar a linha **DRONE_TT_TOKEN_SHA256** que o script devolve no perfil privado `central/backend/.env.drone-tt`, carregado pelo backend e pelo proxy. O Bearer é exclusivo da ingestão de GPS. Para rodar a credencial, preparar outro config, carregar o firmware com o novo token e reiniciar ambos os serviços com o hash correspondente.
+Gera uma credencial aleatória de 256 bits em `firmware/tt_gps/guardian_tt_config.h` (ignorado pelo Git), sem a imprimir. O comando recusa sobrescrever a configuração existente. Guardar a linha **DRONE_TT_TOKEN_SHA256** que o script devolve no perfil privado `central/backend/.env`, carregado pelo backend e pelo proxy. O Bearer é exclusivo da ingestão de GPS. Para rodar a credencial, preparar outro config, carregar o firmware com o novo token e reiniciar ambos os serviços com o hash correspondente.
 
 Configurar localmente o SSID, a palavra-passe, a CA em `GUARDIAN_ROOT_CA` e o URL de ingestão.
 
