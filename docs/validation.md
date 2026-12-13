@@ -1,12 +1,41 @@
 # Testes e validação
 
-## Evolução ML para V2.1a — dezembro de 2026
+## Estado atual
 
-O modelo instalado usa 18 features, 60 árvores, 100 Hz, 200 amostras, passo 25, pico >=2 g no índice 55–140 e score >=0,5, com duas janelas positivas consecutivas. A configuração atual é `GUARDIAN_FALL_ML_MODE 2` e `GUARDIAN_FALL_ML_TRACE 0`; o modo ativo continua experimental. O treino final incluiu o antigo holdout episódico; os próximos ensaios físicos têm de ser independentes.
+Random Forest V2.1a: 60 árvores, 18 features, janela de 200 amostras a 100 Hz, passo 25, pico >=2 g com `55 <= peak_idx <= 140`, limiar `0,50` e confirmação de duas janelas positivas consecutivas. A configuração atual é `GUARDIAN_FALL_ML_MODE 2` e `GUARDIAN_FALL_ML_TRACE 0`; um resultado ML indisponível, inválido ou expirado usa a heurística em fallback.
 
-O código de recolha, baseline histórico V1, benchmarks e paridade estão agora em [firmware/ml](../firmware/ml/README.md), com [requirements.txt](../firmware/ml/requirements.txt). Os datasets completos permanecem locais e fora do Git. As auditorias de 8 de dezembro são registos históricos; hashes, modos e métricas nelas descritos referem-se à revisão dessa data.
+O perfil de rádio é uma configuração separada: `GUARDIAN_DEMONSTRACAO 1` agenda 1 minuto; o perfil 0 agenda 5 minutos. Ambos respeitam o gate de airtime. ML ativo não significa certificação de produção ou validação clínica.
 
-### Verificação da reorganização — 13 de dezembro de 2026
+A estrutura atual é [firmware/ml](../firmware/ml/README.md): calibração, V2, baseline V1 histórico, dependências em [requirements.txt](../firmware/ml/requirements.txt) e [datasets exclusivamente locais](../firmware/ml/datasets/README.md). As auditorias de 8 de dezembro e os resultados intermédios descrevem fases anteriores.
+
+## Validação física do V2.1a na placa
+
+O grupo reportou validação física na placa em modo sombra e modo ativo: repouso estável na mesa com score aproximadamente 0,12–0,15, rejeição de pousagens na mesa, sentar e saltos, e deteção de queda em tempo real. A inferência observada foi aproximadamente 0,6 ms, com `acc_gaps=0` nos excertos reportados. Estes resultados descrevem os cenários funcionais/físicos validados pelo grupo, sem extrapolar uma taxa geral de acerto, cobertura de novos utilizadores ou validação clínica.
+
+| Cenário / indicador | Evidência física reportada |
+| --- | --- |
+| Modo sombra e modo ativo | Ambos ensaiados na placa; a configuração atualmente instalada seleciona modo 2 e trace 0 |
+| Repouso estável na mesa | Score aproximadamente 0,12–0,15, abaixo do limiar 0,50 |
+| Pousagens na mesa, sentar e saltos | Rejeição como queda nos cenários descritos pelo grupo |
+| Queda em tempo real | Deteção confirmada no ensaio reportado |
+| Inferência | Aproximadamente 0,6 ms; o diagnóstico inclui preempções, não mede apenas CPU isolada |
+| Continuidade ADXL335 | `acc_gaps=0` nos excertos observados; não equivale a uma medição de duração ilimitada |
+
+A inferência não é a latência do evento até ao alerta: há janela de 200 amostras, passo de 25, confirmação de duas janelas, gestão local de eventos e transporte de rádio. Quedas muito amortecidas com pico inferior a 2 g podem não cumprir a guarda ML. A cobertura de utilizadores continua limitada; o treino final incorporou o antigo holdout episódico, e o [relatório V2.1a](../firmware/ml/v2/RELATORIO_V21A.md) conserva as falhas offline.
+
+## Calibração e contrato ADC
+
+A calibração ADXL335 em seis orientações já está incorporada em [config.h](../firmware/wearable/src/headers/config.h), com `CALIBRACAO_ADXL335_MEDIDA=true`. [accelerometer.cpp](../firmware/wearable/src/cpp/accelerometer.cpp) lê os três eixos sequencialmente sob mutex ADC e aplica `(mV - zero_eixo) / sensibilidade_eixo`, com gravidade e sem clipping.
+
+| Eixo | GPIO / ADC | Zero medido (mV) | Sensibilidade (mV/g) |
+| --- | --- | ---: | ---: |
+| X | 4 / ADC2 | 1644,127 | 320,862 |
+| Y | 34 / ADC1 | 1616,073 | 323,142 |
+| Z | 39 / ADC1 | 1736,710 | 318,080 |
+
+A cadência nominal é 100 Hz, com atenuação `ADC_11db`. Cada eixo deve estar entre **100 e 3200 mV, inclusive**: uma leitura fora dessa gama é rejeitada e invalida a continuidade/decisão ML. É uma guarda de qualidade, não um filtro analógico nem uma medição da alimentação. Os condensadores, o breakout, a montagem e a tensão de alimentação são condições físicas a conservar ao reutilizar a calibração. Wi-Fi não é iniciado pelo wearable; X usa ADC2. O ECG usa GPIO36 e alvo de 200 Hz; a aquisição isolada a 200 Hz foi registada em 25 de novembro. O grupo confirmou a leitura ECG/BPM em operação nos ensaios funcionais/físicos do protótipo, sem atribuição de uma nova margem de erro quantitativa.
+
+## Verificação da reorganização — 13 de dezembro de 2026
 
 | Verificação | Resultado |
 | --- | --- |
@@ -22,13 +51,54 @@ O código de recolha, baseline histórico V1, benchmarks e paridade estão agora
 
 Foi corrigida uma expectativa antiga do teste de diagnóstico que fixava `mode=1`; o teste agora verifica o modo configurado e a suite cobre também sombra explicitamente. O firmware, `GUARDIAN_FALL_ML_MODE 2`, `GUARDIAN_FALL_ML_TRACE 0` e os headers instalados não foram alterados. Esta validação em software não substitui ensaios físicos.
 
-## Estado atual
+## Central, drone e protocolo — implementação e cobertura
 
-| Percurso | Verificação |
+A existência dos testes abaixo comprova a cobertura definida no repositório, não uma nova execução da suite completa nesta revisão Markdown. Os resultados efetivamente executados na reorganização constam da tabela anterior.
+
+| Percurso | Estado e evidência no código/testes |
 | --- | --- |
-| Heartbeat do wearable | Perfil de demonstração de 1 minuto e perfil de produção de 5 minutos. A central assinala falta de contacto a partir do limiar configurado, inicialmente 11 minutos. [Firmware e perfis](../firmware/wearable/README.md#rede-airtime-e-persistencia) |
-| Trabalhos e simulação | A central associa wearables elegíveis por proximidade e pede intervenção em caso de empate. Ao terminar a simulação, disponibiliza o Excel e elimina os wearables, trabalhos, incidentes e telemetria do ensaio. [Operação](../central/frontend/README.md#simulação-empresarial) |
-| Drone | Testar separadamente o POST GPS ao proxy HTTPS, o diagnóstico SDK, o estado UDP e a imagem FFmpeg. O voo requer ativação explícita e as verificações do gateway. [Procedimentos](../central/RUNBOOK-DRONE.md) |
+| Uplink TTN → central | MQTT/TLS, identidade por DevEUI, FPort 3 v1/24 bytes, reconexão e diagnóstico implementados; `ttnMqtt.test.js`, `protocol.test.js`, `identity.test.js` e `http/app.test.js` cobrem o percurso. Percurso integrado com uplink e fix GPS validado funcionalmente/fisicamente pelo grupo |
+| Reposição | API HTTPS enfileira FPort 4; central distingue fila TTN da confirmação tipo 5 com o ID da emergência. Cobertura em `ttn/protocol.test.js` e `ttn/wearable.test.js`; o grupo confirmou também o fluxo completo de reposição pelo dashboard no percurso integrado |
+| Incidentes e persistência | Deduplicação, restauro, separação real/simulado, permissões e rollback exercitados em `ttn/wearable.test.js` e `http/app.test.js`; PostgreSQL mantém o estado, enquanto `-Demo` usa memória |
+| Trabalhos e interface | Associação ótima por heartbeat/proximidade, intervenção do operador em empate, alertas de prazo, catálogo e histórico implementados; `workAssociation.test.js`, `TechnicianWork.test.js` e testes do operador cobrem os contratos |
+| Ações offline do técnico | `src/main.jsx` guarda ações no navegador e reconcilia a versão remota; `utils/pendingWork.test.js` cobre a reconciliação. Não é confirmação de execução enquanto a ação aguarda sincronização |
+| Simulação empresarial | Criação, controlo, Excel e limpeza do ensaio implementados e cobertos por testes de simulação/API; a origem fictícia permanece explícita |
+| Drone | GPS HTTPS autenticado, SDK Tello serializado, recuperação, vídeo MJPEG/FFmpeg, posição manual identificada e execução SITL opcional implementados. Há testes de GPS, gateway, vídeo, comandos, despacho e executor; rede, GNSS, vídeo e voo supervisionado na revisão atual foram também validados fisicamente pelo grupo |
+
+Os nomes de testes nesta tabela são relativos a `central/backend/src/` ou `central/frontend/src/`, conforme o componente. Os guias operacionais são [central](../central/README.md), [protocolo](../protocol/README.md) e [runbook do drone](../central/RUNBOOK-DRONE.md).
+
+## Validações funcionais e físicas concluídas
+
+O grupo confirmou a conclusão dos seguintes ensaios no protótipo. Esta atualização regista a validação funcional/física sem acrescentar datas, margens de erro de BPM, valores de airtime ou durações.
+
+| Área | Estado confirmado pelo grupo |
+| --- | --- |
+| Hardware e montagem | Breakouts, buzzer/piezo, ligações, filtragem e condições elétricas validados na montagem utilizada |
+| ECG/BPM | Leitura em operação validada funcionalmente/fisicamente |
+| Rádio LoRaWAN/TTN | Percurso integrado validado, incluindo uplink com fix GPS e fluxo completo de reposição pelo dashboard |
+| Tello / RoboMaster TT | Revisão atual validada em rede, GNSS, vídeo e voo supervisionado |
+| Interface visual | Verificação concluída nos estados e tamanhos de ecrã utilizados pelo grupo |
+
+Nota de nomenclatura: o CAD conserva o nome `prototipo/cad/SEN0218.FCStd`; a documentação identifica o módulo ECG como SEN0213. O ficheiro CAD mantém-se inalterado. A frame FPort 1 antiga é tratada apenas como registo histórico legado no arquivo abaixo.
+
+<a id="confirmações-manuais-necessárias"></a>
+## Validação em aberto
+
+### Autonomia real em bateria
+
+A **única validação funcional/física ainda por realizar** é a medição do consumo e da duração contínua em bateria para determinar a autonomia real do protótipo. Não é atribuída uma duração estimada nem um consumo medido nesta revisão.
+
+### Limitações de generalização do V2.1a
+
+A cobertura de utilizadores permanece limitada e quedas muito amortecidas podem não atingir a guarda de pico de 2 g. O treino final incorporou o antigo holdout episódico; os resultados offline e limites de generalização mantêm-se. Estes são limites do modelo, não validações funcionais do protótipo por concluir.
+
+## Arquivo de ensaios anteriores
+
+Os estados seguintes são transcrições das respetivas datas, não o estado atual do projeto. Preservam medições, falhas e limitações sem lhes atribuir os resultados posteriores.
+
+<!-- historical:start -->
+<details>
+<summary>Registos históricos de novembro e 8 de dezembro de 2026</summary>
 
 ### Verificação local de 8 de dezembro de 2026
 
@@ -147,3 +217,6 @@ Não colocar neste repositório registos biométricos identificáveis de volunt�
 
 - Registo histórico: a sequência clique + pressão de 1,5 s foi retirada. Pelo código da altura, os sensores e a tarefa LoRaWAN iniciavam ao ligar a placa; o botão servia SOS manual e cancelamento da suspeita automática. A regra atual é três cliques consecutivos para SOS manual e pressão contínua de 2 s durante a janela para cancelar suspeita. Um botão já premido durante o arranque não gera SOS até ser solto e premido novamente.
 - Naquele dia, a compilação local voltou a parar em `display.cpp` pela ausência da Adafruit GFX. Os ensaios de bancada mais recentes estão registados na tabela acima.
+
+</details>
+<!-- historical:end -->

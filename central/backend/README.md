@@ -28,7 +28,7 @@ npm ci
 npm run db:up
 ```
 
-Executar `npm run dev` para arrancar em desenvolvimento com watch ou `npm start` para arrancar sem watch. O backend usa a base `guardian` em `localhost:55432` com a configuração local de [`compose.yaml`](compose.yaml). Para usar outro PostgreSQL, definir `DATABASE_URL` no ambiente ou num ficheiro local `.env`. O modo PostgreSQL é usado quando `STORAGE` tem um valor diferente de `memory` ou está por definir.
+Executar `npm run dev` para arrancar no modo dev com watch ou `npm start` para arrancar sem watch. O backend usa a base `guardian` em `localhost:55432` com a configuração local de [`compose.yaml`](compose.yaml). Para usar outro PostgreSQL, definir `DATABASE_URL` no ambiente ou num ficheiro local `.env`. `STORAGE=postgres` é o modo por omissão; `STORAGE=memory` seleciona memória. Outros valores são rejeitados pela configuração.
 
 O `compose.yaml` mantém o nome de projeto `lora-guardian` e o volume persistente anterior. `npm run db:down` para os contentores sem apagar os dados. O modo demo não exige Docker.
 
@@ -138,7 +138,7 @@ backend/
 
 `http/app.js` coordena a aplicação e mantém a fila de alterações/persistência. `http/ws.js` trata upgrades, sessões, publicação e encerramento WebSocket; `http/snapshots.js` mantém a filtragem por utilizador. Os módulos `*Routes.js` registam autenticação, trabalhos, contas, dispositivos, simulação, incidentes e drones nas mesmas posições relativas aos middlewares: público → sessão autenticada → operador. A ingestão GPS conserva a autenticação de dispositivo independente. A API e o formato das mensagens WebSocket mantêm-se.
 
-Sem workspaces npm ou pasta partilhada. A API é responsável pelos contratos, validação e regras. O frontend contém apenas o modelo de apresentação.
+Sem workspaces npm ou pasta partilhada. A API é responsável pelos contratos, validação e regras. O frontend mantém apresentação, estado transitório da consola e uma ação de trabalho guardada localmente por técnico para reconciliação offline; a API mantém os contratos e a decisão persistente.
 
 ## Contas de demonstração
 
@@ -155,6 +155,8 @@ npm run test:postgres
 O último comando exige PostgreSQL e permissão para criar bases. Cria uma base temporária `guardian_test_<UUID>` e remove apenas essa base. `POSTGRES_TEST_URL` permite selecionar um servidor de teste.
 
 ## Integração e limites
+
+As funcionalidades descritas abaixo estão implementadas. Termos como atribuição pendente, simulação em curso e comando à espera de confirmação descrevem estados de execução, não trabalho de desenvolvimento. A cobertura de testes e os limites das evidências externas estão consolidados em [validação](../../docs/validation.md).
 
 ### Trabalhos dos técnicos
 
@@ -196,7 +198,7 @@ O diagnóstico TTN é exclusivo do operador e mostra o estado da ligação MQTT 
 
 A aba **Log MQTT** mostra as últimas 200 mensagens recebidas nos tópicos de uplink da aplicação, por ordem de receção. A linha mantém a mesma hora e identidade durante a validação e após o processamento. Os contadores de recebidas, aceites, rejeitadas e duplicadas abrangem todas as mensagens desde o arranque, incluindo as que já saíram da lista. O log e os contadores ficam em memória e são reiniciados com o backend.
 
-O operador envia `RESET_NORMAL` pela API HTTPS da TTN com `TTN_API_KEY`. A confirmação chega por MQTT num evento `reset_normal` com o ID da emergência. O ensaio isolado confirmou o rádio a partir da consola TTN. A validação do percurso iniciado no dashboard continua pendente. [Guia do downlink](TTN_DOWNLINK.md) · [Resultados](../../docs/validation.md)
+O operador envia `RESET_NORMAL` pela API HTTPS da TTN com `TTN_API_KEY`. A confirmação chega por MQTT num evento `reset_normal` com o ID da emergência. O ensaio isolado confirmou o rádio a partir da consola TTN. O pedido no dashboard, o enfileiramento HTTPS e o tratamento do tipo 5 estão implementados e cobertos por testes de contrato/API. O grupo confirmou a validação funcional/física do percurso integrado LoRaWAN/TTN, incluindo uplink com fix GPS e reposição completa pelo dashboard, com retorno da confirmação do wearable. [Guia do downlink](TTN_DOWNLINK.md) · [Resultados](../../docs/validation.md)
 
 O cancelamento de suspeita fica em auditoria. O operador assume e encerra incidentes ativos.
 

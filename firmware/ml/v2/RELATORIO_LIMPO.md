@@ -1,5 +1,7 @@
 # Benchmark offline dos dados limpos
 
+> Registo histórico do benchmark limpo anterior ao treino final V2.1a. Preservam-se os resultados dessa execução; consultar o [guia atual](README.md) e a [validação consolidada](../../../docs/validation.md).
+
 O CSV contínuo ficou fora do treino e da escolha de limiar. Holdout de P3 por ficheiro/classe (semente 42); validação interna agrupada por gravação. No LOPO de P3, todos os seus ficheiros episódicos são teste; o treino exclui também os ficheiros do holdout. Os resultados de LOPO de P3 e do holdout sobrepõem-se. A baseline de P1 e P2 não é LOPO genuíno, pois o modelo de produção foi treinado com gravações dessas pessoas. Os limiares da baseline são fixos em 0,8.
 
 Uma queda é detetada se houver pelo menos um alerta no ficheiro; sem anotação temporal completa isto não prova a deteção da queda específica. Os falsos alertas são contagens de eventos simulados com cooldown de 5 s; FA/h usa a duração efetiva de ficheiros negativos. Os tempos abaixo referem-se ao fim da janela que gera o alerta ou à melhor janela candidata de uma queda falhada, não ao instante do pico.

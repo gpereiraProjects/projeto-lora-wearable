@@ -21,6 +21,8 @@ Abrir http://localhost:5173. O Vite encaminha `/api` e `/ws` para `http://127.0.
 
 No arranque integrado o lançador define o proxy; apenas para arranque manual, copiar `.env.example` para `.env.local`, definir `API_PROXY_TARGET` e reiniciar o Vite. Não colocar segredos ou palavras-passe no frontend.
 
+Os rótulos **Atribuições a confirmar** e associação pendente designam a escolha operacional do wearable em caso de empate ou ausência de candidato; não assinalam implementação inacabada.
+
 ## Área do operador
 
 | Secção | O que podes fazer |
@@ -49,6 +51,10 @@ Escolhe o tipo de trabalho no catálogo, indica o local e a duração e marca o 
 
 Durante o trabalho, consulta a contagem decrescente, o histórico e o estado da associação. O mapa mostra o ponto marcado até existir uma posição GPS do wearable. Podes prolongar, mudar o tipo de trabalho ou terminar a sessão pelos controlos da área do técnico. O operador recebe um alerta de atraso quando o prazo é ultrapassado, mesmo que a associação esteja pendente.
 
+### Ações guardadas quando a ligação falha
+
+O técnico tem uma ação de trabalho guardada no navegador por identidade (`main.jsx` e `utils/pendingWork.js`). A interface tenta sincronizar ao recuperar a ligação, reconhece uma operação já aplicada pelo seu ID e exige revisão/reaplicação explícita quando a versão remota mudou. Permite consultar a central, tentar novamente ou descartar com confirmação. Uma ação guardada não equivale a uma alteração confirmada no servidor; a cobertura está em `utils/pendingWork.test.js`.
+
 ## Receber dados reais da TTN por MQTT
 
 O MQTT é um protocolo de publicação e subscrição. Depois de receber um uplink do wearable, a TTN publica um envelope JSON no tópico da aplicação. O **backend** mantém uma ligação de saída cifrada à TTN, subscreve `v3/grupo4-pratica2@ttn/devices/+/up` e recebe as mensagens à medida que chegam. O `+` inclui todos os dispositivos da aplicação; o backend associa cada mensagem ao wearable registado através do **DevEUI nos metadados da TTN**. O dashboard recebe as atualizações do backend pelo WebSocket local; o navegador não se liga à TTN e nunca recebe a chave MQTT.
@@ -61,7 +67,7 @@ O backend aceita apenas FPort 3, versão 1, 24 bytes, e valida os campos antes d
 
 **Porquê MQTT em vez de webhook?** A central corre localmente e não tem endpoint público. Com MQTT, é a central que abre uma ligação de saída para a TTN através de TLS; não é necessário publicar a API local na Internet nem configurar um túnel HTTPS. Um webhook faria a TTN enviar pedidos HTTP para um endereço público alcançável. A chave de API continua a ser necessária: autentica a ligação MQTT, não é um método de transporte alternativo. A TTN disponibiliza MQTT 3.1.1 com QoS 0; se a central estiver desligada, uplinks desse período podem não chegar ao dashboard. Por isso, o último contacto e o limiar configurável de contacto em falta continuam importantes. O backend recebe os uplinks apenas por MQTT.
 
-O ensaio de 24 de novembro mostrou FPort 3 em **Live data** da TTN. O grupo reportou receção de dados no dashboard depois de associar o DevEUI. Falta registar a confirmação do pedido de reposição iniciado em **Incidentes**. [Validação](../../docs/validation.md) · [RESET_NORMAL](../backend/TTN_DOWNLINK.md)
+O ensaio de 24 de novembro mostrou FPort 3 em **Live data** da TTN. O grupo reportou receção de dados no dashboard depois de associar o DevEUI. O pedido no dashboard, o enfileiramento HTTPS e o tratamento do tipo 5 estão implementados e cobertos por testes de contrato/API. O grupo confirmou a validação funcional/física do percurso integrado LoRaWAN/TTN, incluindo uplink com fix GPS e reposição completa pelo dashboard, com retorno da confirmação do wearable. [Validação](../../docs/validation.md) · [RESET_NORMAL](../backend/TTN_DOWNLINK.md)
 
 ```text
 frontend/
@@ -87,6 +93,8 @@ frontend/
 │   │   ├── dispatchReadiness.test.js
 │   │   ├── gpsDrone.js
 │   │   ├── gpsDrone.test.js
+│   │   ├── manualDronePosition.js
+│   │   ├── manualDronePosition.test.js
 │   │   ├── missionTracking.js
 │   │   ├── missionTracking.test.js
 │   │   ├── telloControl.js
@@ -174,6 +182,8 @@ npm run preview
 `dist/` é gerada pelo build e fica fora do Git. Para usar `npm run preview` depois de limpar a pasta, gerar primeiro o build. O preview escuta na porta 4173 e usa o proxy da API. No alojamento definitivo, encaminhar `/api` e `/ws` para o backend.
 
 ## Mapas e incidentes
+
+Na consola Tello, uma posição selecionada manualmente é local à interface, identificada como manual e usada apenas quando não existe fix GNSS recente. Nunca é gravada como telemetria de hardware nem torna o GPS recente; um fix real limpa essa seleção (`drones/manualDronePosition.js` e respetivos testes).
 
 O mapa geral mostra os dispositivos com posição conhecida e identifica posições desatualizadas. Na lista também aparecem os dispositivos sem GPS. Ao passar o cursor sobre os mapas do operador e do técnico, a roda do rato controla o zoom.
 

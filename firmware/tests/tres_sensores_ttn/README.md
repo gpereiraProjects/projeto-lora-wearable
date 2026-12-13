@@ -1,5 +1,7 @@
 # Ensaio LoRaWAN com GPS, ADXL335 e SEN0213
 
+> Guia do ensaio legado FPort 2 e formatos históricos FPort 1. O firmware principal usa FPort 3, calibração medida e V2.1a; consultar [wearable atual](../../wearable/README.md) e [validação consolidada](../../../docs/validation.md). As verificações físicas deste sketch específico não se confundem com os ensaios ML atuais.
+
 Este sketch histórico combina a leitura ECG fornecida pelo grupo com o [teste GPS/ADXL335](../gps_acelerometro_ttn/README.md) e usa FPort 2. A tentativa de compilação registada em 9 de novembro parou porque nessa instalação faltava a plataforma `esp32:esp32`. O sketch usa a API antiga de nonces da RadioLib. Para o reproduzir no Arduino IDE, fazer coincidir o nome da pasta com [`teste_tres_sensores_ttn.ino`](teste_tres_sensores_ttn.ino). Para a pinagem, o protocolo FPort 3 e a RadioLib 8 atuais, usar o [firmware modular](../../wearable/README.md).
 
 ## Ligações assumidas para o ensaio
@@ -39,7 +41,7 @@ São **24 bytes**, big-endian, em **FPort 2**. A porta e o bit 5 do byte 19 iden
 | 22 | Média de BPM experimental, `uint8`; zero quando inválida. |
 | 23 | Flags ECG: bit 0 amostra recente, bit 1 qualidade preliminar aceite, bit 2 BPM válido. |
 
-Copiar [`ttn_payload_formatter.js`](ttn_payload_formatter.js) para o descodificador *Uplink / Custom Javascript* da aplicação TTN. Ele aceita o formato novo em FPort 2 e também os formatos históricos em FPort 1. Os campos GPS e ECG inválidos ficam `null` no resultado; o ADXL335 não tem um indicador próprio de validade neste payload e exige verificação física. Pacotes históricos sem marca de formato continuam sem unidade atribuída ao acelerómetro; o quarto uplink antigo continua com a versão exata por confirmar.
+Copiar [`ttn_payload_formatter.js`](ttn_payload_formatter.js) para o descodificador *Uplink / Custom Javascript* da aplicação TTN. Ele aceita o formato novo em FPort 2 e também os formatos históricos em FPort 1. Os campos GPS e ECG inválidos ficam `null` no resultado; o ADXL335 não tem um indicador próprio de validade neste payload e exige verificação física. Pacotes históricos sem marca de formato continuam sem unidade atribuída ao acelerómetro; a versão do quarto uplink antigo não foi identificada; não lhe atribuir unidades por inferência.
 
 ## Verificação na placa e na TTN
 

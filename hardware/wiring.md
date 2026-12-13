@@ -1,6 +1,6 @@
 # Ligações do wearable
 
-**Estado em 26 de novembro de 2026.** A pinagem segue [`config.h`](../firmware/wearable/src/headers/config.h). Os ensaios isolados usaram GPIO13 para o botão, GPIO23 para o aviso sonoro, GPIO17 para a receção GPS e GPIO36 para o ECG. Falta confirmar a montagem completa, incluindo alimentação conjunta e comportamento com o rádio ativo. [Resultados](../docs/validation.md)
+A pinagem atual segue [`config.h`](../firmware/wearable/src/headers/config.h): botão GPIO13, aviso GPIO23, GPS RX GPIO17, ECG GPIO36 e ADXL335 X/Y/Z em GPIO4/34/39. A calibração medida e os ensaios físicos ML em modo sombra/ativo estão concluídos nos cenários reportados. O grupo confirmou também a validação funcional/física dos breakouts, buzzer/piezo, ligações e condições elétricas da montagem. [Resultados](../docs/validation.md)
 
 Para a placa informada pelo grupo, **LILYGO LoRa32/T3 V1.3 ESP32 + SX1276**, a [pinagem publicada pela LILYGO](https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/docs/en/t3_v13_sx1276/t3_v13_sx1276.md) identifica os GPIO do rádio e do OLED abaixo. O [ficheiro de configuração do firmware](../firmware/wearable/src/headers/config.h) é a referência para os GPIO que o programa efetivamente utiliza.
 
@@ -30,9 +30,13 @@ As setas indicam o sentido do sinal. A alimentação marcada **3V3** sai do pino
 | **Buzzer ativo em módulo — VCC e GND** | **3V3 e GND**, se o módulo aceitar 3,3 V | Confirmar tensão/corrente do módulo. Se não aceitar 3,3 V, usar alimentação apropriada e massa comum; não aplicar essa tensão a GPIO23. |
 | **Buzzer nu de corrente desconhecida** | GPIO23 **não** deve alimentar diretamente o buzzer | Usar transistor/MOSFET de acionamento: GPIO23 → resistência de comando → base/gate; emissor/source → GND; coletor/drain → terminal negativo do buzzer; terminal positivo → alimentação nominal do buzzer. Usar díodo de roda livre se for um buzzer magnético/indutivo. |
 
-O grupo escolheu um piezo como aviso complementar. O firmware atual comuta GPIO23 entre nível alto e baixo. A referência do piezo e a compatibilidade elétrica dessa montagem ficam por confirmar. [Ensaio do aviso sonoro](../firmware/tests/teste_buzzer/README.md)
+O grupo escolheu um piezo como aviso complementar. O firmware atual comuta GPIO23 entre nível alto e baixo. O buzzer/piezo e a compatibilidade elétrica da montagem utilizada foram validados funcionalmente/fisicamente pelo grupo. [Ensaio do aviso sonoro](../firmware/tests/teste_buzzer/README.md)
 
-O limite de corrente disponível no pino 3V3 da revisão concreta da LILYGO ainda não está registado. Confirmar que suporta a soma dos módulos; se não, usar uma fonte regulada de 3,3 V com capacidade adequada e ligar o GND dessa fonte ao GND da LILYGO. Nunca aplicar 5 V a GPIOs ou entradas ADC do ESP32. Identificar a variante exata dos breakouts antes de usar qualquer pino `VIN`, `3Vo`, `3V3`, `PPS` ou semelhante que não esteja descrito na tabela.
+A alimentação conjunta e as condições elétricas da montagem utilizada foram validadas funcionalmente/fisicamente pelo grupo. Ao reproduzir noutra placa ou com outros módulos, verificar a capacidade da fonte e conservar massa comum. Nunca aplicar 5 V a GPIOs ou entradas ADC do ESP32. Identificar a variante exata dos breakouts antes de usar qualquer pino `VIN`, `3Vo`, `3V3`, `PPS` ou semelhante que não esteja descrito na tabela.
+
+## Calibração e qualidade do ADC
+
+O firmware usa os coeficientes medidos por eixo, com `CALIBRACAO_ADXL335_MEDIDA=true`. Converte mV em g mantendo gravidade e orientação física, sem clipping. A leitura ADXL335 é sequencial a 100 Hz nominais, sob mutex ADC, com atenuação `ADC_11db`. A gama **100–3200 mV, inclusive**, é uma guarda de validade: rejeita a amostra e invalida a janela ML, não filtra nem limita numericamente uma leitura para a tornar válida. A filtragem e as condições elétricas da montagem foram validadas pelo grupo; esta secção descreve a guarda digital ADC, sem atribuir novos valores aos condensadores ou à banda do filtro. [Coeficientes e evidência física](../docs/validation.md#calibração-e-contrato-adc).
 
 ## Componentes integrados na LILYGO
 
@@ -43,7 +47,7 @@ O limite de corrente disponível no pino 3V3 da revisão concreta da LILYGO aind
 | Medição da bateria | **GPIO35**, reservado pela placa | Não usar este GPIO para um eixo do ADXL335. |
 | Botão RST da placa | Reset do ESP32; não é o botão de aplicação em GPIO13 | Reinicia o firmware, não substitui o botão de SOS. |
 
-O GPIO32 apareceu no ensaio antigo do ECG, mas foi evitado no firmware modular por estar associado ao DIO2 do SX1276 no mapa consultado. Confirmar estas reservas no esquema da revisão real da placa.
+O GPIO32 apareceu no ensaio antigo do ECG, mas foi evitado no firmware modular por estar associado ao DIO2 do SX1276 no mapa consultado. As ligações e reservas da revisão utilizada foram validadas pelo grupo; para reproduzir noutra revisão, consultar o respetivo esquema.
 
 ## Alimentação
 
@@ -52,8 +56,8 @@ O GPIO32 apareceu no ensaio antigo do ECG, mas foi evitado no firmware modular p
 | Powerbank | Saída USB da powerbank → entrada USB da LILYGO | Confirmar que a saída se mantém ativa com a corrente consumida pelo protótipo. |
 | Li-Po 3,7 V / 4200 mAh | Bateria **com proteção** → conector de bateria apropriado da LILYGO | Confirmar conector, polaridade, proteção, corrente e revisão da placa. A LILYGO indica que esta versão não inclui BMS. Não ligar a célula diretamente aos pinos 3V3 ou 5V. |
 
-Medir a tensão disponível para cada módulo nas duas opções de alimentação. A tabela define 3V3 como alimentação pretendida, mas a compatibilidade do pino de alimentação de cada breakout e o limite de corrente total continuam por confirmar nas placas físicas. O circuito integrado ADXL335 admite 1,8-3,6 V; a tensão admitida em `VIN` depende dos componentes da placa breakout. Não ligar `VIN` e `3Vo`/`3V3` simultaneamente à alimentação sem confirmar o esquema da placa.
+A montagem utilizada, incluindo os breakouts, ligações e condições elétricas da alimentação, foi validada funcionalmente/fisicamente pelo grupo. A única medição ainda em aberto é o consumo e a duração contínua para determinar a autonomia real em bateria. O circuito integrado ADXL335 admite 1,8-3,6 V; a tensão admitida em `VIN` depende dos componentes da placa breakout. Não ligar `VIN` e `3Vo`/`3V3` simultaneamente à alimentação sem confirmar o esquema da placa.
 
-Durante a montagem, registar fotografias/diagrama, tensões medidas, identificação de cada breakout e qualquer alteração à tabela. Confirmar ECG, ADXL335 e GPS com o rádio ativo, antes de considerar a pinagem validada. Não ligar uma pessoa aos elétrodos do ECG enquanto o circuito estiver ligado diretamente a equipamento de bancada ou a um PC sem isolamento adequado.
+Durante a montagem, registar fotografias/diagrama, tensões medidas, identificação de cada breakout e qualquer alteração à tabela. O grupo confirmou os ensaios funcionais/físicos conjuntos da montagem, com leitura ECG/BPM e percurso integrado de rádio/GPS. Não ligar uma pessoa aos elétrodos do ECG enquanto o circuito estiver ligado diretamente a equipamento de bancada ou a um PC sem isolamento adequado.
 
 Referências: [pinagem e alimentação LILYGO LoRa32 V1.3](https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/docs/en/t3_v13_sx1276/t3_v13_sx1276.md), [SEN0213 da DFRobot](https://wiki.dfrobot.com/sen0213/), [ficha técnica do circuito ADXL335](https://www.analog.com/media/en/technical-documentation/data-sheets/adxl335.pdf), [exemplo de breakout com VIN e 3Vo da Adafruit](https://learn.adafruit.com/adafruit-analog-accelerometer-breakouts/arduino-wiring), [configuração DIO2 da LILYGO](https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/examples/Factory/utilities.h) e [GPIO/ADC do ESP32](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/peripherals/gpio.html).

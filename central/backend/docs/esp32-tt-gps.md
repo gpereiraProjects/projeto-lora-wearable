@@ -72,7 +72,7 @@ O sketch atual usa LEDC nativo compatível com Arduino-ESP32 **2.x/3.x** e **Tin
 - Leitura contínua NMEA na tarefa principal; HTTP numa tarefa separada, fila com uma amostra substituível, timeouts e uma repetição idêntica em erro temporário. Sem rede não se acumula histórico para reproduzir depois.
 - Envia heartbeat a cada 2 s mesmo sem fix. RGB: vermelho sem Wi-Fi, amarelo com Wi-Fi e sem fix recente, verde com Wi-Fi e fix recente. **A cor não confirma aceitação HTTP**; consultar `GPS HTTP status` a 115200 baud e o dashboard.
 - A ponte do modo router usa UDP 8889 e encaminha comandos permitidos para a UART1 interna (RX23/TX18, 1 Mbit/s). Requer um token próprio alinhado entre `GUARDIAN_TELLO_BRIDGE_TOKEN` e `TELLO_RELAY_TOKEN`. Em modo direto o PC comunica por UDP com o Tello.
-- O ensaio de 11/11/2026 validou a ingestão HTTPS do firmware dessa data, com fix de posição ainda pendente. Ver o guia HTTPS abaixo.
+- O ensaio de 11/11/2026 validou a ingestão HTTPS do firmware dessa data, sem fix de posição nessa captura histórica. Ver o guia HTTPS abaixo.
 
 Biblioteca GPS: [TinyGPSPlus](https://github.com/mikalhart/TinyGPSPlus).
 

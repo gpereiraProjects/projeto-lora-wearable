@@ -12,6 +12,10 @@ Central em Node.js e React. O técnico inicia e acompanha trabalhos. O operador 
 - [Frontend](frontend/README.md) para os percursos de operador e técnico.
 - [Runbook do drone](RUNBOOK-DRONE.md) para preparar, testar e encerrar GPS/HTTPS, dashboard e DJI Tello em bancada ou voo supervisionado.
 
+## Estado funcional e evidência
+
+API, WebSocket autenticado, associação de wearables, prazos, histórico, simulação/Excel e fila offline do técnico estão implementados, com testes nos respetivos módulos. O drone integra GPS HTTPS, SDK Tello, vídeo e execução SITL opcional. O grupo validou fisicamente a revisão atual do Tello/RoboMaster TT, incluindo rede, GNSS, vídeo e voo supervisionado, e o percurso integrado LoRaWAN/TTN com reposição pelo dashboard. A única validação ainda em aberto é a autonomia real em bateria. Consultar [validação consolidada](../docs/validation.md).
+
 ## Arranque com o Docker
 
 No PowerShell, executar a partir da raiz do projeto:

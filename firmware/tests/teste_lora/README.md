@@ -1,5 +1,7 @@
 # Teste LoRaWAN do wearable
 
+O grupo confirmou o percurso integrado do protótipo atual, incluindo uplink com fix GPS e reposição completa pelo dashboard. Os resultados datados abaixo mantêm-se como registo histórico do ensaio isolado e não constituem validações abertas da montagem atual.
+
 Este ensaio verifica a comunicação entre a LILYGO e a The Things Network (TTN) através de um gateway LoRaWAN. O percurso inclui o join OTAA, o ACK da sonda de arranque, o envio de um alarme de queda simulado, a receção de `RESET_NORMAL` em Classe C e a confirmação do regresso à Classe A.
 
 O sketch [`teste_lora.ino`](teste_lora.ino) usa o módulo LoRaWAN e o codificador de payload do wearable. A queda, os BPM e a posição GPS são simulados. Do lado do wearable, são suficientes a placa com a antena LoRa e uma ligação USB ao computador para carregar o sketch e usar o Monitor Série. A integração com a central e a persistência do estado de emergência fazem parte do ensaio de [simulação de ponta a ponta](../README.md#simulação-de-ponta-a-ponta).

@@ -19,7 +19,7 @@ Abre o `.ino` dentro da pasta com o mesmo nome. No Arduino IDE, seleciona **ESP3
 | [LoRaWAN](teste_lora/README.md) | Confirma OTAA, o ACK inicial, o alarme fictício em FPort 3 e a reposição em FPort 4 pela consola TTN. |
 | [Simulação](teste_simulacao/teste_simulacao.ino) | Testa o percurso do wearable até à central com sensores simulados e com o botão, buzzer e rádio reais. |
 
-Os resultados disponíveis e os critérios ainda por testar estão reunidos em [Testes e validação](../../docs/validation.md).
+O estado atual inclui calibração medida e ensaios V2.1a na placa em modo sombra e ativo; os sketches isolados desta pasta continuam disponíveis para reprodução/diagnóstico. [Resultados, cobertura e validações concluídas](../../docs/validation.md).
 
 ## Sequência LoRaWAN
 

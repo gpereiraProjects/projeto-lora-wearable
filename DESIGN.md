@@ -1,6 +1,6 @@
 ---
 name: LoRa Guardian — Telemetria de Engenharia
-description: Direção neutra v2 refinada; Login, shell, Visão Geral e Fases 2–3 do operador; dezembro de 2026.
+description: Sistema visual v2 implementado em Login, operador e técnico, Fases 1–5 concluídas; dezembro de 2026.
 colors:
   light-canvas: "#F4F3EF"
   light-panel: "#FFFFFF"
@@ -112,7 +112,7 @@ Ativos locais mantidos em `public/fonts/`:
 | `IBMPlexMono-Regular.woff2` | Identificadores, peso 400 |
 | `IBMPlexMono-Medium.woff2` | Identificadores, peso 500 |
 | `Plus-Jakarta-Sans-OFL.txt`, `IBM-Plex-OFL.txt` | Licenças SIL OFL |
-| `Plus-Jakarta-Sans-SOURCES.md`, `IBM-Plex-SOURCES.md` | Proveniência dos ativos ativos |
+| `Plus-Jakarta-Sans-SOURCES.md`, `IBM-Plex-SOURCES.md` | Proveniência dos ativos |
 
 Inter e IBM Plex Sans, bem como a licença exclusiva de Inter, foram removidos. IBM Plex Mono continua abrangido pela licença IBM Plex conservada. Não há fontes servidas por CDN. O logótipo existente mantém-se.
 
@@ -167,4 +167,4 @@ A confirmação offline é um grupo no fluxo da página, não um modal. Mantém 
 
 `designSystem.test.js` impede regressões de contraste dos tokens nos dois temas e nas superfícies normais/elevadas, referências a variáveis v1, cores fora da paleta, controlos nativos, tamanhos inferiores a 12px e ativos de fontes obsoletos. Os testes funcionais existentes mantêm os contratos operacionais. A auditoria usa as Web Interface Guidelines incluídas no projeto.
 
-A verificação automatizada não certifica, por si só, a gestão de foco e a ausência de overflow em todos os estados reais: esses pontos exigem revisão no navegador em desktop, tablet e 375px. A sessão de fecho encontrou um bloqueio na navegação do navegador integrado; não se deve declarar essa revisão interativa integralmente concluída sem a realizar.
+O grupo confirmou a verificação visual da interface nos estados e tamanhos de ecrã utilizados nos ensaios do protótipo, incluindo os comportamentos de foco, disposição e overflow nesses percursos. Esta validação funcional complementa os testes automatizados, sem extrapolar para todos os dispositivos ou estados possíveis. [Validações concluídas](docs/validation.md#validações-funcionais-e-físicas-concluídas).

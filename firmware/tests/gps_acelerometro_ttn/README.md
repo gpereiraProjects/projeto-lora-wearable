@@ -1,5 +1,7 @@
 # Ensaio LoRaWAN com GPS e acelerómetro
 
+> Registo e procedimento do formato legado FPort 1; as limitações e estados abaixo pertencem a esse ensaio anterior. Não descrevem a calibração nem os ensaios V2.1a atuais. Consultar [wearable atual](../../wearable/README.md) e [validação atual](../../../docs/validation.md). A unidade do quarto frame histórico não pode ser recuperada sem identificar o firmware que o gerou.
+
 Este é o registo do formato histórico FPort 1. O sketch usa a API antiga de persistência da RadioLib e a pinagem desse ensaio. Para a LILYGO com RadioLib 8, usar os [testes do wearable](../README.md) e a [pinagem atual](../../../hardware/wiring.md).
 
 O sketch [`lorawan_gps_acele.ino`](lorawan_gps_acele.ino) usa a LILYGO T3 V1.3 SX1276 em EU868 e credenciais OTAA de um end device registado na TTN. Quatro uplinks de versões anteriores chegaram à TTN em 2026-11-04; esta revisão ainda não foi compilada nem testada na placa e as leituras dos sensores não foram validadas. A pasta atual chama-se `gps_acelerometro_ttn`, mas o ficheiro principal continua a chamar-se `lorawan_gps_acele.ino`. Para compilar no Arduino IDE, isolar este sketch numa pasta com o mesmo nome do ficheiro principal; o outro ficheiro `GPSACC.ino` não deve ser compilado juntamente com ele.

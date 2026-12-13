@@ -1,5 +1,7 @@
 # Auditoria estrutural da central — LoRa Guardian
 
+> Registo histórico de uma fase anterior da organização da central. Os estados e caminhos abaixo descrevem essa revisão; consultar a [documentação atual da central](../../central/README.md) e a [validação consolidada](../validation.md).
+
 Data: 11 de dezembro de 2026. Âmbito: central/ e documentação de raiz relacionada.
 A auditoria inicial foi apenas de leitura. Esta edição regista também a Fase 1 autorizada pelo utilizador. Não inclui valores de credenciais, tokens, hashes ou passwords.
 

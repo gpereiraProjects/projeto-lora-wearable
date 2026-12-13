@@ -93,3 +93,7 @@ python firmware/ml/v2/paridade_v21.py
 Estes comandos geram resultados locais e podem substituir os resultados anteriores da respetiva experiência; não os execute para apenas consultar o repositório. O exportador não instala automaticamente headers no wearable. O V1 é [histórico](../v1_legacy/README.md).
 
 O contrato instalado V2.1a usa 18 features, 60 árvores, 100 Hz, 200 amostras, passo 25, pico >=2 g no índice 55–140, score >=0,5 e duas janelas positivas consecutivas. A configuração atual é `GUARDIAN_FALL_ML_MODE 2` e `GUARDIAN_FALL_ML_TRACE 0`. Confirme a calibração e preserve os testes golden antes de qualquer futura alteração do modelo. Ver [proveniência do modelo](../../wearable/src/headers/fall_ml/README.md).
+
+## Estado da calibração instalada
+
+O wearable já usa a calibração medida de seis orientações (`CALIBRACAO_ADXL335_MEDIDA=true`), com zeros e sensibilidades por eixo em `config.h`; a recolha não está à espera de uma calibração inicial. A sequência acima serve para reproduzir ou recalibrar uma montagem diferente. O grupo reportou ensaios físicos V2.1a em sombra e ativo, incluindo repouso com score aproximadamente 0,12–0,15, rejeição de pousagens/sentar/saltos, deteção de queda, inferência aproximadamente 0,6 ms e `acc_gaps=0` nos excertos. [Evidências e limites](../../../docs/validation.md#validação-física-do-v21a-na-placa).

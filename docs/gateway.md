@@ -1,6 +1,6 @@
 # Gateway SenseCAP e The Things Network
 
-## Estado confirmado e pendente
+## Estado implementado e evidência disponível
 
 O **SenseCAP M2 Multi-Platform LoRaWAN Indoor Gateway** está registado na **The Things Network (TTN), cluster europeu `eu1`**, com estado **Connected** reportado pelo utilizador. Em 24 de novembro, o ensaio isolado da LILYGO confirmou join OTAA, ACK da sonda FPort 3 e entrega de `RESET_NORMAL` em FPort 4, seguida de confirmação FPort 3 tipo 5 com o mesmo ID. O comando foi enfileirado na consola TTN. [Registo do ensaio](../firmware/tests/teste_lora/README.md#resultados-de-24-de-novembro-de-2026)
 
@@ -11,7 +11,7 @@ O **SenseCAP M2 Multi-Platform LoRaWAN Indoor Gateway** está registado na **The
 | Banda/plano | TTN: Europe 863–870 MHz, SF9 para RX2 |
 | Ligação à TTN | LoRa Basics Station, servidor LNS do cluster `eu1`; estado reportado: Connected. |
 | Aplicação TTN e dispositivo de teste | `grupo4-pratica2`, dispositivo `lilygo-teste`. Quatro uplinks GPS/ADXL335 históricos em FPort 1 e, no ensaio de 24 de novembro, sonda, alarme fictício e confirmação em FPort 3. |
-| Entrega à central | Receção MQTT/TLS e descodificação FPort 3 implementadas no backend. Falta documentar a execução integrada com a central de teste. [Configuração MQTT](../central/backend/docs/integracao.md) |
+| Entrega à central | Receção MQTT/TLS, validação e descodificação FPort 3 implementadas e cobertas por testes; receção no dashboard reportada após associação do DevEUI. O grupo confirmou também o percurso integrado de reposição pelo dashboard e o uplink com fix GPS. [Configuração MQTT](../central/backend/docs/integracao.md) |
 | Titularidade e acesso do professor | Segundo o grupo, foi criada uma organização na TTN para adicionar alunos e aplicações sem alterar o gateway; o professor foi adicionado com as permissões atribuídas pela organização. |
 
 ## Arquitetura escolhida
@@ -44,7 +44,7 @@ O Gateway EUI, o plano de frequências e as credenciais de ativação do sensor 
 
 ### Medir a taxa de rádio observada
 
-Na consola TTN `eu1`, abrir **Applications → grupo4-pratica2 → End devices → lilygo-teste → Live data** e inspecionar o JSON de vários uplinks. Registar `spreading_factor`, `bandwidth`, `consumed_airtime` e `received_at`. Em 24 de novembro, a sonda usou **SF9BW125** e o alarme e a confirmação usaram **SF7BW125**. O valor de `consumed_airtime` ainda não foi registado. A opção **SF9 for RX2** refere-se à janela de downlink RX2. [Formato de dados da TTN](https://www.thethingsindustries.com/docs/reference/data-formats/) · [Calculadora de tempo de rádio](https://www.thethingsnetwork.org/airtime-calculator)
+Na consola TTN `eu1`, abrir **Applications → grupo4-pratica2 → End devices → lilygo-teste → Live data** e inspecionar o JSON de vários uplinks. Registar `spreading_factor`, `bandwidth`, `consumed_airtime` e `received_at`. Em 24 de novembro, a sonda usou **SF9BW125** e o alarme e a confirmação usaram **SF7BW125**. O percurso rádio foi validado funcionalmente/fisicamente pelo grupo; esta revisão não acrescenta valores numéricos de `consumed_airtime`. A opção **SF9 for RX2** refere-se à janela de downlink RX2. [Formato de dados da TTN](https://www.thethingsindustries.com/docs/reference/data-formats/) · [Calculadora de tempo de rádio](https://www.thethingsnetwork.org/airtime-calculator)
 
 ## Documentação oficial
 

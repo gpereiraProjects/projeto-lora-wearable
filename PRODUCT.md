@@ -24,7 +24,7 @@ O heartbeat nominal do wearable é de um minuto no perfil de demonstração e de
 
 ## Capabilities and Constraints
 
-- Aplicação existente: React, Vite, Tailwind CSS, Lucide, Leaflet e Recharts; backend Node.js.
+- Aplicação existente: React, Vite, Tailwind CSS, Lucide e Leaflet; backend Node.js.
 - Autenticação com perfis de operador e técnico; temas claro e escuro já existentes.
 - Visão Geral atual: emergências abertas, alertas de atraso, quantidade de wearables, wearables sem contacto, próxima resposta, mapa e atividade recente.
 - Filtros de origem Real, Simulação e Ambos; a origem não é um estado de saúde.
@@ -32,13 +32,15 @@ O heartbeat nominal do wearable é de um minuto no perfil de demonstração e de
 - A apresentação de emergência acompanha o estado real do backend. Resolver um incidente e confirmar o regresso do wearable ao normal não devem ser confundidos.
 - A Fase 1 foi autorizada após aprovação da v2: base de design, Login, shell do operador e Visão Geral. As Fases 2–5 migraram as restantes secções, preservando o conteúdo e os fluxos; a aplicação usa agora exclusivamente tokens v2.
 
+A sincronização offline do técnico já conserva uma ação local com reconciliação de operação/versão. O wearable usa V2.1a ativo (60 árvores, 18 features, 200 amostras, passo 25, guarda 55–140, limiar 0,50 e duas janelas), com trace 0. Os ensaios físicos de sombra/ativo foram reportados pelo grupo; resultados e limites estão em [validação](docs/validation.md).
+
 ## Brand Commitments
 
 Nome LoRa Guardian; manter o ativo de marca existente em `central/frontend/public/loraguardian.png`. O pedido estabelece um centro de comando/telemetria profissional, preciso, limpo e moderno, com foco operacional. Texto em português de Portugal.
 
 ## Evidence on Hand
 
-Fontes inspecionadas nesta preparação: `README.md`, `central/README.md`, `central/frontend/package.json`, `src/style.css`, `src/Login.jsx`, `src/Login.css`, `src/OperatorOverview.jsx`, `src/OperatorDashboard.css`, `src/SourceBadge.jsx`, `src/WearableMap.jsx`, `src/client.js` e `src/BrandMark.jsx`, dentro de `central/frontend/` quando aplicável.
+Fontes atuais: `README.md`, `central/README.md`, `central/frontend/package.json`, `central/frontend/src/main.jsx`, `central/frontend/src/styles/style.css`, `central/frontend/src/pages/Login.jsx`, `central/frontend/src/styles/Login.css`, `central/frontend/src/pages/operator/OperatorOverview.jsx`, `central/frontend/src/styles/OperatorDashboard.css`, `central/frontend/src/components/SourceBadge.jsx`, `central/frontend/src/components/WearableMap.jsx`, `central/frontend/src/services/client.js` e `central/frontend/src/components/BrandMark.jsx`.
 
 O refinamento da Fase 1 usa Plus Jakarta Sans variável 200–800 na interface e IBM Plex Mono 400/500 apenas no DevEUI e nas coordenadas GPS, alojadas localmente com licença SIL OFL. Os ativos antigos IBM Plex Sans e Inter foram removidos no fecho da Fase 5. As amostras visuais de preparação usam dados ilustrativos, nunca medições ou alarmes de produção.
 
@@ -50,6 +52,6 @@ O refinamento da Fase 1 usa Plus Jakarta Sans variável 200–800 na interface e
 4. Mostrar indisponibilidade e incerteza de forma explícita.
 5. Manter a informação operacional acessível nos dois temas e em ecrãs pequenos.
 
-## Open Decisions
+## Approved Decisions and Validation Limits
 
 A direção v2 «Precisão Suíça / Telemetria de Engenharia» foi aprovada em 2026-12-05. A Fase 1 cobre base de tokens, Login, shell do operador e Visão Geral. As restantes secções foram migradas nas Fases 2–4 e o legado foi removido na Fase 5. A proposta HTML foi eliminada por autorização do utilizador; o histórico Git conserva o arquivo. A aplicação usa exclusivamente os dados disponibilizados pela central.

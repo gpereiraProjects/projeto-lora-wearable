@@ -7,7 +7,7 @@ Este documento regista a fase inicial de **leitura de telemetria** e a verifica�
 Backend deste repositório: `central/backend/`.
 Express 5, ES modules, sessões existentes e permissões de operador preservados.
 Nenhuma dependência nova. `src/drones/drone.js` contém DroneAdapter, leitor MAVLink e MissionManager.
-`index.js` inicia e termina o adaptador; `app.js` monta as rotas depois da autenticação e da verificação de operador.
+`src/index.js` inicia e termina o adaptador; `src/http/app.js` e `src/http/dronesRoutes.js` montam as rotas depois da autenticação e da verificação de operador.
 O adaptador de leitura está desativado por omissão. Nesta fase inicial apenas recebia telemetria; o executor SITL posterior pode enviar comandos quando ativado explicitamente com `DRONE_EXECUTION_ENABLED=true` e sujeito às suas verificações.
 
 MAVLink 1/2: HEARTBEAT, SYS_STATUS, GPS_RAW_INT e GLOBAL_POSITION_INT, CRC_EXTRA, truncagem de zeros v2 e filtragem por system/component ID.

@@ -1,5 +1,7 @@
 # V1 histórico — baseline das gravações de 9 de dezembro
 
+> Registo histórico do baseline V1 anterior ao modelo instalado V2.1a. Preservam-se métricas, contrato de 19 features e instruções dessa fase; consultar o [pipeline atual](../README.md) e a [validação atual](../../../docs/validation.md).
+
 Este treino histórico produziu o antigo modelo V1 de 19 features. O wearable usa agora V2.1a de 18 features; este treino não altera o firmware. O header `resultado/fall_model.h` e o modelo `resultado/fall_model.joblib` foram ajustados às 85 gravações disponíveis. `resultado/resultados.json` contém parâmetros, versões, métricas por pessoa e gravação e hashes dos CSV. O ficheiro de resultados contém nomes de participantes; trate-o como dado local.
 
 ## Calibração e contrato

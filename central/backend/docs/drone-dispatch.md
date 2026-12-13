@@ -31,8 +31,7 @@ Perfil **experimental SITL**, definido explicitamente em `src/drones/droneDispat
 
 Estes limites são escolhas de teste do protótipo, não especificações de um drone real ou do RoboMaster TT.
 Resultado positivo significa apenas **condições compatíveis com preparação simulada**.
-Viagem real permanece **não validada**: falta avaliar autonomia de ida/volta e reserva, vento à altitude de voo,
-obstáculos, terreno, comunicação, espaço aéreo e autorizações.
+O grupo validou funcionalmente/fisicamente o Tello/RoboMaster TT em voo supervisionado. A avaliação desta página mantém o âmbito SITL e não implementa navegação autónoma por GPS no Tello. A autonomia real em bateria, incluindo consumo e duração contínua, é a única validação ainda em aberto.
 Não é feita inferência sobre a meteorologia ao longo do percurso a partir dos dois extremos.
 
 ## API (sessão de operador obrigatória)

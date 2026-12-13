@@ -6,7 +6,7 @@ O sketch [`teste_buzzer.ino`](teste_buzzer.ino) permite testar o aviso de suspei
 
 - LILYGO LoRa32, computador, cabo USB de dados e fios de ligação.
 - Buzzer eletromagnético ativo **TMB12A05**, usado no primeiro ensaio.
-- Piezo, usado no segundo ensaio. A referência do exemplar fica por registar.
+- Piezo, usado no segundo ensaio; montagem e condições elétricas posteriormente validadas pelo grupo.
 
 ### Ligação do ensaio com o TMB12A05
 
@@ -16,7 +16,7 @@ O TMB12A05 tem tensão nominal de **5 V** e uma gama especificada de **4 a 8 V**
 
 ### Ligação para repetir o ensaio com um piezo
 
-Para reproduzir o teste com o sketch atual, usa um **piezo ativo de baixo consumo**, com uma ficha técnica que permita o acionamento direto por GPIO a **3,3 V**. Com a placa desligada, liga o `+` ao **GPIO23** e o `−` ao **GND**. Um piezo passivo precisa de um sinal alternado, por exemplo PWM, para produzir um tom contínuo. A referência e as características elétricas do piezo ensaiado ficam por confirmar antes de fixar a montagem final.
+Para reproduzir o teste com o sketch atual, usa um **piezo ativo de baixo consumo**, com uma ficha técnica que permita o acionamento direto por GPIO a **3,3 V**. Com a placa desligada, liga o `+` ao **GPIO23** e o `−` ao **GND**. Um piezo passivo precisa de um sinal alternado, por exemplo PWM, para produzir um tom contínuo. O grupo confirmou a validação funcional/física do buzzer/piezo, das ligações e das condições elétricas da montagem utilizada. Para reproduzir com outro componente, respeitar a ficha técnica e os limites elétricos aplicáveis.
 
 ## Procedimento
 
@@ -43,4 +43,4 @@ O teste funcional em bancada foi concluído com os dois avisadores. O utilizador
 
 Os tempos da tabela do procedimento são os valores configurados no firmware. A confirmação foi auditiva. O corte automático aos 30 s ficou sem confirmação separada ou cronometragem registada.
 
-Para a montagem final, o grupo escolheu o **piezo como aviso sonoro complementar**. O OLED apresenta a causa e a contagem decrescente, e o LoRaWAN comunica a emergência à central. Ficam por verificar a compatibilidade elétrica do modelo de piezo escolhido com o GPIO23 e a sua audibilidade com a caixa do wearable fechada.
+Para a montagem final, o grupo escolheu o **piezo como aviso sonoro complementar**. O OLED apresenta a causa e a contagem decrescente, e o LoRaWAN comunica a emergência à central. O grupo confirmou a validação funcional/física do buzzer/piezo na montagem do protótipo, incluindo ligações e condições elétricas. Os resultados datados acima permanecem como registo dos ensaios anteriores.

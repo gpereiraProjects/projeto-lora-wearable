@@ -2,7 +2,7 @@
 
 ## Modelo de queda V2.1a em modo ativo experimental
 
-Modelo experimental V2.1a; configuração atual `GUARDIAN_FALL_ML_MODE 2` e `GUARDIAN_FALL_ML_TRACE 0`.
+Modelo experimental V2.1a; configuração atual `GUARDIAN_FALL_ML_MODE 2` e `GUARDIAN_FALL_ML_TRACE 0`. Estes são os valores efetivos das macros em `config.h`; os comentários antigos de sombra/trace nesse cabeçalho não alteram a seleção. O perfil de rádio é separado e mantém `GUARDIAN_DEMONSTRACAO 1` por omissão.
 O ML recebe as mesmas amostras ADXL335 usadas pela heurística, calcula 18 features
 e executa as 60 árvores treinadas a cada 25 amostras, após reunir 200 amostras válidas
 a 100 Hz. Exige pico >=2 g, índice 55–140, score >=0,5 e duas janelas positivas
@@ -20,7 +20,9 @@ O trace detalhado está desativado (`GUARDIAN_FALL_ML_TRACE 0`). O Monitor Séri
 
 O pipeline e a calibração estão em [firmware/ml](../ml/README.md). A reprodução exige os datasets locais completos, incluindo logs, e as dependências de [requirements.txt](../ml/requirements.txt).
 
-O modo 2 está disponível para ensaios, mas não foi validado com um dataset representativo.
+O modo 2 é a configuração ativa experimental e já foi ensaiado fisicamente na placa. A cobertura de utilizadores e cenários permanece limitada; um pico inferior a 2 g não cumpre a guarda ML.
+
+O grupo reportou validação física na placa em modo sombra e modo ativo: repouso estável na mesa com score aproximadamente 0,12–0,15, rejeição de pousagens na mesa, sentar e saltos, e deteção de queda em tempo real. A inferência observada foi aproximadamente 0,6 ms, com `acc_gaps=0` nos excertos reportados. Estes resultados descrevem os cenários funcionais/físicos validados pelo grupo, sem extrapolar uma taxa geral de acerto, cobertura de novos utilizadores ou validação clínica. [Registo consolidado](../../docs/validation.md#validação-física-do-v21a-na-placa).
 Nenhum score é acrescentado ao payload de 24 bytes. A linha `ml` do
 diagnóstico inclui validade, score, pico, janela, avaliações, positivos, perdas,
 reinícios, tempo último/máximo e stack mínima. `infer_us` inclui preempções;
@@ -119,7 +121,7 @@ Linhas `diag`, `mem`, `gps` e, nos modos ML 1/2, `ml`, a cada 5 s, com snprintf 
 
 `stack_free_min_bytes` mede uxTaskGetStackHighWaterMark para loop, ECG, ADXL, GPS, LoRaWAN, OLED e diagnostico. `heap_min` usa esp_get_minimum_free_heap_size; `heap_largest` mede maior bloco MALLOC_CAP_8BIT. Inclui recusas por classe, substituicoes de heartbeat, descartes locais, resets retidos e erros I2C. Zero de stack indica tarefa nao iniciada. Falhas parciais de criacao limpam tarefas, timers, UART e mutexes; uma falha fatal de radio conserva o handle bloqueado para evitar uso de handle eliminado por produtores/diagnostico.
 
-## Testes e validacao fisica pendente
+## Testes e validação física
 
 Na raiz do repositorio:
 
@@ -132,7 +134,7 @@ As suites usam codigo real de eventos, buzzer, encoder, radio, ECG, ADXL, OLED e
 
 A suite verifica tambem a sintaxe de `lorawan.cpp` contra os headers reais da RadioLib instalada, em ambos os perfis, para detetar assinaturas incompativeis e acessos `protected`. As restantes APIs Arduino/ESP32 continuam simuladas neste teste. O callback cooperativo usa um `Module` explicito e a sua API publica: uma unica leitura de modo por chamada distingue espera temporal (sleep) de espera por DIO (TX/RX, incluindo standby apos TxDone), sem SPI dentro do ciclo de espera.
 
-Builds ESP32 e recursos sao registados na auditoria consolidada ligada acima. O compilador Xtensa funciona no terminal normal; na sessao restrita pode falhar com erro Windows 623. Compilar nao substitui executar na placa:
+A compilação ESP32 e os recursos medidos estão registados em [validação atual](../../docs/validation.md#verificação-da-reorganização--13-de-dezembro-de-2026). Passaram 17 variantes nativas, verificações RadioLib e paridade Python/C++; os ensaios físicos V2.1a reportados estão concluídos nos cenários descritos. Os procedimentos seguintes caracterizam robustez e duração além desses cenários, sem atribuir resultados ainda não medidos:
 
 1. SOS por cliques durante OLED normal, I2C lento e SDA/SCL presos; medir GPIO->evento e continuidade do buzzer/ECG.
 2. RX1/RX2, TxDone e Classe C/A com o callback cooperativo; medir margem de um tick e ausencia de TWDT, inclusive a SF alto e NbTrans>1.

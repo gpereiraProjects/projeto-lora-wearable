@@ -46,7 +46,7 @@ $sketch = Join-Path $taskRoot 'tt_gps'
 try {
   New-Item -ItemType Directory -Path $sketch | Out-Null
   Copy-Item .\firmware\tt_gps\tt_gps.ino, .\firmware\tt_gps\guardian_tt_config.example.h -Destination $sketch
-  $config = (Get-Content .\firmware\tt_gps\guardian_tt_config.example.h -Raw).Replace('"CHANGE_ME"', '"compile-test-only-0000000000000000"')
+  $config = (Get-Content .\firmware\tt_gps\guardian_tt_config.example.h -Raw).Replace('"CHANGE_ME_DEV_ONLY"', '"compile-test-only-0000000000000000"')
   Set-Content (Join-Path $sketch 'guardian_tt_config.h') $config -Encoding utf8
   & $cli compile --fqbn 'esp32:esp32:esp32:FlashSize=2M,PartitionScheme=minimal' --library $tinyGps --build-path (Join-Path $taskRoot 'build') --output-dir (Join-Path $taskRoot 'output') $sketch
   if ($LASTEXITCODE -ne 0) { throw 'Compilação TT falhou' }
@@ -60,3 +60,7 @@ try {
 ```
 
 Contrato e ensaios físicos: [GPS TT](../../central/backend/docs/esp32-tt-gps.md).
+
+## Estado de implementação e evidência
+
+HTTPS autenticado, validação TLS, NTP/UTC GNSS, aquisição GPS, ponte UART/UDP router e RGB estão implementados. A ingestão, idempotência e gateway têm testes no backend; os ensaios HTTPS de novembro documentam as revisões então usadas. O grupo confirmou a validação funcional/física da revisão atual, incluindo rede, GNSS, vídeo e voo supervisionado. [Validações concluídas](../../docs/validation.md#validações-funcionais-e-físicas-concluídas).

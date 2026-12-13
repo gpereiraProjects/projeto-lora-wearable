@@ -4,7 +4,7 @@ O wearable usa o modelo experimental **V2.1a**, com 18 features, 60 árvores,
 100 Hz, 200 amostras e passo 25. Uma janela exige pico >=2 g no índice 55–140
 e score >=0,5; são necessárias duas janelas positivas consecutivas. A configuração
 atual mantém `GUARDIAN_FALL_ML_MODE 2` e `GUARDIAN_FALL_ML_TRACE 0`.
-O modo ativo continua experimental e requer ensaios físicos independentes.
+O modo ativo experimental foi ensaiado na placa, assim como o modo sombra. A generalização para novas pessoas/sessões exige avaliação independente.
 
 | Pasta | Conteúdo |
 | --- | --- |
@@ -62,8 +62,7 @@ O baseline em `v1_legacy/resultado/fall_model.joblib` continua necessário ao
 benchmark; não o substitua ao consultar ou testar o projeto.
 
 O treino final V2.1a inclui os antigos dados de holdout episódico, mas exclui
-`daily_continuous`. A paridade numérica e os testes nativos não substituem
-validação no ESP32, latência ou avaliação com pessoas/sessões independentes.
+`daily_continuous`. A paridade numérica e os testes nativos complementam os ensaios na placa descritos abaixo; não medem a latência ponta a ponta nem substituem avaliação com novas pessoas/sessões independentes.
 
 ## Dados privados e publicação
 
@@ -74,3 +73,9 @@ históricos podem mencionar identificadores dos ensaios; não equivalem a um
 dataset público anonimizado.
 
 Retirar dados do índice não os remove dos commits anteriores. Esta reorganização não reescreve o histórico Git; rever esse histórico separadamente antes de publicar material que deva permanecer privado.
+
+## Ensaios físicos V2.1a
+
+O grupo reportou validação física na placa em modo sombra e modo ativo: repouso estável na mesa com score aproximadamente 0,12–0,15, rejeição de pousagens na mesa, sentar e saltos, e deteção de queda em tempo real. A inferência observada foi aproximadamente 0,6 ms, com `acc_gaps=0` nos excertos reportados. Estes resultados descrevem os cenários funcionais/físicos validados pelo grupo, sem extrapolar uma taxa geral de acerto, cobertura de novos utilizadores ou validação clínica.
+
+A guarda exige pico >=2 g: uma queda muito amortecida pode não gerar deteção ML. O tempo de aproximadamente 0,6 ms refere-se à inferência observada, não à janela de aquisição, às duas confirmações ou à entrega LoRaWAN. [Validação consolidada](../../docs/validation.md#validação-física-do-v21a-na-placa).

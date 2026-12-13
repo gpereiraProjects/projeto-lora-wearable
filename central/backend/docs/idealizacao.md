@@ -10,7 +10,7 @@ A proposta inicial previa escolher um responsável e atribuir previamente o disp
 
 Trabalho em altura, instalação/manutenção ao nível do solo, espaço confinado e deslocação. Regras explícitas por perfil; movimentos intensos esperados não implicam por si uma emergência. Não existe adaptação automática dos limites nesta fase.
 
-A combinação movimento/impacto e imobilidade será validada com dados reais. O simulador gera o evento de possível queda. A posição do dispositivo continua por definir, por isso não há algoritmo de queda calibrado para uma montagem específica.
+O firmware atual usa V2.1a ativo, com calibração ADXL335 medida por eixo e confirmação de duas janelas. Repouso, movimentos e queda foram ensaiados na placa nos cenários reportados pelo grupo. Os coeficientes referem-se ao sensor/alimentação ensaiados e devem ser revistos se a montagem mudar; o simulador continua a gerar eventos fictícios, identificados como tal.
 
 ## Resposta a incidentes na idealização
 
@@ -22,7 +22,7 @@ A implementação apresenta emergências, alertas de prazo e contacto em falta. 
 
 O trabalho guarda o local por escrito e o ponto marcado. A posição observada provém do GPS u-blox NEO-M8N-0-10 do wearable. A central distingue a última posição conhecida de uma posição recente, e o estado de GPS do estado de contacto.
 
-O desenho inicial previa uma fila para alterações móveis pendentes. A interface atual envia as ações de trabalho à API e informa quando um pedido falha. A transmissão LoRaWAN da placa tem um percurso independente da ligação do telemóvel.
+A fila local do técnico já está implementada em `central/frontend/src/main.jsx`: conserva uma ação por identidade no navegador, tenta sincronizar na reconexão e permite reconciliar, reaplicar ou descartar após revisão. A API valida operação/versão para evitar reaplicações silenciosas. A transmissão LoRaWAN da placa tem um percurso independente da ligação do telemóvel.
 
 ## Demonstração e hardware
 
@@ -32,13 +32,13 @@ Um dispositivo real e restantes simulados, com falhas simultâneas. LILYGO LoRa 
 
 A decisão registada nessa data previa **um botão** e pressão de 2,5 segundos para cancelar uma suspeita. Os tempos da implementação atual estão no início da página. O teste isolado de 24 de novembro confirmou o SOS por três cliques e o cancelamento após 2 s. [Resultados do botão](../../../firmware/tests/teste_botao/README.md#resultados-de-24-de-novembro-de-2026)
 
-O backend recebe os cinco tipos FPort 3 por MQTT e mantém os cancelamentos em auditoria. O ensaio de rádio já confirmou o tipo 5 na TTN. Falta observar a confirmação na central para um pedido submetido pelo operador no dashboard. [Protocolo](../../../protocol/README.md) · [Integração](integracao.md)
+O backend recebe os cinco tipos FPort 3 por MQTT e mantém os cancelamentos em auditoria. O ensaio de rádio já confirmou o tipo 5 na TTN. O pedido no dashboard, o enfileiramento HTTPS e o tratamento do tipo 5 estão implementados e cobertos por testes de contrato/API. O grupo confirmou a validação funcional/física do percurso integrado LoRaWAN/TTN, incluindo uplink com fix GPS e reposição completa pelo dashboard, com retorno da confirmação do wearable. [Protocolo](../../../protocol/README.md) · [Integração](integracao.md)
 
-Drone Tello: a proposta inicial considerava destinos e percursos predefinidos em espaço controlado. O código atual fornece um diagnóstico de comunicação e vídeo no solo. Modelo, modos de rede e método de posicionamento para a demonstração permanecem por validar. [Ensaio Tello](tello-ground-test.md)
+Drone Tello: a proposta inicial considerava destinos e percursos predefinidos em espaço controlado. O código atual inclui gateway SDK Tello serializado, movimentos sujeitos a salvaguardas, recuperação, vídeo MJPEG e modos direto/router. A seleção manual de posição na consola é uma referência local explícita, não GNSS nem navegação autónoma. O grupo validou a revisão atual em ensaios físicos de rede, GNSS, vídeo e voo supervisionado. [Ensaio Tello](tello-ground-test.md)
 
-## Pendências
+## Estado da validação física
 
-Confirmar a montagem integrada, calibrar ADXL335 e ECG, registar fix num uplink do wearable e verificar DevNonce em reinícios sucessivos. O ensaio integrado deve medir o airtime e confirmar a reposição no dashboard. As contas persistentes são criadas pelo comando `npm run user:create`. A demonstração de voo com o Tello continua pendente. [Validação](../../../docs/validation.md)
+A calibração ADXL335, os ensaios ML, o hardware e condições elétricas, a leitura ECG/BPM em operação, o percurso integrado LoRaWAN/TTN e o Tello/RoboMaster TT foram validados funcionalmente/fisicamente pelo grupo. Apenas a autonomia real em bateria, com medição de consumo e duração contínua, permanece em aberto. Não se atribuem novos valores de erro dos BPM, airtime ou duração a esta confirmação. As contas persistentes já são criadas por `npm run user:create`. [Validação](../../../docs/validation.md)
 
 ## Fontes técnicas consultadas
 

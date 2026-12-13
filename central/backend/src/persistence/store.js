@@ -4,7 +4,6 @@ import { readFile } from "node:fs/promises";
 
 const workSchema = new URL("../../migrations/002-users-work.sql", import.meta.url);
 const taskCatalog = new URL("../../migrations/003-task-catalog.sql", import.meta.url);
-const dockerDatabaseUrl = DEFAULTS.databaseUrl;
 
 export function configuredDockerDatabase() {
   try {

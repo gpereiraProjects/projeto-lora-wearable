@@ -1,6 +1,6 @@
 # Protocolo do wearable
 
-O firmware e a central implementam o payload FPort 3 v1 e o comando `RESET_NORMAL` em FPort 4. O ensaio isolado de 24 de novembro confirmou a sonda, o alarme fictício e a reposição pela consola TTN. O percurso com a central por MQTT e a reposição pelo dashboard continuam por documentar. [Validação](../docs/validation.md)
+O firmware e a central implementam o payload FPort 3 v1 e o comando `RESET_NORMAL` em FPort 4. O ensaio isolado de 24 de novembro confirmou a sonda, o alarme fictício e a reposição pela consola TTN. A central implementa MQTT/TLS, validação do payload, enfileiramento HTTPS e confirmação pelo evento tipo 5. `central/backend/src/ttn/protocol.test.js` cobre os cinco tipos e os bytes exatos do downlink; `ttn/wearable.test.js` cobre ingestão/deduplicação. O grupo confirmou a validação funcional/física do percurso integrado, incluindo uplink com fix GPS, comando de reposição pelo dashboard e confirmação do wearable. [Validação](../docs/validation.md)
 
 ## O que é o FPort?
 

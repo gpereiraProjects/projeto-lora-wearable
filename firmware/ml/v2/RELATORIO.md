@@ -1,5 +1,7 @@
 # Experiência offline — Passo 2C
 
+> Registo histórico da experiência intermédia anterior ao candidato V2.1a instalado. As métricas e conclusões abaixo pertencem a essa fase; consultar o [guia atual](README.md) e a [validação consolidada](../../../docs/validation.md).
+
 Os modelos e resultados são experimentais. O firmware C++ e o modelo anterior não foram substituídos. O holdout P3 e `daily_continuous` não são usados em nenhum treino, validação interna ou LOPO; a avaliação LOPO usa apenas o conjunto de desenvolvimento. Todas as divisões são por ficheiro. O baseline já foi treinado nas gravações antigas de P1 e P2: os resultados baseline para essas pessoas são **dentro da amostra**, não LOPO independente. Confirme se os identificadores correspondem a três pessoas distintas.
 
 **Etiquetas e limites:** cada ficheiro `fall` conta como uma queda e qualquer alerta nesse ficheiro como deteção. Não existem anotações de eventos suficientes para medir recall por evento ou latência. As taxas por hora usam durações dos ficheiros negativos e cooldown reiniciado por ficheiro; não simulam o gestor de eventos, o fallback, alertas cardíacos, nem condições reais de utilização.

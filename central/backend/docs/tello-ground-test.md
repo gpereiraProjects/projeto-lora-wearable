@@ -14,7 +14,7 @@ Antes do ensaio, confirmar o nome exato da rede criada pelo drone e o modo de fu
 
 Na última configuração registada, o ESP32 enviava GPS para a central pelo hotspot Xiaomi 13T. Se o PC utilizar a mesma interface Wi-Fi para o Tello, a mudança de rede pode interromper a receção GPS por HTTPS. [Configuração do RoboMaster TT](esp32-tt-https.md#última-configuração-registada)
 
-Para o sistema final, escolher e validar uma arquitetura que mantenha os dois canais: Tello em modo estação numa rede comum, se o modelo/firmware o suportar, ou duas interfaces de rede no PC. A escolha exige verificar o drone real; o diagnóstico não reconfigura a rede do drone nem guarda palavras-passe.
+O backend atual suporta a topologia direta de duas interfaces descrita no runbook e o modo router com ponte autenticada do ESP32. Este CLI é apenas o diagnóstico no solo; não reconfigura a rede nem guarda palavras-passe. A compatibilidade e conectividade da topologia utilizada foram validadas pelo grupo no equipamento físico.
 
 ## Comando
 
@@ -36,6 +36,6 @@ O CLI conta datagramas e permite validar a receção UDP. Para observar imagens 
 node --test src/drones/telloProbe.test.js
 ```
 
-Os testes usam UDP em localhost para verificar a sequência exata de comandos permitidos, bateria/estado/vídeo, vídeo desativado por padrão e falha perante um destino sem resposta. O ensaio físico fica pendente da ligação ao Tello real.
+Os testes usam UDP em localhost para verificar a sequência exata de comandos permitidos, bateria/estado/vídeo, vídeo desativado por padrão e falha perante um destino sem resposta. A revisão atual do sistema Tello/RoboMaster TT foi também validada em ensaios físicos do grupo, incluindo rede, GNSS, vídeo e voo supervisionado. O CLI desta página mantém o seu âmbito de diagnóstico no solo.
 
 Referências: [SDK 3.0 DJI](https://dl.djicdn.com/downloads/RoboMaster%20TT/Tello_SDK_3.0_User_Guide.pdf) e [exemplos oficiais Tello-Python](https://github.com/dji-sdk/Tello-Python).

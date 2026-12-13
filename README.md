@@ -8,15 +8,17 @@ Protótipo académico para acompanhar um trabalhador isolado. O wearable usa uma
 - O backend recebe uplinks por **MQTT com TLS**, a partir de uma ligação de saída para a TTN. O operador enfileira `RESET_NORMAL` pela API HTTPS da TTN. O estado «na fila TTN» indica que o comando foi aceite para envio. O estado «confirmado pelo wearable» exige o uplink correspondente. [Configuração da central](central/backend/TTN_DOWNLINK.md)
 - Três cliques consecutivos pedem SOS manual. Uma pressão contínua de 2 s, iniciada dentro da janela de 7 s, cancela uma suspeita automática. Uma emergência ativa mantém-se até à reposição pelo operador.
 - O técnico marca o local e a duração do trabalho. O backend faz a atribuição por proximidade dos heartbeats e pede confirmação ao operador quando há várias atribuições ótimas. A central sinaliza atrasos mesmo com associação pendente. O operador pode combinar dados reais e simulados, gerir o catálogo e exportar o Excel do ensaio empresarial. [Percursos do dashboard](central/frontend/README.md)
-- Em **24 de novembro**, os testes de bancada confirmaram o botão, os padrões sonoros e o percurso LILYGO ↔ SenseCAP M2 ↔ TTN para OTAA, ACK da sonda de arranque, alarme fictício e `RESET_NORMAL` com a respetiva confirmação. Em **25 de novembro**, o GPS isolado obteve uma posição compatível com o local e o ECG isolado manteve 200 Hz sem lacunas no excerto registado, com estimativas de BPM intermitentes. [Resultados e pendências](docs/validation.md)
+- Em **24 de novembro**, os testes de bancada confirmaram o botão, os padrões sonoros e o percurso LILYGO ↔ SenseCAP M2 ↔ TTN para OTAA, ACK da sonda de arranque, alarme fictício e `RESET_NORMAL` com a respetiva confirmação. Em **25 de novembro**, o GPS isolado obteve uma posição compatível com o local e o ECG isolado manteve 200 Hz sem lacunas no excerto registado, com estimativas de BPM intermitentes. [Resultados de validação](docs/validation.md)
 
-O grupo reportou receção de dados no dashboard após associar o DevEUI e a manutenção da emergência após reiniciar a placa. Falta registar um ensaio que acompanhe o mesmo ID de evento desde o wearable até ao dashboard e de volta à placa após o pedido do operador. A calibração dos sensores, a exatidão dos BPM e a autonomia também ficam por validar. [Validação](docs/validation.md) · [Pinagem](hardware/wiring.md)
+O grupo reportou receção de dados no dashboard após associar o DevEUI e a manutenção da emergência após reiniciar a placa. O ADXL335 tem calibração medida em seis orientações e o V2.1a foi ensaiado fisicamente nos modos sombra e ativo. O grupo confirmou em ensaios funcionais/físicos a montagem e condições elétricas, a leitura ECG/BPM em operação, o uplink com fix GPS, a reposição completa pelo dashboard, a revisão atual do Tello/RoboMaster TT e a interface nos estados e tamanhos utilizados. Permanece em aberto apenas a autonomia real em bateria, com medição de consumo e duração contínua. [Validação](docs/validation.md) · [Pinagem](hardware/wiring.md)
 
 A área **Drone** reúne [ArduPilot SITL](central/backend/docs/sitl-execution.md), [GPS do RoboMaster TT via HTTPS](central/backend/docs/esp32-tt-gps.md) e a consola SDK do Tello com vídeo. Os comandos físicos do Tello estão bloqueados por omissão. [Runbook do drone](central/RUNBOOK-DRONE.md)
 
 ## Modelo de queda e dados locais
 
-O wearable usa V2.1a: 18 features, 60 árvores, janela de 200 amostras a 100 Hz, passo 25 e confirmação de duas janelas positivas. A configuração atual é `GUARDIAN_FALL_ML_MODE 2` e `GUARDIAN_FALL_ML_TRACE 0`. Os headers instalados permanecem em `firmware/wearable/src/headers/fall_ml/`; o pipeline está em [firmware/ml](firmware/ml/README.md), com [dependências Python](firmware/ml/requirements.txt) e [estrutura dos datasets locais](firmware/ml/datasets/README.md). O modo ativo é experimental e exige ensaios físicos independentes.
+Random Forest V2.1a: 60 árvores, 18 features, janela de 200 amostras a 100 Hz, passo 25, pico >=2 g com `55 <= peak_idx <= 140`, limiar `0,50` e confirmação de duas janelas positivas consecutivas. A configuração atual é `GUARDIAN_FALL_ML_MODE 2` e `GUARDIAN_FALL_ML_TRACE 0`; um resultado ML indisponível, inválido ou expirado usa a heurística em fallback. O pipeline está em [firmware/ml](firmware/ml/README.md), com [dependências Python](firmware/ml/requirements.txt) e [datasets locais](firmware/ml/datasets/README.md).
+
+O grupo reportou validação física na placa em modo sombra e modo ativo: repouso estável na mesa com score aproximadamente 0,12–0,15, rejeição de pousagens na mesa, sentar e saltos, e deteção de queda em tempo real. A inferência observada foi aproximadamente 0,6 ms, com `acc_gaps=0` nos excertos reportados. Estes resultados descrevem os cenários funcionais/físicos validados pelo grupo, sem extrapolar uma taxa geral de acerto, cobertura de novos utilizadores ou validação clínica. [Evidências e limites](docs/validation.md).
 
 ## Iniciar o dashboard
 
@@ -36,10 +38,10 @@ No PowerShell, a partir desta pasta, executar `.\central\iniciar-dashboard.ps1`.
 | [`apresentacao/`](apresentacao/) | Apresentação do projeto e modelo de planeamento. |
 | [`prototipo/`](prototipo/) | Esboço e modelos CAD do protótipo. |
 
-## Próximos passos
+## Reprodução e limites da validação
 
-1. Executar o [ensaio integrado com sensores simulados](firmware/tests/README.md#simulação-de-ponta-a-ponta) numa central de teste. Comparar o evento do Monitor Série com a TTN e o dashboard. Pedir `RESET_NORMAL` pelo dashboard e verificar a confirmação com o mesmo ID.
-2. Repetir a validação com o firmware principal e os sensores físicos. Confirmar as leituras durante tráfego LoRaWAN, a recuperação após reinício e a supervisão da emergência no OLED.
-3. Medir o airtime e os intervalos entre uplinks no perfil de firmware usado e registar as versões e os resultados em [`docs/validation.md`](docs/validation.md).
+1. Para reproduzir rádio e reposição, seguir o [ensaio integrado](firmware/tests/README.md#simulação-de-ponta-a-ponta), correlacionando o mesmo ID no Monitor Série, TTN e dashboard. O percurso integrado foi testado e validado pelo grupo; estas instruções permitem reproduzi-lo.
+2. Para repetir os ensaios de queda, usar o [pipeline V2.1a](firmware/ml/README.md) e a calibração do sensor montado. Quedas muito amortecidas com pico inferior a 2 g podem não satisfazer a guarda do ML; a cobertura de utilizadores continua limitada.
+3. Medir o consumo e a duração contínua para determinar a [autonomia real em bateria](docs/validation.md#autonomia-real-em-bateria), a única validação funcional/física ainda em aberto.
 
 Não publicar chaves LoRaWAN, tokens, palavras-passe ou dados biométricos identificáveis no repositório.

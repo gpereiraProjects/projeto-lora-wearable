@@ -16,7 +16,7 @@ O firmware valida o certificado do proxy com a CA configurada. Em caso de mudan�
 
 A palavra-passe Wi-Fi e o token estão apenas no `firmware/tt_gps/guardian_tt_config.h` privado. As chaves HTTPS estão em `central/backend/.tt-tls/`. Estes ficheiros são ignorados pelo Git. Não partilhar os ficheiros nem o binário compilado, que contém as credenciais do ESP32.
 
-Este TT foi identificado como **ESP32-D2WD com flash de 2 MB**. O sketch atual remove RMTT_Libs e suporta LEDC nativo dos cores **2.x/3.x**, com TinyGPSPlus 1.0.3 e `FlashSize=2M,PartitionScheme=minimal`. Ver [firmware atual](../../../firmware/tt_gps/README.md) e [duas interfaces](drone-bench-phase1.md). O ensaio histórico abaixo usou core 2.0.17; não valida fisicamente o firmware atual.
+Este TT foi identificado como **ESP32-D2WD com flash de 2 MB**. O sketch atual remove RMTT_Libs e suporta LEDC nativo dos cores **2.x/3.x**, com TinyGPSPlus 1.0.3 e `FlashSize=2M,PartitionScheme=minimal`. Ver [firmware atual](../../../firmware/tt_gps/README.md) e [duas interfaces](drone-bench-phase1.md). O ensaio histórico abaixo usou core 2.0.17 e mantém os resultados dessa data. A revisão atual foi entretanto validada funcionalmente/fisicamente pelo grupo, incluindo rede, GNSS, vídeo e voo supervisionado.
 
 O TT sincroniza por NTP ou inicializa o relógio com UTC GNSS recente e coerente quando NTP não chega. Sem uma fonte válida, aguarda e regista o motivo no Monitor Série; nunca ignora o certificado TLS.
 

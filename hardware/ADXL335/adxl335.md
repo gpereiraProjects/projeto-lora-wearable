@@ -30,6 +30,6 @@ Para a sensibilidade nominal de 300 mV/g, usar `0,300 V/g`; para maior precisão
 
 ## Enquadramento neste projeto
 
-O firmware lê X, Y e Z nos GPIO4, GPIO34 e GPIO39, com alvo de 100 Hz. Assume alimentação de 3,3 V, offset nominal de 1,65 V e sensibilidade nominal de 330 mV/g. A calibração em seis orientações e o ensaio de queda continuam por registar. [Pinagem](../wiring.md) · [Teste do acelerómetro](../../firmware/tests/README.md#o-que-observar) · [Plano de calibração](../../docs/validation.md#plano-de-calibração-dos-sensores)
+O firmware lê X/Y/Z nos GPIO4/34/39 a 100 Hz nominais e usa a calibração medida em seis orientações, com zeros `{1644.127, 1616.073, 1736.710}` mV e sensibilidades `{320.862, 323.142, 318.080}` mV/g, conforme `config.h`. Não usa os 1650 mV/330 mV/g nominais na conversão atual. A atenuação é `ADC_11db`; eixos fora de 100–3200 mV são rejeitados antes da heurística e do ML, sem clipping. O grupo reportou repouso estável, rejeição de pousagens/sentar/saltos e deteção de queda na placa com V2.1a, inferência aproximadamente 0,6 ms e `acc_gaps=0` nos excertos observados. [Pinagem](../wiring.md) · [Calibração atual](../../docs/validation.md#calibração-e-contrato-adc) · [Ensaios e limites](../../docs/validation.md#validação-física-do-v21a-na-placa).
 
 Para especificações elétricas completas, consultar a [ficha técnica do ADXL335 da Analog Devices](https://www.analog.com/media/en/technical-documentation/data-sheets/ADXL335.pdf).
