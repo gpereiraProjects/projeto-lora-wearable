@@ -37,11 +37,19 @@ def metrics(y, p, threshold, gate=None):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--source', required=True, type=Path)
+    ap.add_argument('--source', type=Path, default=Path(__file__).resolve().parents[3] / 'firmware/ml/v1_legacy')
+    ap.add_argument('--data', type=Path, help='CSV V1 locais; por omissao firmware/ml/datasets/v1')
+    ap.add_argument('--model', type=Path, help='Modelo historico a auditar; por omissao o baseline V1 consolidado')
+    ap.add_argument('--header', type=Path, help='Header correspondente ao modelo auditado')
     ap.add_argument('--compiler', default='g++')
     ap.add_argument('--out', type=Path)
     args = ap.parse_args()
     src = args.source.resolve()
+    data = args.data or src.parent / 'datasets/v1'
+    model = args.model or src / 'resultado/fall_model.joblib'
+    header = args.header or src / 'resultado/fall_model.h'
+    if not any(data.glob('*.csv')):
+        ap.error('Instalar os CSV V1 locais ou indicar --data <pasta>')
     sys.dont_write_bytecode = True
     out = args.out or Path(tempfile.mkdtemp(prefix='guardian-fall-audit-'))
     out.mkdir(parents=True, exist_ok=True)
@@ -53,7 +61,7 @@ def main():
         for p in sorted(src.rglob('*')) if p.is_file() and '__pycache__' not in p.parts
     })
     records, windows, ys, groups, starts, uniform, ugroups, ustarts = [], [], [], [], [], [], [], []
-    for i, p in enumerate(sorted((src / 'data').glob('*.csv'))):
+    for i, p in enumerate(sorted(data.glob('*.csv'))):
         a = np.loadtxt(p, delimiter=',', skiprows=1)
         label, person, _ = p.stem.split('__', 2)
         mag = np.linalg.norm(a, axis=1)
@@ -103,7 +111,7 @@ def main():
     env = os.environ.copy()
     env['PATH'] = str(Path(compiler).parent) + os.pathsep + env['PATH']
     command = [compiler, '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror',
-               '-I' + str(src), '-I' + str(src / 'esp32_fall_detector'), str(cpp), '-o', str(exe)]
+               '-I' + str(src), '-I' + str(header.parent), str(cpp), '-o', str(exe)]
     subprocess.run(command, env=env, check=True, capture_output=True)
     sizes = list(map(int, subprocess.check_output([str(exe), '--sizes'], env=env).split()))
     report['native_sizes'] = dict(zip(['node_bytes', 'nodes_bytes', 'offsets_bytes', 'node_count'], sizes))
@@ -131,7 +139,7 @@ def main():
         return
     report['versions'] = dict(numpy=np.__version__, scipy=scipy.__version__, sklearn=sklearn.__version__, joblib=joblib.__version__)
     with warnings.catch_warnings(record=True) as caught:
-        clf = joblib.load(src / 'fall_model.joblib')
+        clf = joblib.load(model)
     report['load_warnings'] = [str(x.message) for x in caught]
     report['model'] = dict(type=type(clf).__name__, params=clf.get_params(),
         classes=clf.classes_.tolist(), n_features=int(clf.n_features_in_),
@@ -157,10 +165,10 @@ def main():
         full300_vs60_threshold08_mismatches=int(np.sum((ref300 >= .8) != (ref60 >= .8))))
     export = out / 'reexport_model.h'
     subprocess.run([sys.executable, '-B', str(src / 'export_model.py'),
-                    '--model', str(src / 'fall_model.joblib'), '--out', str(export)],
+                    '--model', str(model), '--out', str(export)],
                    cwd=src, env=env, check=True, capture_output=True)
     report['model_parity']['reexport_matches_header_normalized_newlines'] = (
-        export.read_text() == (src / 'esp32_fall_detector/fall_model.h').read_text())
+        export.read_text() == header.read_text())
     report['model_parity']['max_delta_by_segment'] = {}
     offset = 0
     for label, length in [('train_raw', len(X)), ('train_clipped', len(Xc)),

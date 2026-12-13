@@ -6,6 +6,12 @@ credentials.*
 firmware/lorawan_ttn_test/credentials.h
 *.key
 *.pem
+*.p12
+*.pfx
+.tt-tls/
+guardian_tt_config.h
+!**/credentials.example.h
+!**/guardian_tt_config.example.h
 
 # Firmware e compilação
 .pio/
@@ -17,10 +23,15 @@ build/
 __pycache__/
 *.py[cod]
 .venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
 # Frontend
 node_modules/
 dist/
+central/frontend/.playwright-cli/
 
 # Dados locais e ficheiros temporários
 *.db
@@ -29,12 +40,20 @@ dist/
 *.log
 .DS_Store
 Thumbs.db
+*.tmp
+*.bak
 
 # Gravações locais de acelerómetro e respetivas cópias de segurança
 /data/
 /firmware/calibracao/data/
 /firmware/FallDetectionModel/FallDetectionModel/data/
 /firmware/FallDetectionModel/FallDetectionModel/data-backup/
+
+# Datasets privados: o guia fica publico; CSV, manifests e logs ficam locais.
+/firmware/ml/datasets/*
+!/firmware/ml/datasets/README.md
+/data_v2/
+/data_v2_descartados/
 
 # Agent skills
 .agents/

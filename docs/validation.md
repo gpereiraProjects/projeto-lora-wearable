@@ -1,5 +1,27 @@
 # Testes e validação
 
+## Evolução ML para V2.1a — dezembro de 2026
+
+O modelo instalado usa 18 features, 60 árvores, 100 Hz, 200 amostras, passo 25, pico >=2 g no índice 55–140 e score >=0,5, com duas janelas positivas consecutivas. A configuração atual é `GUARDIAN_FALL_ML_MODE 2` e `GUARDIAN_FALL_ML_TRACE 0`; o modo ativo continua experimental. O treino final incluiu o antigo holdout episódico; os próximos ensaios físicos têm de ser independentes.
+
+O código de recolha, baseline histórico V1, benchmarks e paridade estão agora em [firmware/ml](../firmware/ml/README.md), com [requirements.txt](../firmware/ml/requirements.txt). Os datasets completos permanecem locais e fora do Git. As auditorias de 8 de dezembro são registos históricos; hashes, modos e métricas nelas descritos referem-se à revisão dessa data.
+
+### Verificação da reorganização — 13 de dezembro de 2026
+
+| Verificação | Resultado |
+| --- | --- |
+| Integridade dos datasets | 582 ficheiros preservados por SHA-256: V1 85 CSV + 85 logs; V2 114 CSV + 114 JSON + 114 logs; rejeitados 19 de cada formato; backup 13 CSV |
+| Configuração e ficheiros protegidos | 112 ficheiros com SHA-256 inalterado, incluindo credenciais, `.env`, TLS, `.agents`, fontes públicas e configuração/headers do wearable |
+| Python | 9 testes V2 e 5 testes da recolha passaram; sintaxe de 13 ficheiros verificada |
+| Paridade Python/C++ | 7 627 janelas, 199 gravações; zero diferenças de índice do pico, decisão ou confirmação; erro máximo de features 1,2398e-5 e de score 1,1021e-7 |
+| Headers instalados | SHA-256 do modelo `3cf98ff1751d03052b7f5d42162337e851b0b0d1099c3076cfd13c8d15897134`, igual ao candidato; features também iguais |
+| Testes nativos | 17 variantes passaram, incluindo diagnóstico nos modos 1 e 2; sintaxe do sketch, headers reais RadioLib nos dois perfis e diagrama passaram |
+| Backend | 8 testes de configuração passaram; sintaxe JavaScript válida em 69 ficheiros |
+| Compilação ESP32 | Arduino-ESP32 3.3.12, `esp32:esp32:esp32`: 453 578 B de programa (34%) e 40 740 B globais (12%); artefactos numa pasta temporária fora do repositório |
+| Publicação | Dados privados fora do índice e ignorados; exemplos sanitizados elegíveis; sem commit, push ou upload para a placa |
+
+Foi corrigida uma expectativa antiga do teste de diagnóstico que fixava `mode=1`; o teste agora verifica o modo configurado e a suite cobre também sombra explicitamente. O firmware, `GUARDIAN_FALL_ML_MODE 2`, `GUARDIAN_FALL_ML_TRACE 0` e os headers instalados não foram alterados. Esta validação em software não substitui ensaios físicos.
+
 ## Estado atual
 
 | Percurso | Verificação |

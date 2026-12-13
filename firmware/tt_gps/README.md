@@ -13,7 +13,7 @@ GPS e heartbeat a cada 2 s. O ESP32 usa a rede principal, na interface A do PC. 
 
 ## Configuração e diagnóstico
 
-Criar `guardian_tt_config.h` a partir de `config.example.h`, ou gerar o token com
+Criar `guardian_tt_config.h` a partir de `guardian_tt_config.example.h`, ou gerar o token com
 `npm run device:tt:provision` em `central/backend` (não sobrescreve config existente).
 Configurar o SSID e a palavra-passe da rede A, o URL `https://<TT_HTTPS_HOST>:3443/api/ingest/drones/drone-tt-01/gps`, `<GUARDIAN_DEVICE_TOKEN>` e a CA emissora do certificado. O proxy e o backend validam o Bearer apresentado contra o SHA-256 configurado em `DRONE_TT_TOKEN_SHA256`.
 Não partilhar o config nem o binário. O exemplo sem credenciais compila mas
@@ -45,8 +45,8 @@ $taskRoot = Join-Path $env:TEMP ('guardian-tt-build-' + [guid]::NewGuid().ToStri
 $sketch = Join-Path $taskRoot 'tt_gps'
 try {
   New-Item -ItemType Directory -Path $sketch | Out-Null
-  Copy-Item .\firmware\tt_gps\tt_gps.ino, .\firmware\tt_gps\config.example.h -Destination $sketch
-  $config = (Get-Content .\firmware\tt_gps\config.example.h -Raw).Replace('"CHANGE_ME"', '"compile-test-only-0000000000000000"')
+  Copy-Item .\firmware\tt_gps\tt_gps.ino, .\firmware\tt_gps\guardian_tt_config.example.h -Destination $sketch
+  $config = (Get-Content .\firmware\tt_gps\guardian_tt_config.example.h -Raw).Replace('"CHANGE_ME"', '"compile-test-only-0000000000000000"')
   Set-Content (Join-Path $sketch 'guardian_tt_config.h') $config -Encoding utf8
   & $cli compile --fqbn 'esp32:esp32:esp32:FlashSize=2M,PartitionScheme=minimal' --library $tinyGps --build-path (Join-Path $taskRoot 'build') --output-dir (Join-Path $taskRoot 'output') $sketch
   if ($LASTEXITCODE -ne 0) { throw 'Compilação TT falhou' }

@@ -216,3 +216,7 @@ Escolher apenas um dos comandos de backend e iniciar o proxy à parte se estiver
 ## GitHub
 
 `backend` e `frontend` têm dependências npm independentes. O ficheiro versionado `.env.example` documenta a configuração; os comandos `*:demo` aplicam o override em memória. Configuração local e credenciais ficam em `.env`, ignorado pelo Git, junto com dependências instaladas, logs e builds.
+
+## Passwords locais de desenvolvimento
+
+`DEMO_PASSWORD` e `POSTGRES_PASSWORD` dos exemplos usam placeholders explícitos. Defina valores locais no `.env`, que não é versionado; o Compose lê `POSTGRES_PASSWORD`. Sem `DATABASE_URL`, o backend usa essa variável para a ligação local. Se definir `DATABASE_URL`, as credenciais devem coincidir com a base existente. Alterar a variável do Compose não redefine a password de um volume PostgreSQL já inicializado. A configuração `.env` existente não é substituída pela reorganização.

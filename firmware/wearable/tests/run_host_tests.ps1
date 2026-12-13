@@ -21,6 +21,7 @@ $suites = @(
   @{ Name = "test_radio_production"; Sources = @("tests/test_radio.cpp", "src/cpp/payload.cpp"); Extra = @("-DGUARDIAN_DEMONSTRACAO=0") },
   @{ Name = "test_display"; Sources = @("tests/test_display.cpp") },
   @{ Name = "test_diagnostics"; Sources = @("tests/test_diagnostics.cpp"); Extra = @("-DGUARDIAN_FALL_ML_TRACE=0") },
+  @{ Name = "test_diagnostics_shadow"; Sources = @("tests/test_diagnostics.cpp"); Extra = @("-DGUARDIAN_FALL_ML_MODE=1", "-DGUARDIAN_FALL_ML_TRACE=0") },
   @{ Name = "test_diagnostics_trace"; Sources = @("tests/test_diagnostics_trace.cpp"); Extra = @("-DGUARDIAN_FALL_ML_TRACE=1") },
   @{ Name = "test_gps"; Sources = @("tests/test_gps.cpp"); Extra = @("-Wno-implicit-fallthrough", "-DARDUINO=10819", "-I$gpsSource", (Join-Path $gpsSource 'TinyGPS++.cpp')) },
   @{ Name = "test_profile_demo"; Sources = @("tests/test_network_policy.cpp"); Extra = @("-DGUARDIAN_DEMONSTRACAO=1") },

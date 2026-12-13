@@ -14,6 +14,10 @@ O grupo reportou receção de dados no dashboard após associar o DevEUI e a man
 
 A área **Drone** reúne [ArduPilot SITL](central/backend/docs/sitl-execution.md), [GPS do RoboMaster TT via HTTPS](central/backend/docs/esp32-tt-gps.md) e a consola SDK do Tello com vídeo. Os comandos físicos do Tello estão bloqueados por omissão. [Runbook do drone](central/RUNBOOK-DRONE.md)
 
+## Modelo de queda e dados locais
+
+O wearable usa V2.1a: 18 features, 60 árvores, janela de 200 amostras a 100 Hz, passo 25 e confirmação de duas janelas positivas. A configuração atual é `GUARDIAN_FALL_ML_MODE 2` e `GUARDIAN_FALL_ML_TRACE 0`. Os headers instalados permanecem em `firmware/wearable/src/headers/fall_ml/`; o pipeline está em [firmware/ml](firmware/ml/README.md), com [dependências Python](firmware/ml/requirements.txt) e [estrutura dos datasets locais](firmware/ml/datasets/README.md). O modo ativo é experimental e exige ensaios físicos independentes.
+
 ## Iniciar o dashboard
 
 No PowerShell, a partir desta pasta, executar `.\central\iniciar-dashboard.ps1`. O script prepara o PostgreSQL no Docker e abre o dashboard em `http://127.0.0.1:5173/`. Usar `-Demo` para armazenamento em memória. Os filtros **Real**, **Simulação** e **Ambos** controlam os dados apresentados. Para receber dados da TTN é preciso configurar MQTT no backend. [Arranque com o Docker](central/README.md#arranque-com-o-docker) · [Configuração MQTT](central/frontend/README.md#receber-dados-reais-da-ttn-por-mqtt)
@@ -23,6 +27,7 @@ No PowerShell, a partir desta pasta, executar `.\central\iniciar-dashboard.ps1`.
 | Local | Conteúdo |
 | --- | --- |
 | [`firmware/wearable/`](firmware/wearable/README.md) | Firmware modular e instruções do wearable. |
+| [`firmware/ml/`](firmware/ml/README.md) | Calibração, treino V2.1a, baseline V1 histórico e guia dos datasets privados. |
 | [`firmware/tests/`](firmware/tests/README.md) | Testes isolados de periféricos e ensaio integrado com sensores simulados. |
 | [`central/`](central/README.md) | Backend, integração TTN e dashboard. |
 | [`protocol/`](protocol/README.md) | Contrato FPort 3/FPort 4 entre wearable e central. |

@@ -1,13 +1,13 @@
 # Firmware do LoRa Guardian
 
-## Modelo de queda em modo sombra
+## Modelo de queda V2.1a em modo ativo experimental
 
-Modelo experimental V2.1a; `GUARDIAN_FALL_ML_MODE=1` por omissão.
+Modelo experimental V2.1a; configuração atual `GUARDIAN_FALL_ML_MODE 2` e `GUARDIAN_FALL_ML_TRACE 0`.
 O ML recebe as mesmas amostras ADXL335 usadas pela heurística, calcula 18 features
 e executa as 60 árvores treinadas a cada 25 amostras, após reunir 200 amostras válidas
 a 100 Hz. Exige pico >=2 g, índice 55–140, score >=0,5 e duas janelas positivas
 consecutivas. Leituras fora de 100–3200 mV são rejeitadas antes do ML e da heurística.
-Só a heurística atual inicia alarmes em modo sombra. ECG, cancelamento,
+No modo ativo, uma decisão ML válida pode iniciar a suspeita; se o ML estiver indisponível, inválido ou expirado, aplica-se o fallback heurístico. No modo sombra opcional, só a heurística inicia alarmes. ECG, cancelamento,
 persistência, OLED e contrato LoRaWAN permanecem nos caminhos existentes.
 
 | Flag de compilação | Comportamento |
@@ -16,27 +16,9 @@ persistência, OLED e contrato LoRaWAN permanecem nos caminhos existentes.
 | `GUARDIAN_FALL_ML_MODE=1` | Sombra: score só no diagnóstico série |
 | `GUARDIAN_FALL_ML_MODE=2` | Experimental: decisão ML válida; fallback para a heurística se indisponível, inválida ou expirada |
 
-O diagnóstico está ligado para o ensaio de bancada: `GUARDIAN_FALL_ML_TRACE=1`
-em `src/headers/config.h`. Carregar novamente o sketch para aplicar a opção.
-Para o desativar depois do ensaio, definir o valor como 0 e voltar a carregar.
-O modo de deteção continua em sombra (`GUARDIAN_FALL_ML_MODE=1`). O Monitor
-Série usa 115200 baud.
+O trace detalhado está desativado (`GUARDIAN_FALL_ML_TRACE 0`). O Monitor Série usa 115200 baud. O modo ativo experimental está selecionado (`GUARDIAN_FALL_ML_MODE 2`), com fallback heurístico; a reorganização de pastas não altera estas definições nem os headers do modelo.
 
-No Arduino IDE, selecione a placa `ESP32 Dev Module`, confirme em `src/headers/config.h`
-os valores `GUARDIAN_FALL_ML_MODE 1` e `GUARDIAN_FALL_ML_TRACE 1`, compile e
-carregue o sketch `wearable.ino`. Observe `ML_TRACE`: `consec=1` é uma janela
-candidata e `consec=2 pos=1` uma confirmação do ML; em sombra esta confirmação
-não inicia o alerta ML. Para um ensaio posterior em modo ativo, altere
-`GUARDIAN_FALL_ML_MODE` para `2` e volte a compilar e carregar. O modo ativo
-recorre à heurística quando o ML está inválido, expirado ou indisponível.
-
-`ML_TRACE` mostra a última janela cujo pico é >=1,8 g ou score >=0,5, incluindo
-sequência, validade no momento da publicação, índice do pico, decisão e features.
-`events` conta quantas janelas relevantes chegaram desde a leitura anterior: se
-for superior a 1, apenas a última é apresentada e as restantes foram substituídas.
-Uma janela com `valid=0` não é uma decisão utilizável. `ACC_TRACE` mostra os
-últimos eixos em g e a idade e número de amostras; não é uma gravação contínua.
-O trace é diagnóstico e pode alterar a carga/temporização; confirmar na placa.
+O pipeline e a calibração estão em [firmware/ml](../ml/README.md). A reprodução exige os datasets locais completos, incluindo logs, e as dependências de [requirements.txt](../ml/requirements.txt).
 
 O modo 2 está disponível para ensaios, mas não foi validado com um dataset representativo.
 Nenhum score é acrescentado ao payload de 24 bytes. A linha `ml` do
@@ -67,7 +49,7 @@ Estado: Fases 1 e 2 implementadas em 6 de dezembro de 2026. A validacao nativa n
 
 ## Compilar e selecionar o perfil
 
-Abrir `wearable.ino`, selecionar ESP32 Dev Module e instalar Arduino-ESP32, RadioLib **8.0.0**, TinyGPSPlus, Adafruit GFX e SSD1306. A configuracao local inspecionada usa Arduino-ESP32 3.3.12 / ESP-IDF 5.5.5, dois nucleos e tick de 1 ms. As pilhas FreeRTOS abaixo sao em **bytes**. Criar as credenciais locais em `src/headers/credentials.h`; nao publicar chaves nem apagar a NVS.
+Abrir `wearable.ino`, selecionar ESP32 Dev Module e instalar Arduino-ESP32, RadioLib **8.0.0**, TinyGPSPlus, Adafruit GFX e SSD1306. A configuracao local inspecionada usa Arduino-ESP32 3.3.12 / ESP-IDF 5.5.5, dois nucleos e tick de 1 ms. As pilhas FreeRTOS abaixo sao em **bytes**. Copiar `src/headers/credentials.example.h` para `src/headers/credentials.h` e preencher apenas localmente; nao publicar chaves nem apagar a NVS.
 
 | Perfil em config.h | Heartbeat solicitado | Orcamento aplicado |
 | --- | ---: | --- |
@@ -143,7 +125,7 @@ Na raiz do repositorio:
 
 ```powershell
 node firmware/wearable/js/test_formatter.js
-& firmware/wearable/tests/run_host_tests.ps1 -Compiler 'C:\msys64\ucrt64\bin\g++.exe'
+& firmware/wearable/tests/run_host_tests.ps1 -Compiler g++
 ```
 
 As suites usam codigo real de eventos, buzzer, encoder, radio, ECG, ADXL, OLED e GPS/TinyGPS++, com FreeRTOS/perifericos/NVS simulados. Cobrem a Fase 1, referencias zero, reset tipo 5, reboot/falhas NVS/ADC, prioridades, perfis, airtime/gate, falta de ACK, perda de sessao, jitter, snapshot/I2C, contadores ECG, limpeza e rollover. O formatter le o schema real do backend, sem o alterar. Requer dependencias Node do backend, g++, TinyGPSPlus e RadioLib 8.0.0 instalados no Arduino. Testes nao provam concorrencia SMP, temporizacao RF ou consumo.

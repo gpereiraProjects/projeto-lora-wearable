@@ -39,10 +39,13 @@ export function runtimeFlags(env = process.env) {
 export function storageConfig(env = process.env) {
   const storage = env.STORAGE ?? "postgres";
   if (!["memory", "postgres"].includes(storage)) throw new Error("STORAGE deve ser memory ou postgres");
-  return { storage, memory: storage === "memory", databaseUrl: env.DATABASE_URL ?? DEFAULTS.databaseUrl,
+  const localDatabaseUrl = env.POSTGRES_PASSWORD
+    ? `postgres://guardian:${encodeURIComponent(env.POSTGRES_PASSWORD)}@localhost:55432/guardian`
+    : DEFAULTS.databaseUrl;
+  return { storage, memory: storage === "memory", databaseUrl: env.DATABASE_URL ?? localDatabaseUrl,
     dockerOverride: env.GUARDIAN_DOCKER_DATABASE === "1", demoRestoreFile: env.GUARDIAN_DEMO_RESTORE_FILE,
     demoPassword: env.DEMO_PASSWORD ?? DEFAULTS.demoPassword,
-    postgresTestUrl: env.POSTGRES_TEST_URL ?? DEFAULTS.databaseUrl };
+    postgresTestUrl: env.POSTGRES_TEST_URL ?? localDatabaseUrl };
 }
 export function httpConfig(env = process.env) {
   return { host: env.HOST ?? DEFAULTS.host, port: integer(env.PORT, DEFAULTS.port, "PORT", 1, 65535),
