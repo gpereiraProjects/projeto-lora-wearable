@@ -27,7 +27,25 @@ void tarefa(void*) {
   char linha[768];
   Snapshot s;
   for (;;) {
+#if GUARDIAN_FALL_ML_TRACE && GUARDIAN_FALL_ML_MODE != 0
+    // A mailbox ML e drenada nesta tarefa, sem manter a trava durante Serial.
+    fall_ml::TraceJanela trace;
+    if (fall_ml::consumirTrace(trace)) {
+      const auto& r = trace.resultado;
+      snprintf(linha, sizeof(linha),
+        "ML_TRACE seq=%lu valid=%d score=%.6f peak_g=%.4f peak_idx=%u consec=%u pos=%d "
+        "cos_st=%.4f pre_n=%.4f post_n=%.4f ff=%.0f imp_w=%.0f imp_e=%.4f post_std=%.4f events=%lu",
+        (unsigned long)r.sequencia, trace.valido ? 1 : 0, (double)r.probabilidade, (double)r.picoG,
+        (unsigned)r.indicePico, (unsigned)r.consecutivas, r.positivo ? 1 : 0,
+        (double)r.cossenoEstatico, (double)r.normaInicial, (double)r.normaFinal,
+        (double)r.quedaLivre, (double)r.larguraImpacto, (double)r.energiaImpacto,
+        (double)r.desvioAposPico, (unsigned long)trace.eventos);
+      Serial.println(linha);
+    }
+    if (xQueueReceive(fila, &s, pdMS_TO_TICKS(100)) != pdTRUE) continue;
+#else
     xQueueReceive(fila, &s, portMAX_DELAY);
+#endif
     const uint32_t agora = millis();
     const uint32_t periodo = max(uint32_t(1), agora - anterior);
     const auto e = ecg::obterLeitura();
@@ -49,6 +67,12 @@ void tarefa(void*) {
       idadeFix == UINT32_MAX ? -1LL : (long long)idadeFix, lorawan::ligadoARede() ? 1 : 0,
       lorawan::ultimoErro(), (unsigned long)configuracao::PERIODO_SINAL_MS);
     Serial.println(linha);
+#if GUARDIAN_FALL_ML_TRACE
+    snprintf(linha, sizeof(linha), "ACC_TRACE ax=%.4f ay=%.4f az=%.4f age_ms=%lu samples=%lu",
+      (double)a.eixosG[0], (double)a.eixosG[1], (double)a.eixosG[2],
+      (unsigned long)(agora - a.ultimaAmostraMs), (unsigned long)a.amostras);
+    Serial.println(linha);
+#endif
     snprintf(linha, sizeof(linha),
       "mem stack_free_min_bytes loop=%lu ecg=%lu acc=%lu gps=%lu radio=%lu oled=%lu diag=%lu "
       "heap_min=%lu heap_largest=%lu queue_reject=%lu/%lu/%lu hb_replace=%lu "

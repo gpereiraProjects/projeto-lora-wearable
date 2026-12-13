@@ -1,5 +1,7 @@
 # Integração do modelo de queda em modo sombra — auditoria consolidada
 
+> Registo histórico de 8 de dezembro de 2026. A árvore de ML foi posteriormente consolidada em `firmware/ml/`; os nomes, hashes e métricas do inventário abaixo descrevem os inputs dessa data. Para o estado atual, consultar o [guia ML](../../../firmware/ml/README.md). O utilitário `audit.py` foi adaptado à hierarquia atual e permite indicar dados/modelo/header por CLI; uma nova execução não reproduz automaticamente os inputs históricos.
+
 Data: 8 de dezembro de 2026. Repositório de referência: `main`, commit `85224b527b4a12b618d4c0402a6a973286dd0d73`, mais as alterações de integração descritas aqui. Não foi criado um commit nem carregado firmware numa placa.
 
 ## Resultado e âmbito

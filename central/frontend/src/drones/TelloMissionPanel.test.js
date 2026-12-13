@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { build } from "esbuild";
+import { initialManualDronePosition, manualDroneGpsView, reduceManualDronePosition } from "./manualDronePosition.js";
 
 const require = createRequire(import.meta.url);
 const output = join(process.cwd(), "node_modules", ".cache", `tello-panel-test-${process.pid}.cjs`);
@@ -14,10 +15,14 @@ before(async () => {
     stdin: { contents: `
       import React from "react";
       import { renderToStaticMarkup } from "react-dom/server";
-      import { TelloMissionPanel, TelloTelemetry, TelloSafetyStatus } from "./src/drones/TelloMissionPanel.jsx";
+      import { TelloMissionPanel, TelloTelemetry, TelloSafetyStatus, TelloOperationalAlerts, TelloQuickReadings, TelloMapPanel, TelloDroneDistance } from "./src/drones/TelloMissionPanel.jsx";
       export function panel(props) { return renderToStaticMarkup(<TelloMissionPanel {...props}/>); }
       export function telemetry(props) { return renderToStaticMarkup(<TelloTelemetry {...props}/>); }
       export function safety(props) { return renderToStaticMarkup(<TelloSafetyStatus {...props}/>); }
+      export function alerts(props) { return renderToStaticMarkup(<TelloOperationalAlerts {...props}/>); }
+      export function readings(props) { return renderToStaticMarkup(<TelloQuickReadings {...props}/>); }
+      export function mapPanel(props) { return renderToStaticMarkup(<TelloMapPanel {...props}/>); }
+      export function distance(props) { return renderToStaticMarkup(<TelloDroneDistance {...props}/>); }
     `, loader: "jsx", resolveDir: process.cwd() },
     bundle: true, platform: "node", format: "cjs", jsx: "automatic", outfile: output, logLevel: "silent",
     loader: { ".css": "empty" },
@@ -55,7 +60,7 @@ test("console preserves eleven command buttons, diagnostic, telemetry and video 
     assert.match(button, /disabled=""/);
     assert.match(button, /aria-haspopup="dialog"/);
   }
-  for (const text of ["Testar ligação Tello", "Bateria Tello", "Última resposta", "Vídeo do Tello", "stream ao vivo", "A consultar gateway"]) assert.ok(html.includes(text), text);
+  for (const text of ["Testar ligação", "Bateria", "Altitude", "GPS ESP32", "Última resposta", "Vídeo do Tello", "stream ao vivo", "A consultar gateway"]) assert.ok(html.includes(text), text);
   assert.match(html, /tabindex="0"/);
   assert.match(html, /<dialog[^>]*aria-labelledby="[^"]+"[^>]*aria-describedby="[^"]+"/);
   assert.match(html, /Não há emergências ativas na central para selecionar/);
@@ -77,7 +82,16 @@ test("console offers active incident selection and queries weather through the r
   assert.match(html, /39\.550000, -8\.000000/);
   assert.match(html, /Selecionar incidente de destino/);
   assert.match(html, /<span class="lg-field-value">Ana Martins · Queda detetada/);
-  assert.match(html, /Baixa, Lisboa · 38\.73000, -9\.14000/);
+  const selectedLabel = html.match(/<span class="lg-field-value">(.*?)<\/span>/s)[1];
+  assert.match(selectedLabel, /^Ana Martins · Queda detetada · Baixa, Lisboa · \d{2}:\d{2}$/);
+  assert.doesNotMatch(selectedLabel, /2026|38\.73000|-9\.14000/);
+  assert.match(html, /<details class="tello-preflight"><summary>Avaliação pré-voo/);
+  assert.match(html, /38\.730000, -9\.140000/);
+  const mapHeader = html.match(/<section class="tello-map-panel".*?<div class="tello-media-heading">(.*?)<\/div>/s)[1];
+  assert.match(mapHeader, /Última posição conhecida — desatualizado/);
+  const mapFooter = html.match(/<div class="tello-map-footer">(.*?)<\/div>/s)[1];
+  assert.match(mapFooter, /39\.550000, -8\.000000/);
+  assert.doesNotMatch(mapFooter, /badge|desatualizado/);
   assert.match(html, /Técnico responsável<\/dt><dd>Ana Martins/);
   assert.match(html, /A aguardar dados meteorológicos/);
   assert.match(source, /searchable searchLabel="Pesquisar técnico, alerta ou localidade"/);
@@ -86,17 +100,97 @@ test("console offers active incident selection and queries weather through the r
   assert.doesNotMatch(source, /demoDispatchIncidents|Valores mock/);
 });
 
-test("manual controls retain eleven commands in four named groups", () => {
+test("pilot console groups eleven controls into safety, directional pad and vertical movement", () => {
   const html = render({});
-  assert.equal([...html.matchAll(/<fieldset class="tello-command-group"/g)].length, 4);
-  for (const label of ["Voo / ligação", "Deslocação", "Altitude", "Rotação"]) assert.ok(html.includes(`<legend>${label}</legend>`));
-  const altitude = html.match(/<legend>Altitude<\/legend>(.*?)<\/fieldset>/s)[1];
-  assert.match(altitude, /data-tello-action="up"/);
-  assert.match(altitude, /data-tello-action="down"/);
-  const rotation = html.match(/<legend>Rotação<\/legend>(.*?)<\/fieldset>/s)[1];
-  assert.match(rotation, /data-tello-action="ccw_45"/); assert.match(rotation, /data-tello-action="cw_45"/);
-  assert.match(rotation, /Rodar 45 graus à esquerda/); assert.match(rotation, /Rodar 45 graus à direita/);
+  assert.equal([...html.matchAll(/<fieldset class="tello-command-group"/g)].length, 3);
+  for (const label of ["Voo e Segurança", "Deslocação · 30 cm", "Altitude (30 cm) e Rotação"]) assert.ok(html.includes(`<legend>${label}</legend>`));
+  const flight = html.match(/<legend>Voo e Segurança<\/legend>(.*?)<\/fieldset>/s)[1];
+  assert.match(flight, /data-tello-action="takeoff"/);
+  assert.match(flight, /data-tello-action="land"/);
+  assert.match(flight, /data-tello-action="stop"/);
+  assert.doesNotMatch(flight, /Testar ligação/);
+  const direction = html.match(/<legend>Deslocação · 30 cm<\/legend>(.*?)<\/fieldset>/s)[1];
+  for (const label of ["↑ Frente", "← Esquerda", "Direita →", "↓ Trás"]) assert.ok(direction.includes(label));
+  assert.doesNotMatch(direction, /30 cm/);
+  const vertical = html.match(/<legend>Altitude \(30 cm\) e Rotação<\/legend>(.*?)<\/fieldset>/s)[1];
+  assert.ok(vertical.indexOf('data-tello-action="up"') < vertical.indexOf('data-tello-action="down"'));
+  assert.match(vertical, /data-tello-action="ccw_45"/); assert.match(vertical, /data-tello-action="cw_45"/);
+  assert.match(vertical, /Rodar 45 graus à esquerda/); assert.match(vertical, /Rodar 45 graus à direita/);
+  assert.match(html, /popoverTarget="[^"]+"[^>]*aria-label="Atalhos de teclado"/i);
+  assert.match(html, /popover="auto"/);
   assert.match(html, /atalhos enviam imediatamente um movimento/);
+});
+
+test("technical diagnostics are collapsed below flight controls and keep warnings outside the drawer", () => {
+  const html = render({});
+  assert.match(html, /<details class="tello-diagnostics"><summary>Diagnóstico técnico/);
+  assert.ok(html.indexOf('data-tello-action="stop"') < html.indexOf('<details class="tello-diagnostics"'));
+  const diagnostics = html.match(/<details class="tello-diagnostics">(.*?)<\/details>/s)[1];
+  for (const label of ["Gateway", "Handshake SDK", "Estado UDP 8890", "ToF / tempo dos motores / temperatura", "Última resposta", "Keepalive supervisionado"]) assert.ok(diagnostics.includes(label), label);
+  assert.doesNotMatch(diagnostics, /Resultado incerto|Os movimentos ficam bloqueados/);
+  assert.ok(html.indexOf('class="tello-alert-banner"') < html.indexOf('class="tello-mission-grid"'));
+  assert.doesNotMatch(html, /sem leitura — sem leitura recente/);
+});
+
+test("operational banner prioritizes TELLO_BIND errors and preserves disabled, stale and uncertain states", () => {
+  const { alerts } = require(output);
+  const error = "TELLO_BIND=192.168.10.2 não pertence a uma interface IPv4 ativa deste PC";
+  const availability = { fresh: true, connected: false };
+  const html = alerts({ view: { error, status: { lastError: error, flightEnabled: true } }, availability });
+  assert.equal(html.split(error).length - 1, 1);
+  assert.match(html, /role="alert"/);
+  assert.doesNotMatch(html, /Testa a ligação|Tello não confirmado/);
+  assert.match(alerts({ view: { status: { flightEnabled: true } }, availability }), /Testa a ligação antes de comandar/);
+  assert.match(alerts({ view: { phase: "stale" }, availability: { fresh: false } }), /Estado do gateway desatualizado ou indisponível/);
+  assert.match(alerts({ view: { status: { enabled: false, disabledReason: "Gateway desligado" } }, availability }), /Gateway desligado/);
+  assert.match(alerts({ view: { status: { flightEnabled: false } }, availability }), /comandos físicos estão bloqueados/);
+  assert.match(alerts({ view: { status: { uncertain: true } }, availability }), /Resultado incerto/);
+  assert.match(alerts({ view: {}, availability, videoStatus: { lastError: "Stream indisponível" } }), /Vídeo: Stream indisponível/);
+});
+
+test("quick readings label stale battery and relative altitude without claiming a current ESP32 fix", () => {
+  const { readings } = require(output);
+  const html = readings({ status: { batteryPercent: 70, telemetry: { h: 125 } }, fresh: false, gps: { position: {}, fresh: false } });
+  assert.match(html, /70% · última leitura/);
+  assert.match(html, /1\.25 m · última leitura/);
+  assert.match(html, /Desatualizado/);
+  const empty = readings({ gps: {} });
+  assert.match(empty, /Sem leitura/); assert.match(empty, /Sem posição válida/);
+});
+
+test("map selection is available for stale or missing GPS and clearly labels a manual position throughout the console", () => {
+  const { mapPanel, readings, distance } = require(output);
+  const hardware = { position: { latitude: 38.73, longitude: -9.14 }, fresh: false };
+  const start = reduceManualDronePosition(initialManualDronePosition, { type: "start", gpsFresh: false });
+  const selecting = mapPanel({ gps: manualDroneGpsView(hardware, start) });
+  assert.match(selecting, /data-selecting="true"/);
+  assert.match(selecting, /Clica no mapa para definir a posição manual do drone/);
+  assert.match(selecting, /Cancelar/);
+  assert.match(mapPanel({ gps: manualDroneGpsView({ position: null, fresh: false }, initialManualDronePosition) }), /Definir posição/);
+  const selected = reduceManualDronePosition(start, { type: "select", position: { latitude: 39.55, longitude: -8 }, gpsFresh: false });
+  const gps = manualDroneGpsView(hardware, selected);
+  const map = mapPanel({ gps });
+  assert.match(map, /class="badge work-badge-warning" role="status">GPS manual/);
+  assert.match(map, /39\.550000, -8\.000000/);
+  assert.match(map, /Alterar posição/); assert.match(map, /Limpar/);
+  assert.match(map, /Não confirma o estado físico de voo/);
+  assert.doesNotMatch(map, /data-selecting="true"|Última posição conhecida/);
+  assert.match(readings({ gps }), /class="tello-gps-manual">GPS manual/);
+  const target = { latitude: 39.55, longitude: -8 };
+  assert.match(distance({ gps, target }), /cerca de 0\.0 km em linha reta · GPS manual/);
+  assert.doesNotMatch(distance({ gps, target }), /desatualizado/);
+
+  const clear = reduceManualDronePosition(selected, { type: "clear" });
+  const restored = manualDroneGpsView(hardware, clear);
+  assert.match(mapPanel({ gps: restored }), /38\.730000, -9\.140000/);
+  assert.doesNotMatch(mapPanel({ gps: restored }), /GPS manual|Alterar posição|Limpar/);
+  assert.match(distance({ gps: restored, target }), /última posição conhecida, GPS desatualizado/);
+
+  const fresh = manualDroneGpsView({ ...hardware, fresh: true }, selected);
+  assert.match(mapPanel({ gps: fresh }), />GPS atual/);
+  assert.doesNotMatch(mapPanel({ gps: fresh }), /GPS manual|Definir posição|Alterar posição|Limpar/);
+  assert.match(readings({ gps: fresh }), />Atual/);
+  assert.doesNotMatch(distance({ gps: fresh, target }), /GPS manual|desatualizado/);
 });
 
 test("video and router controls use protected API routes and accessible confirmation without native confirm", () => {
@@ -117,7 +211,7 @@ test("uncertainty and supervised keepalive are visible without claiming confirme
   const html = safety({ status: { uncertain: true, lastCommand: { state: "uncertain", action: "takeoff" },
     keepalive: { active: false, lastSentAt: 10000, reason: "Sem operador recente" } } });
   assert.match(html, /role="alert"/); assert.match(html, /Resultado incerto \(uncertain\)/);
-  assert.match(html, /Testar ligação Tello antes de novos movimentos/);
+  assert.match(html, /Testar ligação antes de novos movimentos/);
   assert.match(html, /Aterrar continuam disponíveis/);
   assert.match(html, /Keepalive supervisionado: suspenso/); assert.match(html, /Sem operador recente/);
   assert.match(safety({ status: { keepalive: { active: true } } }), /Keepalive supervisionado: ativo/);
@@ -125,6 +219,7 @@ test("uncertainty and supervised keepalive are visible without claiming confirme
   assert.match(evidence, /altura 25 cm/); assert.match(evidence, /ToF 32 cm/);
   assert.match(evidence, /não confirmam o ACK nem removem a quarentena/);
   assert.doesNotMatch(safety({ status: { uncertain: false, lastCommand: { state: "uncertain", resolvedAt: 20000 } } }), /role="alert"/);
+  assert.match(safety({ status: { keepalive: { reason: "sem incerteza ou erro" } } }), /sem incerteza ou erro · Último envio: Não disponível\./);
 });
 
 test("recovery has accessible quick confirmation and the movement modal closes before awaiting transport", () => {

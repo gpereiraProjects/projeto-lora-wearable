@@ -1,0 +1,40 @@
+"""Renderiza o relatorio Markdown dos resultados existentes; nao treina modelos."""
+import json
+from pathlib import Path
+p=Path(__file__).resolve().parent
+r=json.loads((p/'resultado/resultados.json').read_text(encoding='utf-8-sig'))
+lines=['# Experiência offline — Passo 2C','',
+'Os modelos e resultados são experimentais. O firmware C++ e o modelo anterior não foram substituídos. O holdout P3 e `daily_continuous` não são usados em nenhum treino, validação interna ou LOPO; a avaliação LOPO usa apenas o conjunto de desenvolvimento. Todas as divisões são por ficheiro. O baseline já foi treinado nas gravações antigas de P1 e P2: os resultados baseline para essas pessoas são **dentro da amostra**, não LOPO independente. Confirme se os identificadores correspondem a três pessoas distintas.','',
+'**Etiquetas e limites:** cada ficheiro `fall` conta como uma queda e qualquer alerta nesse ficheiro como deteção. Não existem anotações de eventos suficientes para medir recall por evento ou latência. As taxas por hora usam durações dos ficheiros negativos e cooldown reiniciado por ficheiro; não simulam o gestor de eventos, o fallback, alertas cardíacos, nem condições reais de utilização.','',
+'## Casos iniciais','']
+d=r['diagnostic'];f=d['failed_fall'];a=d['daily_ax']
+lines += [f"- `{f['file']}`: duração {f['duration_s']:.3f} s, pico {f['peak_g']:.3f} g na amostra {f['peak_index_recording']} ({f['peak_time_from_start_s']:.3f} s); mínimo pré-pico {f['min_pre_peak_g']:.3f} g. Score máximo baseline {f['baseline_max_score']:.3f} em {f['baseline_windows']} janelas; {f['baseline_peak_gated_windows']} com pico ≥2 g e nenhuma com score ≥0,8.",f"- Média das primeiras 40 amostras tem norma {f['start_mean_norm_g']:.3f} g; a das últimas, {f['end_mean_norm_g']:.3f} g. O ângulo matemático entre as médias é {f['start_end_angle_deg']:.1f}°, mas a primeira média não está próxima de 1 g, pelo que não comprova orientação estática inicial.",f"- `daily_continuous`: {a['pct_near_zero']:.2f}% das amostras têm |ax|≤0,2 g e {a['pct_near_pos1']:.2f}% têm 0,8≤ax≤1,2 g. Sem anotações, estes dados não distinguem tempo pousado de montagem diferente.",'',
+'## Protocolo','','- 85 gravações antigas: conversão nominal→medida; v2: valores já calibrados, sem reconversão. Classes conhecidas explicitamente; dados v2 são verificados quanto à validade, tempo, sequência e metadados.','- Três gravações com menos de 200 amostras foram excluídas:']
+lines += [f"  - `{x['file']}` — {x['samples']} amostras." for x in r['inputs']['excluded']]
+lines += ['- Divisão com semente 42: cerca de 30% dos ficheiros episódicos de P3 por classe para holdout; restante P3 e as gravações antigas no desenvolvimento. O bloco diário é exclusivamente teste.', '- Dentro de cada treino, validação interna com `StratifiedGroupKFold` de 3 folds por ficheiro. Limiar escolhido por regra 1 ou 2, entre 0,5/0,6/0,7/0,8/0,9, minimizando a soma da proporção de ficheiros de queda sem deteção e de negativos com alerta; empates escolhem o limiar maior. Não é uma otimização direta de falsos alarmes/hora.', '- Modelos retreinados: 60 árvores, profundidade máxima 10, folhas mínimas 3, pesos equilibrados; até 40 janelas negativas por ficheiro, distribuídas uniformemente. A variante física treina apenas candidatos com pico ≥2 g e índice entre 25 e 145; a mesma guarda é aplicada na decisão.', '- Intervalos das features físicas são inclusivos. Cosseno é 0 quando uma média vetorial tem norma inferior a 1e-6 g. Uma regra de duas janelas exige janelas positivas adjacentes a 250 ms; após cada alerta, o contador reinicia e há cooldown de 5 s por ficheiro.', '', '## Holdout por ficheiro e diário', '', '| Modelo / confirmação | Limiar | Quedas detetadas | table_place | table_rest | lie_down | sit_hard | wear_handle | Daily | FA/h holdout episódico | FA/h daily | Score table_rest mediana / máximo |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|']
+for model in ('baseline','V1','V2'):
+ for c in (1,2):
+  k=f'{model}_{c}';v=r['holdout'][k];day=r['daily'][k];cls=v['classes'];fall=cls['fall'];rest=cls['table_rest']; get=lambda n: cls.get(n,{}).get('alerts',0)
+  lines.append(f"| {model} / {c} | {v['threshold']:.2f} | {fall['detected_files']}/{fall['files']} | {get('table_place')} | {get('table_rest')} | {get('lie_down')} | {get('sit_hard')} | {get('wear_handle')} | {day['negative_alerts']} | {v['false_alerts_per_hour']:.2f} | {day['false_alerts_per_hour']:.2f} | {rest['score_median']:.3f} / {rest['score_max']:.3f} |")
+lines += ['', 'Os valores por classe são números de alertas, não de janelas. Holdout episódico: 4 ficheiros de queda e 28 negativos, com cerca de 200 s negativos. Diário: um ficheiro negativo de cerca de 481 s. As regras com limiares diferentes foram afinadas separadamente, pelo que a diferença entre 1 e 2 janelas não mede só o efeito da confirmação. Os scores `table_rest` incluem janelas fora da guarda de pico; representam a saída bruta do modelo.', '', '## LOPO por pessoa — somente desenvolvimento', '', '| Pessoa em teste | Baseline 1 / 2 | V1 1 / 2 | V2 1 / 2 |', '|---|---:|---:|---:|']
+for person in ('P1','P2','P3'):
+ cells=[]
+ for model in ('baseline','V1','V2'):
+  a=r['lopo'][person][f'{model}_1']['classes']['fall'];b=r['lopo'][person][f'{model}_2']['classes']['fall'];cells.append(f"{a['detected_files']}/{a['files']} / {b['detected_files']}/{b['files']}")
+ lines.append('| '+person+' | '+' | '.join(cells)+' |')
+lines += ['', 'LOPO dos modelos V1/V2 usa limiar escolhido em validação interna exclusivamente nos participantes de treino desse fold. As métricas da baseline para P1/P2 não são independentes, pois essas gravações participaram no treino do modelo fixo.', '', '## Top 10 da variante física', '', '| Feature | Importância |', '|---|---:|']
+for q in r['feature_importance']['V2']['ranked'][:10]:lines.append(f"| `{q['feature']}` | {q['importance']*100:.2f}% |")
+lines += ['', 'Importâncias são as importâncias internas da floresta ajustada ao conjunto de desenvolvimento; não indicam causalidade nem desempenho independente.', '', '## Erros por ficheiro no holdout episódico', '', 'A linha indica a primeira janela que originou alerta. Na queda perdida, indica a janela candidata de maior score; para a regra de duas janelas uma janela individual acima do limiar não significa confirmação.', '', '| Modelo / confirmação | Tipo | Ficheiro | Pico, g | Score | Índice pico |', '|---|---|---|---:|---:|---:|']
+for model in ('baseline','V1','V2'):
+ for c in (1,2):
+  k=f'{model}_{c}';v=r['holdout'][k]
+  for typ,items in [('Falso positivo',v['false_positives']),('Queda não detetada',v['missed_falls'])]:
+   for e in items:lines.append(f"| {model} / {c} | {typ} | `{e['file']}` | {e['peak_g']:.3f} | {e['score']:.3f} | {e['peak_idx']} |")
+lines += ['', '## Alertas no diário reservado', '', 'O único ficheiro é `daily_continuous__P3__20261212_185604.csv`. O detalhe é a primeira janela que originou alerta; a coluna alertas inclui todos os alertas simulados no ficheiro.', '', '| Modelo / confirmação | Alertas | Pico, g | Score | Índice pico |', '|---|---:|---:|---:|---:|']
+for model in ('baseline','V1','V2'):
+ for c in (1,2):
+  k=f'{model}_{c}';items=r['daily'][k]['false_positives']
+  for e in items:lines.append(f"| {model} / {c} | {e['alerts']} | {e['peak_g']:.3f} | {e['score']:.3f} | {e['peak_idx']} |")
+lines += ['', 'Os detalhes por ficheiro, as grelhas de validação, os hashes dos dados e todos os folds estão em `resultado/resultados.json`. O ficheiro contém identificadores de participantes.', '', '## Conclusão', '', 'A variante física com duas janelas não produziu alertas nos 200 s negativos episódicos de holdout, mas perdeu 1/4 quedas e produziu 4 alertas no diário. Na avaliação por pessoa, quando P3 ficou fora do treino, detetou apenas 1/11 ficheiros de queda de desenvolvimento com cada regra. Não há evidência suficiente para integrar esta variante no wearable. As taxas e diferenças são muito incertas, dada a curta duração e a divisão limitada.']
+(p/'RELATORIO.md').write_text('\n'.join(lines)+'\n',encoding='utf-8')
+print('Relatorio escrito:',p/'RELATORIO.md')

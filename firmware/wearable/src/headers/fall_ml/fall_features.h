@@ -1,82 +1,46 @@
-// Cálculo das 19 features. Tem de ser IGUAL a features() do fall_detector.py
+// Features V2.1a: 200 amostras XYZ em g, 100 Hz.
 #pragma once
 #include <math.h>
 #include <stdint.h>
-
-#define FS 100                // Hz
-#define WIN 200               // janela de 2 s
-#define N_FEATURES 19
-#define FALL_PEAK_G 2.0f      // pico mínimo para correr o modelo
-
-// w: WIN amostras [x,y,z] em g, da mais antiga para a mais recente
-// f: vetor de saída com N_FEATURES valores
-static inline void computeFeatures(const float (*w)[3], float *f) {
-  float mag[WIN];
-  float sumMag = 0, mn = 1e9f, mx = -1e9f;
-  float mean3[3] = {0, 0, 0};
-  int peak = 0;
-
-  for (int i = 0; i < WIN; i++) {
-    float x = w[i][0], y = w[i][1], z = w[i][2];
-    float m = sqrtf(x * x + y * y + z * z);
-    mag[i] = m;
-    sumMag += m;
-    if (m > mx) { mx = m; peak = i; }   // primeira ocorrência, como np.argmax
-    if (m < mn) mn = m;
-    mean3[0] += x; mean3[1] += y; mean3[2] += z;
+#define FS 100
+#define WIN 200
+#define N_FEATURES 18
+#define FALL_PEAK_G 2.0f
+static inline float vecStd(const float (*w)[3], int begin, int end) {
+  float mean[3]={}; const int n=end-begin;
+  for(int i=begin;i<end;++i) for(int j=0;j<3;++j) mean[j]+=w[i][j];
+  for(int j=0;j<3;++j) mean[j]/=n;
+  float sum=0;
+  for(int i=begin;i<end;++i) for(int j=0;j<3;++j) {const float d=w[i][j]-mean[j];sum+=d*d;}
+  return sqrtf(sum/n);
+}
+static inline int computeFeatures(const float (*w)[3], float *f) {
+  float mag[WIN], sum=0, mn=1e30f,mx=-1; int p=0;
+  float first[3]={},last[3]={};
+  for(int i=0;i<WIN;++i) {
+    float m=sqrtf(w[i][0]*w[i][0]+w[i][1]*w[i][1]+w[i][2]*w[i][2]);
+    mag[i]=m;sum+=m;if(m>mx){mx=m;p=i;}if(m<mn)mn=m;
+    for(int k=0;k<3;++k){if(i<35)first[k]+=w[i][k];if(i>=165)last[k]+=w[i][k];}
   }
-  float meanMag = sumMag / WIN;
-  for (int k = 0; k < 3; k++) mean3[k] /= WIN;
-
-  // desvios-padrão (populacionais, como np.std)
-  float varMag = 0, var3[3] = {0, 0, 0};
-  for (int i = 0; i < WIN; i++) {
-    float d = mag[i] - meanMag;
-    varMag += d * d;
-    for (int k = 0; k < 3; k++) {
-      float dk = w[i][k] - mean3[k];
-      var3[k] += dk * dk;
-    }
+  for(int k=0;k<3;++k){first[k]/=35;last[k]/=35;}
+  const float a=sqrtf(first[0]*first[0]+first[1]*first[1]+first[2]*first[2]);
+  const float b=sqrtf(last[0]*last[0]+last[1]*last[1]+last[2]*last[2]);
+  float c=(a<1e-6f || b<1e-6f)?0:(first[0]*last[0]+first[1]*last[1]+first[2]*last[2])/(a*b);
+  c=fmaxf(-1,fminf(1,c));
+  float mean=sum/WIN,var=0,jmax=0,jsum=0,premin=1e30f,energy=0,postsum=0;int ff=0,width=0;
+  int before=p-50;if(before<0)before=0;int beforeend=p-10;if(beforeend<1)beforeend=1;
+  int region=p-15;if(region<0)region=0;int regionend=p+15;if(regionend>=WIN)regionend=WIN-1;
+  int after=p+25;if(after>=WIN)after=WIN-1;int ffstart=p-40;if(ffstart<0)ffstart=0;
+  for(int i=0;i<WIN;++i){
+    float d=mag[i]-mean;var+=d*d;
+    if(i<=p && mag[i]<premin)premin=mag[i];
+    if(i>=ffstart && i<=p && mag[i]<0.65f)++ff;
+    if(i>=region && i<=regionend){if(mag[i]>=1.6f)++width;float e=mag[i]-1;energy+=e*e;}
+    if(i>=after)postsum+=mag[i];
+    if(i){float j=fabsf(mag[i]-mag[i-1])*100;if(j>jmax)jmax=j;jsum+=j;}
   }
-  float stdMag = sqrtf(varMag / WIN);
-
-  // mínimo antes do pico (inclui o pico)
-  float beforeMin = 1e9f;
-  for (int i = 0; i <= peak; i++) if (mag[i] < beforeMin) beforeMin = mag[i];
-
-  // jerk
-  float jerkMax = 0, jerkSum = 0;
-  for (int i = 0; i < WIN - 1; i++) {
-    float j = fabsf(mag[i + 1] - mag[i]) * FS;
-    if (j > jerkMax) jerkMax = j;
-    jerkSum += j;
-  }
-  float jerkMean = jerkSum / (WIN - 1);
-
-  // depois do pico (a partir de peak + FS/4)
-  int start = peak + FS / 4;
-  if (start > WIN - 1) start = WIN - 1;
-  int nAfter = WIN - start;
-  float afterMean = 0, postStd = 0;
-  for (int i = start; i < WIN; i++) afterMean += mag[i];
-  afterMean /= nAfter;
-  if (nAfter > 5) {
-    float v = 0;
-    for (int i = start; i < WIN; i++) { float d = mag[i] - afterMean; v += d * d; }
-    postStd = sqrtf(v / nAfter);
-  }
-
-  // orientação no fim da janela (últimos FS/2 = 50 amostras)
-  float last3[3] = {0, 0, 0};
-  for (int i = WIN - FS / 2; i < WIN; i++)
-    for (int k = 0; k < 3; k++) last3[k] += w[i][k];
-  for (int k = 0; k < 3; k++) last3[k] /= (FS / 2);
-
-  f[0] = meanMag;  f[1] = stdMag;  f[2] = mx;  f[3] = mn;  f[4] = mx - mn;
-  f[5] = beforeMin;
-  f[6] = jerkMax;  f[7] = jerkMean;
-  f[8] = postStd;  f[9] = afterMean;
-  f[10] = mean3[0]; f[11] = mean3[1]; f[12] = mean3[2];
-  f[13] = sqrtf(var3[0] / WIN); f[14] = sqrtf(var3[1] / WIN); f[15] = sqrtf(var3[2] / WIN);
-  f[16] = last3[0]; f[17] = last3[1]; f[18] = last3[2];
+  f[0]=mean;f[1]=sqrtf(var/WIN);f[2]=mx;f[3]=mn;f[4]=mx-mn;f[5]=premin;f[6]=jmax;f[7]=jsum/(WIN-1);
+  f[8]=c;f[9]=a;f[10]=b;f[11]=(float)ff;f[12]=(float)width;f[13]=energy/(regionend-region+1);
+  f[14]=vecStd(w,0,WIN);f[15]=vecStd(w,before,beforeend+1);f[16]=vecStd(w,after,WIN);f[17]=postsum/(WIN-after);
+  return p;
 }

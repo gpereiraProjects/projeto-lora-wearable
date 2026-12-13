@@ -19,6 +19,9 @@ alignas(portBYTE_ALIGNMENT) StackType_t pilha[configuracao::PILHA_FALL_ML_BYTES 
 TaskHandle_t referenciaTarefa = nullptr;
 fall_ml::Janela janela;
 fall_ml::Diagnostico estado;
+#if GUARDIAN_FALL_ML_TRACE
+fall_ml::TraceJanela trace;
+#endif
 portMUX_TYPE travaEstado = portMUX_INITIALIZER_UNLOCKED;
 // Protegidos pelo mesmo portMUX do snapshot. O toolchain Xtensa nao garante
 // std::atomic<uint32_t> lock-free; nao chamar libatomic dentro de spinlocks.
@@ -76,14 +79,24 @@ void tarefa(void*) {
     const bool valido = janela.avaliar(resultado);
     const uint32_t duracao = micros() - inicio;  // inclui preempcoes
     const uint64_t instantePublicacao = (uint64_t)esp_timer_get_time();
+    const uint32_t idadeAmostra = (uint32_t)instantePublicacao - resultado.instanteUs;
+    const bool fresco = valido && idadeAmostra <= configuracao::IDADE_MAXIMA_RESULTADO_ML_US;
+    if (!fresco) janela.reiniciar();
     portENTER_CRITICAL(&travaEstado);
     if (atual == geracao && ativo) {
       estado.amostrasJanela = janela.tamanho();
       estado.reiniciosJanela = janela.reinicios();
       estado.tempoUltimoUs = duracao;
       if (duracao > estado.tempoMaximoUs) estado.tempoMaximoUs = duracao;
-      const uint32_t idadeAmostra = (uint32_t)instantePublicacao - resultado.instanteUs;
-      estado.valido = valido && idadeAmostra <= configuracao::IDADE_MAXIMA_RESULTADO_ML_US;
+      estado.valido = fresco;
+#if GUARDIAN_FALL_ML_TRACE
+      // Avaliacoes sem features (janela temporal invalida) nao sao eventos.
+      if (valido && (resultado.picoG >= 1.8f || resultado.probabilidade >= 0.5f)) {
+        trace.resultado = resultado;
+        trace.valido = estado.valido;
+        if (trace.eventos != UINT32_MAX) ++trace.eventos;
+      }
+#endif
       if (estado.valido) {
         ++estado.avaliacoes;
         if (resultado.positivo) ++estado.positivos;
@@ -101,6 +114,15 @@ void tarefa(void*) {
 }  // namespace
 
 namespace fall_ml {
+#if GUARDIAN_FALL_ML_TRACE
+bool consumirTrace(TraceJanela& destino) {
+  portENTER_CRITICAL(&travaEstado);
+  const bool pendente = trace.eventos != 0;
+  if (pendente) { destino = trace; trace.eventos = 0; }
+  portEXIT_CRITICAL(&travaEstado);
+  return pendente;
+}
+#endif
 bool iniciar() {
   if (referenciaTarefa) return true;
   fila = xQueueCreateStatic(CAPACIDADE_FILA, sizeof(Entrada), memoriaFila, &controleFila);

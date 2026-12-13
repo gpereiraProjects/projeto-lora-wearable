@@ -1,0 +1,30 @@
+{
+  "windows": 7627,
+  "records": 199,
+  "max_abs_features": 1.239776611328125e-05,
+  "per_feature": {
+    "mag_mean": 1.1920928955078125e-06,
+    "mag_std": 4.172325134277344e-07,
+    "mag_max": 0.0,
+    "mag_min": 0.0,
+    "mag_range": 0.0,
+    "min_pre_peak": 0.0,
+    "max_jerk": 0.0,
+    "mean_jerk": 1.239776611328125e-05,
+    "cos_angle_static": 3.5762786865234375e-07,
+    "pre_static_norm": 1.1920928955078125e-07,
+    "post_static_norm": 1.1920928955078125e-07,
+    "freefall_samples": 0.0,
+    "impact_width": 0.0,
+    "impact_energy": 1.430511474609375e-06,
+    "vec_std_total": 3.159046173095703e-06,
+    "pre_vec_std": 3.5762786865234375e-07,
+    "post_vec_std": 5.960464477539062e-07,
+    "post_mag_mean": 1.0728836059570312e-06
+  },
+  "max_abs_score": 1.1020236567738095e-07,
+  "peak_idx_mismatches": 0,
+  "window_decision_mismatches": 0,
+  "confirmation_mismatches": 0,
+  "score_diff_windows_above_1e-5": 0
+}

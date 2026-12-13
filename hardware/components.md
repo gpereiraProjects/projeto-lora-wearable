@@ -12,7 +12,7 @@ Esta secção reúne os componentes da montagem e o estado dos ensaios isolados.
 | **Localização:** módulo GPS NEO-M8N | 1 | Fix isolado confirmado em 25 de novembro. Falta observá-lo num uplink do wearable com os sensores físicos. |
 | **Interface:** botão momentâneo | 1 | Três cliques para SOS e pressão de 2 s para cancelar uma suspeita, confirmados em bancada a 24 de novembro. Uma emergência ativa requer reposição pelo operador. |
 | **Aviso local:** piezo | 1 | Aviso intermitente e SOS em Morse confirmados em bancada. O grupo escolheu o piezo como aviso complementar. Referência, acionamento e audibilidade na caixa por confirmar. |
-| **Alimentação:** powerbank USB ou Li-Po 3,7 V / 4200 mAh | 1 | Alternativas por ensaiar. Confirmar proteção da Li-Po, conector, polaridade e autonomia; a LoRa32 V1.3 não inclui BMS. |
+| **Alimentação:** powerbank USB | 1 | Alternativas por ensaiar. Confirmar proteção da Li-Po, conector, polaridade e autonomia; a LoRa32 V1.3 não inclui BMS. |
 
 ## Equipamento Externo
 

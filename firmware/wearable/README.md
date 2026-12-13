@@ -1,11 +1,13 @@
 # Firmware do LoRa Guardian
 
-## Modelo de queda em modo sombra
+## Modelo de queda V2.1a em modo ativo experimental
 
-Modelo treinado com os ensaios de 9 de dezembro de 2026; `GUARDIAN_FALL_ML_MODE=1` por omissão.
-O ML recebe as mesmas amostras ADXL335 usadas pela heurística, calcula 19 features
+Modelo experimental V2.1a; configuração atual `GUARDIAN_FALL_ML_MODE 2` e `GUARDIAN_FALL_ML_TRACE 0`.
+O ML recebe as mesmas amostras ADXL335 usadas pela heurística, calcula 18 features
 e executa as 60 árvores treinadas a cada 25 amostras, após reunir 200 amostras válidas
-a 100 Hz. Só a heurística atual inicia alarmes em modo sombra. ECG, cancelamento,
+a 100 Hz. Exige pico >=2 g, índice 55–140, score >=0,5 e duas janelas positivas
+consecutivas. Leituras fora de 100–3200 mV são rejeitadas antes do ML e da heurística.
+No modo ativo, uma decisão ML válida pode iniciar a suspeita; se o ML estiver indisponível, inválido ou expirado, aplica-se o fallback heurístico. No modo sombra opcional, só a heurística inicia alarmes. ECG, cancelamento,
 persistência, OLED e contrato LoRaWAN permanecem nos caminhos existentes.
 
 | Flag de compilação | Comportamento |
@@ -13,6 +15,10 @@ persistência, OLED e contrato LoRaWAN permanecem nos caminhos existentes.
 | `GUARDIAN_FALL_ML_MODE=0` | ML desativado; sem tarefa, fila ou buffers ML |
 | `GUARDIAN_FALL_ML_MODE=1` | Sombra: score só no diagnóstico série |
 | `GUARDIAN_FALL_ML_MODE=2` | Experimental: decisão ML válida; fallback para a heurística se indisponível, inválida ou expirada |
+
+O trace detalhado está desativado (`GUARDIAN_FALL_ML_TRACE 0`). O Monitor Série usa 115200 baud. O modo ativo experimental está selecionado (`GUARDIAN_FALL_ML_MODE 2`), com fallback heurístico; a reorganização de pastas não altera estas definições nem os headers do modelo.
+
+O pipeline e a calibração estão em [firmware/ml](../ml/README.md). A reprodução exige os datasets locais completos, incluindo logs, e as dependências de [requirements.txt](../ml/requirements.txt).
 
 O modo 2 está disponível para ensaios, mas não foi validado com um dataset representativo.
 Nenhum score é acrescentado ao payload de 24 bytes. A linha `ml` do
@@ -43,7 +49,7 @@ Estado: Fases 1 e 2 implementadas em 6 de dezembro de 2026. A validacao nativa n
 
 ## Compilar e selecionar o perfil
 
-Abrir `wearable.ino`, selecionar ESP32 Dev Module e instalar Arduino-ESP32, RadioLib **8.0.0**, TinyGPSPlus, Adafruit GFX e SSD1306. A configuracao local inspecionada usa Arduino-ESP32 3.3.12 / ESP-IDF 5.5.5, dois nucleos e tick de 1 ms. As pilhas FreeRTOS abaixo sao em **bytes**. Criar as credenciais locais em `src/headers/credentials.h`; nao publicar chaves nem apagar a NVS.
+Abrir `wearable.ino`, selecionar ESP32 Dev Module e instalar Arduino-ESP32, RadioLib **8.0.0**, TinyGPSPlus, Adafruit GFX e SSD1306. A configuracao local inspecionada usa Arduino-ESP32 3.3.12 / ESP-IDF 5.5.5, dois nucleos e tick de 1 ms. As pilhas FreeRTOS abaixo sao em **bytes**. Copiar `src/headers/credentials.example.h` para `src/headers/credentials.h` e preencher apenas localmente; nao publicar chaves nem apagar a NVS.
 
 | Perfil em config.h | Heartbeat solicitado | Orcamento aplicado |
 | --- | ---: | --- |
@@ -119,7 +125,7 @@ Na raiz do repositorio:
 
 ```powershell
 node firmware/wearable/js/test_formatter.js
-& firmware/wearable/tests/run_host_tests.ps1 -Compiler 'C:\msys64\ucrt64\bin\g++.exe'
+& firmware/wearable/tests/run_host_tests.ps1 -Compiler g++
 ```
 
 As suites usam codigo real de eventos, buzzer, encoder, radio, ECG, ADXL, OLED e GPS/TinyGPS++, com FreeRTOS/perifericos/NVS simulados. Cobrem a Fase 1, referencias zero, reset tipo 5, reboot/falhas NVS/ADC, prioridades, perfis, airtime/gate, falta de ACK, perda de sessao, jitter, snapshot/I2C, contadores ECG, limpeza e rollover. O formatter le o schema real do backend, sem o alterar. Requer dependencias Node do backend, g++, TinyGPSPlus e RadioLib 8.0.0 instalados no Arduino. Testes nao provam concorrencia SMP, temporizacao RF ou consumo.

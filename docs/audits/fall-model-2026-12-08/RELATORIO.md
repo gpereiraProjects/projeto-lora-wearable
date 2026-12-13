@@ -1,5 +1,7 @@
 # Auditoria do modelo de deteção de quedas — LoRa Guardian
 
+> Registo histórico de 8 de dezembro de 2026. A árvore de ML foi posteriormente consolidada em `firmware/ml/`; os nomes, hashes e métricas do inventário abaixo descrevem os inputs dessa data. Para o estado atual, consultar o [guia ML](../../../firmware/ml/README.md). O utilitário `audit.py` foi adaptado à hierarquia atual e permite indicar dados/modelo/header por CLI; uma nova execução não reproduz automaticamente os inputs históricos.
+
 Data: 8 de dezembro de 2026. Firmware de referência: branch `main`, commit `85224b527b4a12b618d4c0402a6a973286dd0d73`. A pasta do modelo estava por adicionar ao Git. Não se alterou o modelo recebido nem o firmware de produção.
 
 ## 1. Decisão técnica

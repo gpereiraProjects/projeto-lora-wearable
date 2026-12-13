@@ -31,6 +31,16 @@ test("configuration is read at call time and scopes do not require unrelated cre
   assert.equal(gpsConfig({}).tokenHash, undefined);
 });
 
+test("development placeholders and Compose password overrides retain explicit database precedence", () => {
+  assert.equal(storageConfig({}).demoPassword, "CHANGE_ME_DEV_ONLY");
+  assert.equal(storageConfig({ DEMO_PASSWORD: "fixture-only" }).demoPassword, "fixture-only");
+  const generated = new URL(storageConfig({ POSTGRES_PASSWORD: "fixture /@" }).databaseUrl);
+  assert.equal(decodeURIComponent(generated.password), "fixture /@");
+  assert.equal(storageConfig({ POSTGRES_PASSWORD: "fixture /@" }).postgresTestUrl, generated.href);
+  const explicit = "postgres://fixture:fixture@localhost/fixture";
+  assert.equal(storageConfig({ DATABASE_URL: explicit, POSTGRES_PASSWORD: "unused" }).databaseUrl, explicit);
+});
+
 test("invalid safety flags, ports, storage and radius fail with variable names only", () => {
   const sentinel = "test-secret-never-echo";
   for (const [read, env, name] of [

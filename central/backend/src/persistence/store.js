@@ -1,4 +1,4 @@
-import { DEFAULTS, storageConfig } from "../config.js";
+import { storageConfig } from "../config.js";
 import pg from "pg";
 import { readFile } from "node:fs/promises";
 
@@ -24,7 +24,7 @@ export class Store {
       ? null
       : new pg.Pool({
           connectionString: storageConfig().dockerOverride && !configuredDockerDatabase()
-            ? dockerDatabaseUrl
+            ? storageConfig({ POSTGRES_PASSWORD: process.env.POSTGRES_PASSWORD }).databaseUrl
             : storageConfig().databaseUrl,
           connectionTimeoutMillis: 5000,
         });

@@ -23,6 +23,16 @@ struct Diagnostico {
   bool positivo = false;
 };
 
+#if GUARDIAN_FALL_ML_TRACE && GUARDIAN_FALL_ML_MODE != 0
+struct TraceJanela {
+  ResultadoJanela resultado;
+  bool valido = false;
+  uint32_t eventos = 0; // capturas acumuladas desde o ultimo consumo
+};
+// Consumo atomico do snapshot mais recente; eventos>1 indica sobrescritas.
+bool consumirTrace(TraceJanela& destino);
+#endif
+
 bool iniciar();
 // API de tarefa, nunca ISR. Sem esperas e sem alocacoes por amostra.
 void submeter(const Amostra& amostra);

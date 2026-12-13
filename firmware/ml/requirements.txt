@@ -1,0 +1,7 @@
+# Python 3.12. Treino/paridade: ambiente guardian-fall-audit-venv.
+# Recolha: pyserial instalado no Python 3.12 local.
+numpy==2.5.5
+scipy==1.18.1
+scikit-learn==1.9.1
+joblib==1.6.0
+pyserial==3.5
