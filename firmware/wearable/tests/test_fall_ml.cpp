@@ -9,7 +9,7 @@
 
 #if GUARDIAN_FALL_ML_MODE != 0
 #include "fixtures/fall_ml_golden.h"
-static float golden[200][3];
+static float golden[225][3];
 static fall_ml::Janela motor;
 
 static void carregar(const char* caminho) {
@@ -20,21 +20,38 @@ static void carregar(const char* caminho) {
   for (auto& amostra : golden) {
     assert(bool(std::getline(in, linha)));
     assert(std::sscanf(linha.c_str(), "%f,%f,%f", &amostra[0], &amostra[1], &amostra[2]) == 3);
-    amostra[0] -= 0.5f; // Transformacao fixa do vetor de referencia, exercita decisao positiva.
   }
 }
 
 static fall_ml::Amostra amostra(uint32_t n, uint32_t t, unsigned i) {
   fall_ml::Amostra a;
   a.sequencia = n; a.instanteUs = t;
-  for (unsigned eixo = 0; eixo < 3; ++eixo) a.eixosG[eixo] = golden[i % 200][eixo];
+  for (unsigned eixo = 0; eixo < 3; ++eixo) a.eixosG[eixo] = golden[i % 225][eixo];
   return a;
 }
 
+static void testarConfirmacao() {
+  fall_ml::Confirmacao c; uint8_t n = 0;
+  for (unsigned p : {54u, 141u}) {
+    c.reiniciar(); assert(!c.avaliar(true, 100, 0.9f, 2.1f, p, n) && n == 0);
+  }
+  for (unsigned p : {55u, 140u}) {
+    c.reiniciar(); assert(!c.avaliar(true, 100, 0.9f, 2.1f, p, n) && n == 1);
+    assert(c.avaliar(true, 125, 0.9f, 2.1f, p, n) && n == 2);
+  }
+  c.reiniciar(); assert(!c.avaliar(true, 100, 0.9f, 2.1f, 100, n) && n == 1);
+  assert(!c.avaliar(true, 125, 0.1f, 2.1f, 100, n) && n == 0);
+  assert(!c.avaliar(true, 150, 0.9f, 2.1f, 100, n) && n == 1);
+  assert(!c.avaliar(true, 200, 0.9f, 2.1f, 100, n) && n == 1);
+  assert(!c.avaliar(false, 225, 0.9f, 2.1f, 100, n) && n == 0);
+  assert(!c.avaliar(true, 250, 0.9f, 2.1f, 100, n) && n == 1);
+  assert(c.avaliar(true, 275, 0.9f, 2.1f, 100, n) && n == 2);
+}
+
 static void testarMotor() {
-  float features[19];
+  float features[18];
   fall_ml::calcularFeatures(golden, features);
-  for (unsigned i = 0; i < 19; ++i)
+  for (unsigned i = 0; i < 18; ++i)
     assert(std::fabs(features[i] - FEATURES_GOLDEN[i]) <= 1e-4f + 1e-5f * std::fabs(FEATURES_GOLDEN[i]));
   assert(std::fabs(fall_ml::inferir(features) - PROBABILIDADE_GOLDEN) < 1e-6f);
   fall_ml::ResultadoJanela r;
@@ -45,14 +62,24 @@ static void testarMotor() {
     if (i < 199) assert(!motor.avaliar(r));
   }
   assert(motor.avaliar(r));
-  assert(r.positivo && std::fabs(r.probabilidade - PROBABILIDADE_GOLDEN) < 1e-6f);
+  assert(!r.positivo && r.consecutivas == 1 && std::fabs(r.probabilidade - PROBABILIDADE_GOLDEN) < 1e-6f);
+#if GUARDIAN_FALL_ML_TRACE
+  unsigned pico = 0;
+  for (unsigned i = 1; i < 200; ++i) {
+    auto mag = [](unsigned j) { return std::sqrt(golden[j][0]*golden[j][0] + golden[j][1]*golden[j][1] + golden[j][2]*golden[j][2]); };
+    if (mag(i) > mag(pico)) pico = i;
+  }
+  assert(r.indicePico == pico && std::fabs(r.cossenoEstatico - features[8]) < 1e-6f);
+  assert(std::fabs(r.normaInicial - features[9]) < 1e-6f && std::fabs(r.desvioAposPico - features[16]) < 1e-6f);
+#endif
   assert(!motor.avaliar(r));
   for (unsigned i = 0; i < 24; ++i) {
-    motor.adicionar(amostra(++seq, t += 10000, i));
+    motor.adicionar(amostra(++seq, t += 10000, 200+i));
     assert(!motor.pronta());
   }
-  motor.adicionar(amostra(++seq, t += 10000, 24));
+  motor.adicionar(amostra(++seq, t += 10000, 224));
   assert(motor.pronta());
+  assert(motor.avaliar(r) && r.positivo && r.consecutivas == 2);
   // Perda, rajada, NaN e deriva de frequencia invalidam a janela.
   motor.adicionar(amostra(seq += 2, t += 10000, 25));
   assert(motor.tamanho() == 1 && !motor.pronta());
@@ -83,10 +110,17 @@ static void passoWorker(QueueHandle_t fila, uint32_t espera) {
   assert(espera == portMAX_DELAY && profundidadeCriticaTeste == 0);
   if (uxQueueMessagesWaiting(fila)) return;
   auto d = fall_ml::obterDiagnostico();
-  if (produzidas == 200) {
+  if ((faseTeste == 0 && produzidas == 225) || (faseTeste == 1 && produzidas == 200)) {
     if (faseTeste == 0) {
       assert(d.valido && d.amostrasJanela == 200 && d.positivo);
       assert(std::fabs(d.probabilidade - PROBABILIDADE_GOLDEN) < 1e-6f);
+#if GUARDIAN_FALL_ML_TRACE
+      fall_ml::TraceJanela trace;
+      assert(fall_ml::consumirTrace(trace) && trace.eventos == 2 && trace.valido);
+      assert(trace.resultado.positivo && trace.resultado.sequencia == sequencia);
+      assert(std::fabs(trace.resultado.probabilidade - PROBABILIDADE_GOLDEN) < 1e-6f);
+      assert(!fall_ml::consumirTrace(trace));
+#endif
 #if GUARDIAN_FALL_ML_MODE == 1
       assert(!fall_ml::selecionarQueda(false));
       assert(fall_ml::selecionarQueda(true));
@@ -109,7 +143,7 @@ static void passoWorker(QueueHandle_t fila, uint32_t espera) {
       produzidas = 0; faseTeste = 1;
     } else {
       assert(!d.ativo && !d.valido); // Reset intercalado nunca publica score antigo.
-      assert(d.avaliacoes == 1);
+      assert(d.avaliacoes == 2);
       throw FimTeste{};
     }
   }
@@ -158,6 +192,7 @@ int main(int argc, char** argv) {
 #else
   assert(argc == 2);
   carregar(argv[1]);
+  testarConfirmacao();
   testarMotor();
   testarTarefa();
 #endif

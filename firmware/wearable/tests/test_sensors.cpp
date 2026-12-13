@@ -23,6 +23,7 @@ void avancarEcg() {
 }
 
 bool prolongarMovimento = true;
+bool impactoInvalido = false;
 void avancarAcc() {
   relogioTeste += 10;
   if (relogioTeste > 14500) throw FimTeste{};
@@ -32,6 +33,7 @@ void avancarAcc() {
   if (relogioTeste <= 100) return; // Queda livre de pelo menos 80 ms.
   if (relogioTeste == 110) {
     milivoltsTeste[pinos[2]] = lroundf(configuracao::ZERO_ACELEROMETRO_EIXO_MV[2] + 2.5f * configuracao::SENSIBILIDADE_ACELEROMETRO_EIXO_MV_G[2]);
+    if (impactoInvalido) milivoltsTeste[pinos[2]] = configuracao::MAXIMO_EIXO_ACELEROMETRO_MV + 1;
   } else if (prolongarMovimento && relogioTeste < 11000 && (relogioTeste / 10) % 2) {
     milivoltsTeste[pinos[0]] = lroundf(configuracao::ZERO_ACELEROMETRO_EIXO_MV[0] + configuracao::SENSIBILIDADE_ACELEROMETRO_EIXO_MV_G[0]);
   } else milivoltsTeste[pinos[2]] = lroundf(configuracao::ZERO_ACELEROMETRO_EIXO_MV[2] + configuracao::SENSIBILIDADE_ACELEROMETRO_EIXO_MV_G[2]);
@@ -63,5 +65,10 @@ int main() {
   prolongarMovimento = false; relogioTeste = 0;
   try { tarefaAccTeste(nullptr); } catch (const FimTeste&) {}
   assert(acelerometro::consumirQueda()); // Impacto seguido de 3 s imovel continua detetado.
+  impactoInvalido = true; relogioTeste = 0;
+  const auto lacunasAntes = acelerometro::obterLeitura().lacunas;
+  try { tarefaAccTeste(nullptr); } catch (const FimTeste&) {}
+  assert(acelerometro::obterLeitura().lacunas > lacunasAntes);
+  assert(!acelerometro::consumirQueda()); // Impacto ADC invalido nao alimenta a heuristica.
   std::cout << "Sensores reais: ADC ausente, latch ECG no rollover e prazo global de queda OK\n";
 }

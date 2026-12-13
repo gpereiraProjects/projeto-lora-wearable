@@ -155,7 +155,13 @@ test("operator technicians use Eliminar consistently and preserve irreversible c
 
 test("drone page renders only the manual Tello console", () => {
   const html = render.dashboard("Drone", fixture());
-  assert.match(html, /Consola manual Tello/);
-  for (const removed of ["Drone ArduPilot", "Planeamento de missão", "Execução e testes", "Alerta de destino", "Satélites / HDOP atuais"]) assert.ok(!html.includes(removed), removed);
-  for (const kept of ["Vídeo do Tello", "Testar ligação Tello", "Keepalive supervisionado", "Voo / ligação", "Deslocação", "Altitude", "Rotação"]) assert.ok(html.includes(kept), kept);
+  assert.match(html, /aria-label="Consola manual do Tello"/);
+  assert.match(html, /Controlo manual do Tello com vídeo ao vivo e posição GPS do módulo ESP32\./);
+  for (const removed of ["ArduPilot", "SITL", "Planeamento de missão", "Execução e testes", "Alerta de destino", "Satélites / HDOP atuais"]) assert.ok(!html.includes(removed), removed);
+  for (const kept of ["Vídeo do Tello", "Testar ligação", "Keepalive supervisionado", "Voo e Segurança", "Deslocação", "Altitude (30 cm) e Rotação", "Diagnóstico técnico"]) assert.ok(html.includes(kept), kept);
+  const operation = html.match(/aria-labelledby="operator-nav-Operação">(.*?)<\/div>/s)[1];
+  const rehearsal = html.match(/aria-labelledby="operator-nav-Ensaio">(.*?)<\/nav>/s)[1];
+  assert.match(operation, /<span>Drone<\/span>/);
+  assert.doesNotMatch(rehearsal, /<span>Drone<\/span>/);
+  assert.match(rehearsal, /<span>Simulador<\/span>/);
 });

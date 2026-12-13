@@ -90,7 +90,7 @@ int main() {
     assert(linhas[i].rfind("diag ", 0) == 0);
     assert(linhas[i + 1].rfind("mem ", 0) == 0);
     assert(linhas[i + 2].rfind("gps ", 0) == 0);
-    assert(linhas[i + 3].rfind("ml mode=2 ready=1 active=1 valid=1 calibrated=1 score=0.900000", 0) == 0);
+    assert(linhas[i + 3].rfind("ml mode=1 ready=1 active=1 valid=1 calibrated=1 score=0.900000", 0) == 0);
     assert(linhas[i + 3].find("stack_free_min_bytes=4294967295") != std::string::npos);
     // Preservar os campos NMEA existentes: nao alterar a semantica da linha diag.
     assert(linhas[i].find("nmea_chars=4294967295 nmea_ok=4294967295 nmea_bad=4294967295") != std::string::npos);
@@ -104,5 +104,5 @@ int main() {
   assert(linhas[10] == "gps nmea_fix=3 sats=255 sats_valid=1 hdop=1.5 lat_e6=-2147483648 lon_e6=2147483647");
   assert(linhas[12].find("gps_snapshot_age=-1 gps_age_ms=-1") != std::string::npos);
   assert(linhas[14].find("gps nmea_fix=0 ") == 0);
-  std::cout << "Diagnostico: linhas originais preservadas, ML ativo, sentinelas e buffer OK\n";
+  std::cout << "Diagnostico: linhas originais preservadas, ML em sombra, sentinelas e buffer OK\n";
 }

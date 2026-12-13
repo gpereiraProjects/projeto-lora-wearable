@@ -11,9 +11,15 @@ static_assert(GUARDIAN_DEMONSTRACAO == 0 || GUARDIAN_DEMONSTRACAO == 1, "Perfil 
 // 0 = heuristica apenas; 1 = ML em sombra; 2 = ML ativo com fallback.
 // Modo sombra por omissao; definir 2 para ensaiar o modo ativo experimental.
 #ifndef GUARDIAN_FALL_ML_MODE
-#define GUARDIAN_FALL_ML_MODE 1
+#define GUARDIAN_FALL_ML_MODE 2
 #endif
 static_assert(GUARDIAN_FALL_ML_MODE >= 0 && GUARDIAN_FALL_ML_MODE <= 2, "Modo ML invalido");
+
+// Trace ligado para o ensaio de bancada; definir 0 para o desativar.
+#ifndef GUARDIAN_FALL_ML_TRACE
+#define GUARDIAN_FALL_ML_TRACE 0
+#endif
+static_assert(GUARDIAN_FALL_ML_TRACE == 0 || GUARDIAN_FALL_ML_TRACE == 1, "Trace ML invalido");
 
 namespace configuracao {
 

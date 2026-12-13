@@ -126,6 +126,23 @@ void tarefa(void*) {
     milivolts[2] = analogReadMilliVolts(configuracao::PINO_ACELEROMETRO_Z);
     xSemaphoreGive(mutexAdcSensores);
 
+    bool utilizavel = true;
+    for (uint16_t mv : milivolts)
+      utilizavel &= mv >= configuracao::MINIMO_EIXO_ACELEROMETRO_MV &&
+                    mv <= configuracao::MAXIMO_EIXO_ACELEROMETRO_MV;
+    if (!utilizavel) {
+      fase = Fase::Normal;
+      temAmostraAnterior = false;
+      intensidadeMovimento = 0;
+      ultimaAmostra = 0;
+      validacao.reiniciarJanela();
+      xSemaphoreTake(mutexEstado, portMAX_DELAY);
+      ++estado.lacunas;
+      xSemaphoreGive(mutexEstado);
+      fall_ml::invalidarJanela();
+      continue;
+    }
+
     if (ultimaAmostra && agora - ultimaAmostra > configuracao::PERIODO_ACELEROMETRO_MS * 3) {
       fase = Fase::Normal;
       validacao.reiniciarJanela();
@@ -258,17 +275,13 @@ void tarefa(void*) {
 
     // O ML recebe a MESMA leitura, sem novo acesso ao ADC, sem clipping,
     // rotacao ou remocao de gravidade. Inferencia nunca corre nesta tarefa.
-    bool utilizavelMl = true;
-    for (uint16_t mv : milivolts)
-      utilizavelMl &= mv >= configuracao::MINIMO_EIXO_ACELEROMETRO_MV &&
-                      mv <= configuracao::MAXIMO_EIXO_ACELEROMETRO_MV;
-    if (utilizavelMl) {
+    {
       fall_ml::Amostra amostra;
       amostra.instanteUs = instanteAquisicaoUs;
       amostra.sequencia = sequenciaAtual;
       for (uint8_t eixo = 0; eixo < 3; ++eixo) amostra.eixosG[eixo] = eixos[eixo];
       fall_ml::submeter(amostra);
-    } else fall_ml::invalidarJanela();
+    }
   }
 }
 

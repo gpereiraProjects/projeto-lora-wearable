@@ -2,10 +2,12 @@
 
 ## Modelo de queda em modo sombra
 
-Modelo treinado com os ensaios de 9 de dezembro de 2026; `GUARDIAN_FALL_ML_MODE=1` por omissão.
-O ML recebe as mesmas amostras ADXL335 usadas pela heurística, calcula 19 features
+Modelo experimental V2.1a; `GUARDIAN_FALL_ML_MODE=1` por omissão.
+O ML recebe as mesmas amostras ADXL335 usadas pela heurística, calcula 18 features
 e executa as 60 árvores treinadas a cada 25 amostras, após reunir 200 amostras válidas
-a 100 Hz. Só a heurística atual inicia alarmes em modo sombra. ECG, cancelamento,
+a 100 Hz. Exige pico >=2 g, índice 55–140, score >=0,5 e duas janelas positivas
+consecutivas. Leituras fora de 100–3200 mV são rejeitadas antes do ML e da heurística.
+Só a heurística atual inicia alarmes em modo sombra. ECG, cancelamento,
 persistência, OLED e contrato LoRaWAN permanecem nos caminhos existentes.
 
 | Flag de compilação | Comportamento |
@@ -13,6 +15,28 @@ persistência, OLED e contrato LoRaWAN permanecem nos caminhos existentes.
 | `GUARDIAN_FALL_ML_MODE=0` | ML desativado; sem tarefa, fila ou buffers ML |
 | `GUARDIAN_FALL_ML_MODE=1` | Sombra: score só no diagnóstico série |
 | `GUARDIAN_FALL_ML_MODE=2` | Experimental: decisão ML válida; fallback para a heurística se indisponível, inválida ou expirada |
+
+O diagnóstico está ligado para o ensaio de bancada: `GUARDIAN_FALL_ML_TRACE=1`
+em `src/headers/config.h`. Carregar novamente o sketch para aplicar a opção.
+Para o desativar depois do ensaio, definir o valor como 0 e voltar a carregar.
+O modo de deteção continua em sombra (`GUARDIAN_FALL_ML_MODE=1`). O Monitor
+Série usa 115200 baud.
+
+No Arduino IDE, selecione a placa `ESP32 Dev Module`, confirme em `src/headers/config.h`
+os valores `GUARDIAN_FALL_ML_MODE 1` e `GUARDIAN_FALL_ML_TRACE 1`, compile e
+carregue o sketch `wearable.ino`. Observe `ML_TRACE`: `consec=1` é uma janela
+candidata e `consec=2 pos=1` uma confirmação do ML; em sombra esta confirmação
+não inicia o alerta ML. Para um ensaio posterior em modo ativo, altere
+`GUARDIAN_FALL_ML_MODE` para `2` e volte a compilar e carregar. O modo ativo
+recorre à heurística quando o ML está inválido, expirado ou indisponível.
+
+`ML_TRACE` mostra a última janela cujo pico é >=1,8 g ou score >=0,5, incluindo
+sequência, validade no momento da publicação, índice do pico, decisão e features.
+`events` conta quantas janelas relevantes chegaram desde a leitura anterior: se
+for superior a 1, apenas a última é apresentada e as restantes foram substituídas.
+Uma janela com `valid=0` não é uma decisão utilizável. `ACC_TRACE` mostra os
+últimos eixos em g e a idade e número de amostras; não é uma gravação contínua.
+O trace é diagnóstico e pode alterar a carga/temporização; confirmar na placa.
 
 O modo 2 está disponível para ensaios, mas não foi validado com um dataset representativo.
 Nenhum score é acrescentado ao payload de 24 bytes. A linha `ml` do

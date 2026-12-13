@@ -556,14 +556,35 @@
 .operator-triage-footer p { margin: 0; color: var(--lg-secondary); }
 .operator-triage-footer button { min-height: 40px; }
 .tello-mission-panel { width: 100%; min-width: 0; }
-.tello-dispatch-panel { display: grid; gap: var(--lg-space-4); min-width: 0; margin-top: var(--lg-space-4); padding: var(--lg-space-4); border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-panel); background: var(--lg-panel); }
+.operator-shell.operator-v2-shell .wearable-content.operator-data-page:has(> .tello-mission-panel) { gap: var(--lg-space-3); padding-top: var(--lg-space-4); }
+.operator-v2-shell .operator-data-page:has(> .tello-mission-panel) > .operator-page-heading p { margin-top: var(--lg-space-1); }
+.operator-v2-shell .operator-data-page:has(> .tello-mission-panel) > .operator-emergency-notice { padding-block: var(--lg-space-3); }
+.operator-v2-shell .operator-data-page .panel.tello-mission-panel { padding: var(--lg-space-4); }
+.tello-status-bar, .tello-connection, .tello-quick-readings { display: flex; align-items: center; flex-wrap: wrap; gap: var(--lg-space-3); }
+.tello-status-bar { justify-content: space-between; padding-bottom: var(--lg-space-2); border-bottom: 1px solid var(--lg-divider); }
+.tello-quick-readings { margin: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.tello-quick-readings > div { display: flex; flex-wrap: wrap; gap: var(--lg-space-2); padding: var(--lg-space-1) var(--lg-space-3); background: var(--lg-raised); border-radius: var(--lg-radius-control); }
+.tello-quick-readings dt { color: var(--lg-secondary); }
+.tello-quick-readings dd { margin: 0; font-weight: 600; }
+.tello-quick-readings .tello-gps-manual { color: var(--lg-warning); }
+.tello-alert-banner { display: grid; gap: var(--lg-space-2); margin-top: var(--lg-space-2); padding: var(--lg-space-2) var(--lg-space-3); border: 1px solid var(--lg-warning); border-radius: var(--lg-radius-control); overflow-wrap: anywhere; }
+.tello-alert-banner:empty { display: none; }
+.operator-v2-shell .operator-phase4-page .tello-alert-banner > p { margin: 0; padding: 0; border: 0; background: transparent; }
+.tello-dispatch-panel { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--lg-space-1) var(--lg-space-4); min-width: 0; padding-block: var(--lg-space-2); border-bottom: 1px solid var(--lg-divider); }
+.tello-dispatch-panel > p { margin: 0; color: var(--lg-secondary); font-size: 12px; }
+.tello-preflight { grid-column: 1 / -1; min-width: 0; }
+.tello-preflight > summary { font-size: 12px; }
+.operator-v2-shell .operator-data-page .tello-preflight > summary { min-height: 32px; }
 .tello-dispatch-heading, .tello-weather-title { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
-.tello-dispatch-heading h3, .tello-weather-title h4, .tello-dispatch-details h4 { margin: 0; font-size: 14px; }
+.operator-v2-shell .tello-mission-panel .tello-dispatch-heading h2, .tello-weather-title h4, .tello-dispatch-details h4 { margin: 0; font-size: 14px; }
 .tello-dispatch-heading p { margin: 4px 0 0; color: var(--lg-secondary); font-size: 12px; }
-.tello-dispatch-select { display: grid; gap: 6px; width: 100%; min-width: 0; color: var(--lg-secondary); font-size: 12px; }
+.tello-dispatch-select { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--lg-space-3); width: 100%; min-width: 0; color: var(--lg-secondary); font-size: 12px; }
 .tello-dispatch-select .lg-field-trigger { width: 100%; min-height: 44px; background: var(--lg-raised); color: var(--lg-ink); }
+:root .lg-field.tello-dispatch-select .lg-field-trigger { min-height: 36px; padding-block: var(--lg-space-1); }
+:root .lg-field.tello-dispatch-select .lg-field-value,
+#tello-dispatch-target-options .lg-select-option > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
 .tello-dispatch-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lg-space-4); align-items: start; }
-.tello-dispatch-details, .tello-weather-panel { min-width: 0; padding: var(--lg-space-4); border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control); background: var(--lg-raised); }
+.tello-dispatch-details, .tello-weather-panel { min-width: 0; padding-block: var(--lg-space-3); }
 .tello-dispatch-details > p, .tello-weather-panel > p { margin: 6px 0 0; color: var(--lg-secondary); font-size: 12px; line-height: 1.6; }
 .tello-dispatch-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 12px; margin: var(--lg-space-4) 0 0; }
 .tello-dispatch-values > div { min-width: 0; }
@@ -571,40 +592,90 @@
 .tello-dispatch-values dd { margin: 3px 0 0; font-size: 12px; overflow-wrap: anywhere; }
 .tello-weather-source { color: var(--lg-secondary); font-size: 12px; }
 .tello-weather-badge { white-space: normal; }
-.tello-weather-badge.go { color: var(--lg-confirmed); border-color: var(--lg-confirmed); }
-.tello-weather-badge.caution { color: var(--lg-warning); border-color: var(--lg-warning); }
-.tello-weather-badge.no-go, .tello-weather-badge.unknown { color: var(--lg-emergency); border-color: var(--lg-emergency); }
+.operator-v2-shell .operator-data-page .tello-weather-badge.go { color: var(--lg-confirmed); border-color: var(--lg-confirmed); }
+.operator-v2-shell .operator-data-page .tello-weather-badge.caution { color: var(--lg-warning); border-color: var(--lg-warning); }
+.operator-v2-shell .operator-data-page .tello-weather-badge:is(.no-go, .unknown) { color: var(--lg-emergency); border-color: var(--lg-emergency); }
 .tello-weather-warning { padding: 8px 10px; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control); }
 .tello-weather-warning.go { color: var(--lg-confirmed) !important; border-color: var(--lg-confirmed); }
 .tello-weather-warning.caution { color: var(--lg-warning) !important; border-color: var(--lg-warning); }
 .tello-weather-warning.no-go, .tello-weather-warning.unknown { color: var(--lg-emergency) !important; border-color: var(--lg-emergency); }
 .tello-weather-panel .tello-weather-disclaimer, .tello-dispatch-panel > .tello-weather-disclaimer { margin-top: 0; font-size: 12px; }
-.tello-mission-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lg-space-4); margin-top: var(--lg-space-4); }
+.tello-mission-grid {
+  display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--lg-space-3); margin-top: var(--lg-space-3);
+  container-type: inline-size;
+  /* Match both viewing areas to the 60% video column at 16:9, within comfortable limits. */
+  --tello-visual-height: clamp(300px, calc((100cqw - var(--lg-space-3)) * .6 * 9 / 16), 380px);
+}
 .tello-mission-grid > *, .tello-map-panel, .tello-mission-controls { min-width: 0; }
-.tello-video-placeholder { min-height: 300px; display: grid; place-content: center; padding: var(--lg-space-6); text-align: center; border: 1px dashed var(--lg-divider); border-radius: var(--lg-radius-panel); background: var(--lg-raised); }
-.tello-video-placeholder p { max-width: 330px; color: var(--lg-secondary); }
-.tello-video-placeholder .tello-video-state { margin: var(--lg-space-2) auto; color: var(--lg-ink); font-weight: 600; }
-.tello-video-placeholder .tello-video { display: block; width: min(100%, 640px); max-height: 360px; object-fit: contain; border-radius: var(--lg-radius-control); background: var(--lg-ink); }
+.tello-video-panel, .tello-map-panel { display: flex; flex-direction: column; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-panel); overflow: hidden; }
+.tello-media-heading, .tello-console-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--lg-space-2) var(--lg-space-3); }
+.tello-media-heading { height: 48px; flex-shrink: 0; padding: var(--lg-space-1) var(--lg-space-3); border-bottom: 1px solid var(--lg-divider); }
+.operator-v2-shell .tello-mission-panel :is(.tello-media-heading, .tello-console-heading) h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.tello-media-heading .actions { display: flex; flex-wrap: wrap; margin: 0; gap: var(--lg-space-2); }
+.tello-media-heading button { padding-inline: var(--lg-space-3); }
+.operator-v2-shell .tello-mission-panel :is(.tello-status-bar, .tello-media-heading, .tello-console-heading) button { min-height: 36px; padding-block: var(--lg-space-1); }
+.tello-video-placeholder { position: relative; flex: none; width: 100%; height: var(--tello-visual-height); min-height: 300px; max-height: 380px; aspect-ratio: 16 / 9; display: grid; place-content: center; padding: var(--lg-space-4); text-align: center; background: var(--lg-raised); }
+.tello-video-placeholder p { max-width: 360px; margin: var(--lg-space-2) auto; color: var(--lg-secondary); font-size: 12px; }
+.tello-video-footer .tello-video-state { margin: 0; color: var(--lg-ink); font-size: 12px; font-weight: 600; }
+.tello-video-placeholder .tello-video { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; background: var(--lg-canvas); }
 .tello-video-placeholder .tello-video[data-live="false"] { visibility: hidden; }
-.tello-mission-map { min-height: 300px; border-radius: var(--lg-radius-panel); overflow: hidden; }
-.tello-map-key { display: flex; flex-wrap: wrap; gap: var(--lg-space-2) var(--lg-space-4); margin: var(--lg-space-2) 0; color: var(--lg-secondary); font-size: 13px; }
-.tello-map-key span::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: var(--lg-space-2); border: 2px solid currentColor; border-radius: 50%; }
-.tello-map-key [data-gps="fresh"] { color: var(--lg-confirmed); }
-.tello-map-key [data-gps="stale"] { color: var(--lg-warning); }
-.tello-map-key [data-gps="stale"]::before { border-style: dashed; }
-.tello-mission-controls { display: grid; gap: var(--lg-space-4); margin-top: var(--lg-space-4); }
-.tello-gateway-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: var(--lg-space-4); margin: 0; }
-.tello-gateway-values > div { min-width: 0; padding: var(--lg-space-3); border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-panel); }
+.tello-map-body { position: relative; flex: none; height: var(--tello-visual-height); min-height: 300px; background: var(--lg-raised); }
+.tello-map-body .tello-mission-map { height: 100%; min-height: 300px; overflow: hidden; }
+.tello-mission-map[data-selecting="true"], .tello-mission-map[data-selecting="true"] .leaflet-interactive { cursor: crosshair; }
+.tello-map-panel .tello-media-heading { flex-wrap: nowrap; }
+.tello-map-panel .tello-media-heading h2 { min-width: 0; }
+.tello-map-panel .tello-media-heading .badge { flex-shrink: 0; max-width: 62%; margin-left: auto; white-space: normal; text-align: right; }
+.tello-map-footer, .tello-video-footer { display: flex; align-items: center; height: 42px; flex-shrink: 0; padding: var(--lg-space-1) var(--lg-space-3); border-top: 1px solid var(--lg-divider); font-size: 12px; }
+.tello-map-position-row, .tello-map-position-actions { display: flex; align-items: center; flex-wrap: nowrap; gap: var(--lg-space-2); }
+.tello-map-position-row { justify-content: space-between; width: 100%; min-width: 0; }
+.tello-map-position-row > :is(.operator-identifier, .tello-map-no-position) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tello-map-position-actions { flex-shrink: 0; margin-left: auto; }
+.operator-v2-shell .operator-data-page .tello-map-position-actions button { min-height: 32px; padding: var(--lg-space-1) var(--lg-space-2); font-size: 12px; }
+.operator-v2-shell .operator-data-page :is(.tello-map-instruction, .tello-map-tile-error) {
+  position: absolute; inset: auto var(--lg-space-3) 28px; z-index: 500; width: fit-content; margin: 0 auto; padding: var(--lg-space-2) var(--lg-space-3);
+  border: 1px solid var(--lg-warning); border-radius: var(--lg-radius-control); background: var(--lg-panel); color: var(--lg-warning); font-size: 12px; pointer-events: none;
+}
+.operator-v2-shell .operator-data-page .tello-map-tile-error { inset-block: var(--lg-space-2) auto; }
+.tello-map-no-position { color: var(--lg-secondary); }
+.operator-v2-shell .tello-mission-panel .tello-map-footer .operator-identifier { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.tello-mission-controls { display: grid; gap: var(--lg-space-2); margin-top: var(--lg-space-3); }
+.tello-flight-caveat { margin: 0; color: var(--lg-secondary); font-size: 12px; }
+.tello-shortcuts { max-width: min(440px, calc(100vw - 32px)); padding: var(--lg-space-4); background: var(--lg-panel); color: var(--lg-ink); border: 1px solid var(--lg-secondary); border-radius: var(--lg-radius-panel); font-size: 13px; }
+.tello-shortcuts h3 { margin: 0; font-size: 14px; }
+.tello-shortcuts p { margin-bottom: 0; line-height: 1.6; }
+.tello-diagnostics { margin-top: var(--lg-space-3); padding-top: var(--lg-space-1); border-top: 1px solid var(--lg-divider); }
+.tello-diagnostics > summary { font-size: 13px; }
+.tello-diagnostics > :not(summary) { margin-top: var(--lg-space-3); }
+.tello-gateway-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lg-space-4); margin: 0; }
+.tello-gateway-values > div { min-width: 0; padding-block: var(--lg-space-2); }
+.tello-gateway-values > div:last-child { grid-column: 1 / -1; }
 .tello-gateway-values dt { color: var(--lg-secondary); font-size: 12px; }
 .tello-gateway-values dd { margin: var(--lg-space-1) 0 0; overflow-wrap: anywhere; }
 .tello-command-actions button { min-width: 0; white-space: normal; }
-.tello-mission-panel .tello-coordinates { margin: var(--lg-space-2) 0; color: var(--lg-secondary); }
 .tello-feedback { margin: 0; }
 .tello-feedback:empty { display: none; }
+@media (min-width: 1101px) {
+  /* Four readings on the first row; three evenly distributed on the second. */
+  .tello-gateway-values { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .tello-gateway-values > div { grid-column: span 3; }
+  .tello-gateway-values > div:nth-child(n+5) { grid-column: span 4; }
+}
 @media (max-width: 760px) {
+  .operator-v2-shell .operator-data-page .tello-preflight > summary { min-height: 44px; }
+  .tello-dispatch-panel, .tello-dispatch-select { grid-template-columns: minmax(0, 1fr); }
   .tello-dispatch-grid { grid-template-columns: minmax(0, 1fr); }
-  .tello-mission-grid { grid-template-columns: minmax(0, 1fr); }
-  .tello-video-placeholder, .tello-mission-map { min-height: 220px; }
+  .tello-mission-grid { grid-template-columns: minmax(0, 1fr); --tello-visual-height: clamp(240px, 56.25cqw, 320px); }
+  .tello-media-heading { height: auto; min-height: 48px; }
+  .tello-video-placeholder, .tello-map-body, .tello-map-body .tello-mission-map { min-height: 240px; }
+  .tello-gateway-values { grid-template-columns: minmax(0, 1fr); }
+}
+@media (pointer: coarse) {
+  .operator-v2-shell .operator-data-page .tello-preflight > summary { min-height: 44px; }
+  .operator-v2-shell .operator-data-page .tello-map-position-actions button { min-height: 44px; }
+  .operator-v2-shell .operator-data-page .tello-mission-panel :is(.tello-status-bar, .tello-media-heading, .tello-console-heading, .tello-command-pair) button,
+  :root .lg-field.tello-dispatch-select .lg-field-trigger { min-height: 44px; }
+  .tello-media-heading { height: auto; min-height: 56px; }
+  .tello-map-footer, .tello-video-footer { height: 54px; }
 }
 
 /* Operator polish: bounded lists, balanced readings and compact controls. */
@@ -620,15 +691,28 @@
 .operator-v2-shell .operator-device-card > .operator-device-delete { margin-top: auto; }
 .operator-v2-shell .operator-work-dates { font-variant-numeric: tabular-nums; }
 .operator-v2-shell .lg-field-map.is-dense .lg-field-marker:not(.is-selected):not(.is-emergency) .lg-field-marker-shape { width: 12px; height: 12px; }
-.operator-v2-shell .tello-command-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: var(--lg-space-4); }
-.operator-v2-shell .tello-command-group { min-width: 0; margin: 0; padding: var(--lg-space-3); border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control); }
-.operator-v2-shell .tello-command-group legend { padding: 0 var(--lg-space-2); color: var(--lg-secondary); font-size: 12px; font-weight: 500; }
-.operator-v2-shell .tello-command-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lg-space-2); }
-.operator-v2-shell .tello-command-pair button { padding: var(--lg-space-2); }
-.operator-v2-shell .tello-command-pair :is(.tello-connection-action, [data-tello-action="stop"]) { grid-column: 1 / -1; }
+.operator-v2-shell .tello-command-groups { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr); gap: var(--lg-space-3); }
+.operator-v2-shell .tello-command-group { min-width: 0; margin: 0; padding: var(--lg-space-2); border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-control); }
+.operator-v2-shell .tello-command-group legend { padding: 0 var(--lg-space-2); color: var(--lg-ink); font-size: 12px; font-weight: 600; }
+.operator-v2-shell .tello-command-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lg-space-1); }
+.operator-v2-shell .tello-mission-panel .tello-command-pair button { min-height: 36px; padding: var(--lg-space-1) var(--lg-space-2); }
+.operator-v2-shell .tello-command-flight { grid-template-columns: minmax(0, 1fr); }
+.operator-v2-shell .tello-command-flight :is([data-tello-action="land"], [data-tello-action="stop"]) { font-weight: 600; border-width: 2px; }
+.operator-v2-shell .tello-command-flight [data-tello-action="stop"]:not(:disabled) { color: var(--lg-emergency); border-color: var(--lg-emergency); }
+.operator-v2-shell .tello-command-flight [data-tello-action="land"]:not(:disabled) { color: var(--lg-warning); border-color: var(--lg-warning); }
+.operator-v2-shell .tello-command-dpad { grid-template-areas: "forward forward" "left right" "back back"; }
+.tello-command-dpad [data-tello-action="forward"] { grid-area: forward; }
+.tello-command-dpad [data-tello-action="left"] { grid-area: left; }
+.tello-command-dpad [data-tello-action="right"] { grid-area: right; }
+.tello-command-dpad [data-tello-action="back"] { grid-area: back; }
+.tello-command-dpad :is([data-tello-action="forward"], [data-tello-action="back"]) { justify-self: center; width: max(50%, 100px); }
+.tello-command-vertical :is([data-tello-action="up"], [data-tello-action="down"]) { grid-column: 1 / -1; }
 @media (min-width: 1101px) {
   .operator-v2-shell .operator-work-administration { position: sticky; top: var(--lg-space-4); align-self: start; max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain; }
 }
 @media (max-width: 1000px) {
-  .operator-v2-shell .operator-data-page .lg-monitor-grid, .operator-v2-shell .tello-command-groups { grid-template-columns: minmax(0, 1fr); }
+  .operator-v2-shell .operator-data-page .lg-monitor-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 900px) {
+  .operator-v2-shell .tello-command-groups { grid-template-columns: minmax(0, 1fr); }
 }

@@ -31,15 +31,15 @@ const sections = [
   { name: "Trabalhos", icon: ClipboardList, description: "Acompanha os prazos dos técnicos e gere os tipos de trabalho." },
   { name: "Técnicos", icon: Users, description: "Cria contas para os técnicos acederem ao dashboard." },
   { name: "Incidentes", icon: Bell, description: "Acompanha emergências e trabalhos que ultrapassaram o prazo." },
-  { name: "Drone", icon: Plane, description: "Acompanha o simulador ArduPilot e consulta o GPS do módulo ESP32 RoboMaster TT." },
+  { name: "Drone", icon: Plane, description: "Controlo manual do Tello com vídeo ao vivo e posição GPS do módulo ESP32." },
   { name: "Histórico", icon: History, description: "Consulta ocorrências anteriores e o desfecho de cada incidente." },
   { name: "Simulador", icon: FlaskConical, description: "Ensaia cenários sem utilizar um wearable físico." },
 ];
 
 const navigationGroups = [
-  { label: "Operação", pages: ["Visão geral", "Incidentes", "Trabalhos", "Monitorização", "Histórico"] },
+  { label: "Operação", pages: ["Visão geral", "Incidentes", "Trabalhos", "Monitorização", "Drone", "Histórico"] },
   { label: "Gestão", pages: ["Dispositivos", "Técnicos"] },
-  { label: "Ensaio", pages: ["Drone", "Simulador"] },
+  { label: "Ensaio", pages: ["Simulador"] },
 ];
 
 const initialMode = () => {
