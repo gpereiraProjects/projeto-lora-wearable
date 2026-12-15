@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { configuredDockerDatabase, Store } from "./store.js";
+import { storageConfig } from "../config.js";
 
 const configurationKeys = ["STORAGE", "DATABASE_URL", "POSTGRES_PASSWORD", "GUARDIAN_DOCKER_DATABASE"];
 
@@ -17,6 +18,51 @@ function isolatedEnvironment(t) {
   }));
   configurationKeys.forEach(key => delete process.env[key]);
 }
+
+test("construction without arguments uses the central PostgreSQL defaults without connecting", async t => {
+  isolatedEnvironment(t);
+  const store = new Store();
+  try {
+    assert.ok(store.pool);
+    assert.equal(store.pool.options.connectionString, storageConfig({}).databaseUrl);
+    assert.equal(store.pool.options.connectionTimeoutMillis, 5000);
+    assert.equal(store.pool.totalCount, 0);
+  } finally {
+    await store.pool?.end();
+  }
+});
+
+test("construction without arguments reads memory storage at call time", async t => {
+  isolatedEnvironment(t);
+  process.env.STORAGE = "memory";
+  process.env.DATABASE_URL = "postgres://example.invalid/unused";
+  const memory = new Store();
+  assert.equal(memory.pool, null);
+  assert.equal(await memory.init(), null);
+
+  process.env.STORAGE = "postgres";
+  const postgres = new Store();
+  try {
+    assert.ok(postgres.pool);
+    assert.equal(postgres.pool.options.connectionString, storageConfig().databaseUrl);
+    assert.equal(postgres.pool.totalCount, 0);
+  } finally {
+    await postgres.pool?.end();
+  }
+});
+
+test("explicit storage selection still overrides the environment for callers such as the launcher", async t => {
+  isolatedEnvironment(t);
+  process.env.STORAGE = "memory";
+  const postgres = new Store(false);
+  try {
+    assert.ok(postgres.pool);
+    assert.equal(new Store(true).pool, null);
+    assert.equal(postgres.pool.totalCount, 0);
+  } finally {
+    await postgres.pool?.end();
+  }
+});
 
 test("store imports and detects the configured project database without connecting", t => {
   isolatedEnvironment(t);

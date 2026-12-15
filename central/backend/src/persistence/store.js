@@ -18,7 +18,7 @@ export function configuredDockerDatabase() {
 export class Store {
   pool;
   reports = new Map();
-  constructor(memory) {
+  constructor(memory = storageConfig().memory) {
     this.pool = memory
       ? null
       : new pg.Pool({
