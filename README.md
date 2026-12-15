@@ -1,47 +1,170 @@
-# LoRa Guardian
+<p align="center">
+  <img src="central/frontend/public/loraguardian.png" alt="LoRa Guardian logo" width="160">
+</p>
 
-Protótipo académico para acompanhar um trabalhador isolado. O wearable usa uma LILYGO LoRa V1.3 (ESP32/SX1276), ECG analógico DFRobot SEN0213, acelerómetro ADXL335, GPS NEO-M8N, OLED, botão e avisador eletromagnético ativo **TMB12A05**, comandado pelo **GPIO23** na montagem final. Comunica por LoRaWAN através de um gateway SenseCAP M2 para a The Things Stack (TTN) e para a central.
+<h1 align="center">LoRa Guardian</h1>
 
-## Estado da implementação
+<p align="center">
+  An end-to-end IoT prototype for monitoring lone workers, detecting potential falls on-device, and coordinating operator response over LoRaWAN.
+  A web dashboard combines incident handling with supervised drone control, live video, and weather-based flight advice.
+</p>
 
-- O wearable agenda heartbeats de **1 minuto em demonstração** (perfil por omissão) ou **5 minutos em produção**, sujeitos ao orçamento de rádio. Envia mensagens **FPort 3** de 24 bytes. Durante uma emergência persistente, suspende o heartbeat periódico e muda para Classe C para receber `RESET_NORMAL` em **FPort 4**. A confirmação regressa à central num uplink tipo 5 com o ID da emergência. [Protocolo](protocol/README.md) · [Perfis de firmware](firmware/wearable/README.md#compilar-e-selecionar-o-perfil)
-- O backend recebe uplinks por **MQTT com TLS**, a partir de uma ligação de saída para a TTN. O operador enfileira `RESET_NORMAL` pela API HTTPS da TTN. O estado «na fila TTN» indica que o comando foi aceite para envio. O estado «confirmado pelo wearable» exige o uplink correspondente. [Configuração da central](central/backend/TTN_DOWNLINK.md)
-- Três cliques consecutivos pedem SOS manual. Uma pressão contínua de 2 s, iniciada dentro da janela de 7 s, cancela uma suspeita automática. Uma emergência ativa mantém-se até à reposição pelo operador.
-- O técnico marca o local e a duração do trabalho. O backend faz a atribuição por proximidade dos heartbeats e pede confirmação ao operador quando há várias atribuições ótimas. A central sinaliza atrasos mesmo com associação pendente. O operador pode combinar dados reais e simulados, gerir o catálogo e exportar o Excel do ensaio empresarial. [Percursos do dashboard](central/frontend/README.md)
-- Em **24 de novembro**, os testes de bancada confirmaram o botão, os padrões sonoros e o percurso LILYGO ↔ SenseCAP M2 ↔ TTN para OTAA, ACK da sonda de arranque, alarme fictício e `RESET_NORMAL` com a respetiva confirmação. Em **25 de novembro**, o GPS isolado obteve uma posição compatível com o local e o ECG isolado manteve 200 Hz sem lacunas no excerto registado, com estimativas de BPM intermitentes. [Resultados de validação](docs/validation.md)
+<p align="center">
+  <img src="https://img.shields.io/badge/ESP32-E7352C?style=flat-square&amp;logo=espressif&amp;logoColor=white" alt="ESP32">
+  <img src="https://img.shields.io/badge/FreeRTOS-0B798A?style=flat-square" alt="FreeRTOS">
+  <img src="https://img.shields.io/badge/LoRaWAN-0067B9?style=flat-square" alt="LoRaWAN">
+  <img src="https://img.shields.io/badge/C%2B%2B%20%2F%20TinyML-00599C?style=flat-square&amp;logo=cplusplus&amp;logoColor=white" alt="C++ / TinyML">
+  <img src="https://img.shields.io/badge/Node.js-339933?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js">
+  <img src="https://img.shields.io/badge/React-20232A?style=flat-square&amp;logo=react&amp;logoColor=61DAFB" alt="React">
+  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&amp;logo=postgresql&amp;logoColor=white" alt="PostgreSQL">
+</p>
 
-O grupo reportou receção de dados no dashboard após associar o DevEUI e a manutenção da emergência após reiniciar a placa. O ADXL335 tem calibração medida em seis orientações e o V2.1a foi ensaiado fisicamente nos modos sombra e ativo. O grupo confirmou em ensaios funcionais/físicos a montagem e condições elétricas, a leitura ECG/BPM em operação, o uplink com fix GPS, a reposição completa pelo dashboard, a revisão atual do Tello/RoboMaster TT e a interface nos estados e tamanhos utilizados. Permanece em aberto apenas a autonomia real em bateria, com medição de consumo e duração contínua. [Validação](docs/validation.md) · [Pinagem](hardware/wiring.md)
+## System architecture
 
-A área **Drone** reúne [ArduPilot SITL](central/backend/docs/sitl-execution.md), [GPS do RoboMaster TT via HTTPS](central/backend/docs/esp32-tt-gps.md) e a consola SDK do Tello com vídeo. Os comandos físicos do Tello estão bloqueados por omissão. [Runbook do drone](central/RUNBOOK-DRONE.md)
+```mermaid
+flowchart TB
+    subgraph wearable["1. Wearable"]
+        W["ESP32 / FreeRTOS / TinyML"]
+    end
+    subgraph central["2. LoRaWAN, TTN and central web"]
+        G["SenseCAP M2"] <-->|"LoRa Basics Station"| T["The Things Network"]
+        T -->|"MQTT / TLS: FPort 3"| A["Node.js / Express API"]
+        A -->|"HTTPS: RESET_NORMAL / FPort 4"| T
+        A <-->|"REST / WebSocket"| U["React / Vite + weather advisory"]
+        A <--> D["PostgreSQL or memory"]
+    end
+    subgraph aerial["3. Supervised aerial support"]
+        R["DJI Tello / RoboMaster TT"] -->|"UDP H.264"| F["FFmpeg to MJPEG"]
+    end
+    W <-->|"LoRaWAN EU868"| G
+    A -->|"Operator-supervised flight commands"| R
+    F -->|"Live video via backend"| U
+```
 
-## Modelo de queda e dados locais
+The wearable makes local alert decisions. The central backend ingests TTN events, persists state, and serves the dashboard; the browser receives updates from the backend rather than connecting directly to TTN.
 
-Random Forest V2.1a: 60 árvores, 18 features, janela de 200 amostras a 100 Hz, passo 25, pico >=2 g com `55 <= peak_idx <= 140`, limiar `0,50` e confirmação de duas janelas positivas consecutivas. A configuração atual é `GUARDIAN_FALL_ML_MODE 2` e `GUARDIAN_FALL_ML_TRACE 0`; um resultado ML indisponível, inválido ou expirado usa a heurística em fallback. O pipeline está em [firmware/ml](firmware/ml/README.md), com [dependências Python](firmware/ml/requirements.txt) e [datasets locais](firmware/ml/datasets/README.md).
+Remote reset has an explicit lifecycle: the operator requests `RESET_NORMAL`, the backend queues the FPort 4 downlink, and the wearable returns a matching FPort 3 type-5 confirmation. **Queued by TTN is distinct from confirmed by the wearable.** Closing the dashboard incident is a separate operator action.
 
-O grupo reportou validação física na placa em modo sombra e modo ativo: repouso estável na mesa com score aproximadamente 0,12–0,15, rejeição de pousagens na mesa, sentar e saltos, e deteção de queda em tempo real. A inferência observada foi aproximadamente 0,6 ms, com `acc_gaps=0` nos excertos reportados. Estes resultados descrevem os cenários funcionais/físicos validados pelo grupo, sem extrapolar uma taxa geral de acerto, cobertura de novos utilizadores ou validação clínica. [Evidências e limites](docs/validation.md).
+## Core subsystems
 
-## Iniciar o dashboard
-
-No PowerShell, a partir desta pasta, executar `.\central\iniciar-dashboard.ps1`. O script prepara o PostgreSQL no Docker e abre o dashboard em `http://127.0.0.1:5173/`. Usar `-Demo` para armazenamento em memória. Os filtros **Real**, **Simulação** e **Ambos** controlam os dados apresentados. Para receber dados da TTN é preciso configurar MQTT no backend. [Arranque com o Docker](central/README.md#arranque-com-o-docker) · [Configuração MQTT](central/frontend/README.md#receber-dados-reais-da-ttn-por-mqtt)
-
-## Organização
-
-| Local | Conteúdo |
+| Subsystem | Implementation and verified results |
 | --- | --- |
-| [`firmware/wearable/`](firmware/wearable/README.md) | Firmware modular e instruções do wearable. |
-| [`firmware/ml/`](firmware/ml/README.md) | Calibração, treino V2.1a, baseline V1 histórico e guia dos datasets privados. |
-| [`firmware/tests/`](firmware/tests/README.md) | Testes isolados de periféricos e ensaio integrado com sensores simulados. |
-| [`central/`](central/README.md) | Backend, integração TTN e dashboard. |
-| [`protocol/`](protocol/README.md) | Contrato FPort 3/FPort 4 entre wearable e central. |
-| [`hardware/`](hardware/) | Componentes e ligações físicas. |
-| [`docs/`](docs/) | Arquitetura, gateway e validação. |
-| [`apresentacao/`](apresentacao/) | Apresentação do projeto e modelo de planeamento. |
-| [`prototipo/`](prototipo/) | Esboço e modelos CAD do protótipo. |
+| **Wearable hardware** | LILYGO LoRa32/T3 V1.3: ESP32, SX1276 at 868 MHz, SSD1306 OLED; ADXL335 with measured six-orientation calibration; DFRobot SEN0213 ECG module; NEO-M8N GPS; SOS button; **TMB12A05 active electromagnetic buzzer on GPIO 23**. |
+| **Firmware and on-device ML** | Dual-core FreeRTOS architecture; active V2.1a Random Forest exported as static C++: **60 trees, 1,794 nodes, 18 orientation-independent features**. Two consecutive positive windows confirm a candidate; heuristic fallback handles unavailable, invalid, or stale ML results. Reported on-device inference is **~0.6 ms**. Python/C++ parity covered **7,627 windows with zero peak-index, decision, or confirmation divergences**. |
+| **LoRaWAN and operations dashboard** | EU868 OTAA through SenseCAP M2 and TTN using LoRa Basics Station; **24-byte big-endian payload on FPort 3**, remote reset on FPort 4. Node.js/Express, PostgreSQL persistence, verified in-memory mode, and React/Vite. Global proximity matching associates work orders with wearables; ties require operator input. Offline actions reconcile with server state, and remote reset requires wearable confirmation. |
+| **Supervised aerial support** | Dashboard flight control for DJI Tello / RoboMaster TT; **UDP H.264 → FFmpeg → MJPEG** live video; weather-conditions flight advisory. Physical flight commands are disabled by default and require explicit configuration and operator supervision. |
 
-## Reprodução e limites da validação
+A suspected automatic event opens a **7 s cancellation window**: a continuous **2 s button hold must start within that window**. Manual SOS uses **three consecutive clicks**. NVS preserves active emergencies across reboots; the operator resets them remotely.
 
-1. Para reproduzir rádio e reposição, seguir o [ensaio integrado](firmware/tests/README.md#simulação-de-ponta-a-ponta), correlacionando o mesmo ID no Monitor Série, TTN e dashboard. O percurso integrado foi testado e validado pelo grupo; estas instruções permitem reproduzi-lo.
-2. Para repetir os ensaios de queda, usar o [pipeline V2.1a](firmware/ml/README.md) e a calibração do sensor montado. Quedas muito amortecidas com pico inferior a 2 g podem não satisfazer a guarda do ML; a cobertura de utilizadores continua limitada.
-3. Medir o consumo e a duração contínua para determinar a [autonomia real em bateria](docs/validation.md#autonomia-real-em-bateria), a única validação funcional/física ainda em aberto.
+The ML input is a 200-sample window at 100 Hz, evaluated every 25 samples. Inference time is separate from acquisition, confirmation, and radio delivery latency. Numerical parity is not bit-for-bit floating-point equality or a measure of fall-detection accuracy. See the [validation record (PT)](docs/validation.md) and [V2.1a evaluation (PT)](firmware/ml/v2/RELATORIO_V21A.md).
 
-Não publicar chaves LoRaWAN, tokens, palavras-passe ou dados biométricos identificáveis no repositório.
+## Repository structure
+
+- [`firmware/`](firmware/)
+  - [`wearable/`](firmware/wearable/) — main Arduino/ESP32 firmware, native tests, and scheduling diagram.
+  - [`ml/`](firmware/ml/) — calibration, model tooling, and published evaluation artifacts.
+  - [`tests/`](firmware/tests/) — isolated hardware and integrated radio test sketches.
+- [`central/`](central/)
+  - [`backend/`](central/backend/) — API, persistence, TTN integration, and supervised drone services.
+  - [`frontend/`](central/frontend/) — React/Vite operator and technician interfaces.
+- [`protocol/`](protocol/) — binary payload and remote reset contract.
+- [`hardware/`](hardware/) — component list and wiring.
+- [`docs/`](docs/) — architecture, requirements, gateway setup, and validation.
+- [`prototipo/`](prototipo/) — enclosure CAD and mechanical drawings.
+- [`apresentacao/`](apresentacao/) — project presentation and PDF.
+
+## Quick start
+
+### Backend in memory mode
+
+Prerequisites: **Node.js 22.12+ and npm**. From the repository root:
+
+```sh
+cd central/backend
+npm ci
+node --env-file=.env.example --input-type=module -e "process.env.STORAGE='memory'; await import('./src/index.js')"
+```
+
+This uses the tracked [backend environment template](central/backend/.env.example) and selects `STORAGE=memory` through `storageConfig().memory`. Open [the health endpoint](http://127.0.0.1:3001/api/health); the expected response is:
+
+```json
+{"status":"ok","storage":"memory"}
+```
+
+Memory state is discarded when the process exits. For PostgreSQL, account setup, or real TTN data, follow the [backend guide (PT)](central/backend/README.md) and [TTN integration guide (PT)](central/backend/docs/integracao.md). Keep all private configuration outside version control.
+
+### React/Vite frontend
+
+In a second terminal, from the repository root:
+
+```sh
+cd central/frontend
+npm ci
+npm run dev
+```
+
+Open [the dashboard](http://127.0.0.1:5173/). Vite proxies HTTP and WebSocket traffic to the backend on port 3001. Its optional `API_PROXY_TARGET` setting is documented in the tracked [frontend environment template](central/frontend/.env.example). See the [dashboard and account workflows (PT)](central/frontend/README.md).
+
+### ESP32 firmware
+
+Install **Arduino-ESP32 3.3.12**, **RadioLib 8.0.0**, **TinyGPSPlus**, **Adafruit GFX**, and **Adafruit SSD1306**. Configure private LoRaWAN settings using the tracked [configuration template](firmware/wearable/src/headers/credentials.example.h) and the [firmware setup guide (PT)](firmware/wearable/README.md#compilar-e-selecionar-o-perfil).
+
+With Arduino CLI available, compile from the repository root:
+
+```sh
+arduino-cli compile --fqbn esp32:esp32:esp32 firmware/wearable
+```
+
+Alternatively, open [`wearable.ino`](firmware/wearable/wearable.ino) in Arduino IDE and select **ESP32 Dev Module**. Preserve NVS between uploads. The current [firmware configuration](firmware/wearable/src/headers/config.h) selects `GUARDIAN_FALL_ML_MODE=2` and `GUARDIAN_FALL_ML_TRACE=0`. Follow the [wiring guide (PT)](hardware/wiring.md) before powering the hardware.
+
+## Testing
+
+Run these commands from the repository root after installing the npm dependencies above:
+
+```sh
+npm --prefix central/backend test
+npm --prefix central/backend run check
+npm --prefix central/frontend test
+node firmware/wearable/js/test_formatter.js
+```
+
+For the Python tests, use a **Python 3.12** virtual environment:
+
+```sh
+python -m pip install -r firmware/ml/requirements.txt
+python -B -m unittest discover -s firmware/ml/calibracao -p "test_*.py" -v
+python -B -m unittest discover -s firmware/ml/v2 -p "test_*.py" -v
+```
+
+On Windows, run the native firmware suites in **PowerShell**, with `g++` on the path and TinyGPSPlus and RadioLib installed in the default Arduino sketchbook library directory:
+
+```powershell
+& ./firmware/wearable/tests/run_host_tests.ps1 -Compiler g++
+```
+
+The native suites exercise production firmware with simulated peripherals and the committed test fixtures. They do not replace ESP32 compilation or physical radio tests. Full model retraining and Python/C++ parity reruns require the private datasets; the [published parity results](firmware/ml/v2/resultado_v21_producao/paridade.json) remain available for inspection.
+
+## Documentation
+
+**The detailed technical documentation and presentation materials are in Portuguese (PT).** Source code and machine-readable artifacts are linked directly where useful.
+
+| Topic | Reference |
+| --- | --- |
+| System design | [Architecture (PT)](docs/architecture.md) · [Requirements (PT)](docs/requirements.md) |
+| Hardware | [Components (PT)](hardware/components.md) · [Wiring (PT)](hardware/wiring.md) |
+| Firmware | [Wearable guide (PT)](firmware/wearable/README.md) · [Scheduling diagram (PT)](firmware/wearable/diagrams/escalonamento_wearable.html) |
+| Radio and operations | [Protocol (PT)](protocol/README.md) · [Gateway setup (PT)](docs/gateway.md) · [Confirmed remote reset (PT)](central/backend/TTN_DOWNLINK.md) |
+| ML and evidence | [ML pipeline (PT)](firmware/ml/README.md) · [V2.1a evaluation (PT)](firmware/ml/v2/RELATORIO_V21A.md) · [Validation record (PT)](docs/validation.md) |
+| Aerial support | [Supervised drone runbook (PT)](central/RUNBOOK-DRONE.md) |
+| Presentation | [Final presentation (PT)](apresentacao/LoRaGuardian_Apresentacao_Final.pptx) |
+
+## Known limitations and academic context
+
+This is an academic embedded-systems prototype integrating sensing, local inference, radio networking, and supervisory web software.
+
+- **Battery autonomy remains unmeasured:** current consumption and continuous operating duration still need to be recorded.
+- **ECG/BPM estimates are experimental and non-diagnostic.** The system has no clinical or safety certification.
+- **Fall-detection generalization is limited.** Soft falls may not meet the 2 g peak guard, and the final model includes recordings previously used as an episodic holdout.
+- **Raw fall-detection training datasets remain private and excluded from this public repository.** Published models, aggregate results, code, and public test fixtures support inspection; full retraining requires access to the private recordings.
+- **Radio delivery depends on connectivity and airtime limits.** The measured inference time does not establish an end-to-end alert deadline.
+- **Drone support is operator-supervised.** Weather advice supports the operator's judgment; it does not authorize or autonomously initiate a flight.
