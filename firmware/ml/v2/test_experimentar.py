@@ -48,4 +48,26 @@ class FeaturesPhysicsTest(unittest.TestCase):
         self.assertEqual(len(resultado['outside']),1)
         with self.assertRaises(ValueError):
             exp.verificar_diario(rec(np.concatenate([normal,desvio,desvio])))
+
+class ParticipantAliasesTest(unittest.TestCase):
+    def test_neutral_names_keep_acronyms_and_words(self):
+        aliases={'local-a':'P1','local-b':'P2','local-c':'P3'}
+        self.assertEqual(exp.neutral_participant_text('fall__local-a__20261212.csv',aliases),
+                         'fall__P1__20261212.csv')
+        self.assertEqual(exp.neutral_participant_text('GUI guia guias',aliases),'GUI guia guias')
+
+    def test_private_map_accepts_only_neutral_codes(self):
+        import json, tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory); path=root/'firmware/ml/datasets/participant_aliases.local.json'
+            path.parent.mkdir(parents=True)
+            with patch.object(exp,'ROOT',root):
+                self.assertEqual(exp.load_participant_aliases(),{})
+                path.write_text(json.dumps({'local-a':'P1'}),encoding='utf-8')
+                self.assertEqual(exp.load_participant_aliases(),{'local-a':'P1'})
+                path.write_text(json.dumps({'local-a':'P4'}),encoding='utf-8')
+                with self.assertRaises(ValueError):exp.load_participant_aliases()
+
 if __name__=='__main__': unittest.main()

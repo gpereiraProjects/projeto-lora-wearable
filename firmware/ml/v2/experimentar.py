@@ -65,7 +65,28 @@ def check_log(f, n):
     if int(fields['amostras'])!=n or any(int(fields[k]) for k in ('slots_perdidos','linhas_descartadas','invalidas')): raise ValueError(f'Integridade falhou: {f}')
     return text,fields
 
+
+def load_participant_aliases():
+    """Private aliases allow neutral reports without renaming local recordings."""
+    path = ROOT/'firmware/ml/datasets/participant_aliases.local.json'
+    if not path.exists():
+        return {}
+    aliases = json.loads(path.read_text(encoding='utf-8'))
+    if (not isinstance(aliases, dict) or
+        any(not isinstance(key, str) or not key or value not in PEOPLE for key, value in aliases.items()) or
+        any(aliases.get(code, code) != code for code in PEOPLE)):
+        raise ValueError('Mapa local de participantes invalido')
+    return aliases
+
+def neutral_participant_text(text, aliases):
+    import re
+    for alias in sorted(aliases, key=len, reverse=True):
+        pattern = r'(?<![A-Za-z\u00c0-\u024f])' + re.escape(alias) + r'(?![A-Za-z\u00c0-\u024f])'
+        text = re.sub(pattern, lambda match: aliases[alias], text)
+    return text
+
 def load_records():
+    aliases=load_participant_aliases()
     records=[]; excluded=[]
     for origin,directory in [('v1',OLD),('v2',NEW)]:
         files=sorted(directory.glob('*.csv'))
@@ -73,13 +94,15 @@ def load_records():
         for path in files:
             parts=path.stem.split('__')
             if len(parts)!=3: raise ValueError(f'Nome invalido: {path.name}')
-            label,person,_=parts
+            label,raw_person,_=parts
+            person=aliases.get(raw_person,raw_person)
+            public_name=neutral_participant_text(path.name,aliases)
             if label not in CLASSES or person not in PEOPLE: raise ValueError(f'Classe ou pessoa desconhecida: {path.name}')
             raw=np.genfromtxt(path,delimiter=',',names=True,encoding='utf-8-sig',dtype=None)
             if raw.shape==(): raw=np.array([raw],dtype=raw.dtype)
             n=len(raw); log,fw=check_log(path,n)
             if n<200:
-                excluded.append({'file':path.name,'origin':origin,'samples':n,'reason':'menos de 200 amostras'});continue
+                excluded.append({'file':public_name,'origin':origin,'samples':n,'reason':'menos de 200 amostras'});continue
             notes=''
             if origin=='v1':
                 if raw.dtype.names!=('ax','ay','az') or 'calibracao=nominal zero_mV=1650.000,1650.000,1650.000 sens_mV_g=330.000,330.000,330.000' not in log: raise ValueError(f'Formato/calibracao v1 desconhecido: {path.name}')
@@ -90,16 +113,16 @@ def load_records():
                 expected=('t_us','seq','valid','mv_x','mv_y','mv_z','ax','ay','az')
                 if raw.dtype.names!=expected: raise ValueError(f'Formato v2 desconhecido: {path.name}')
                 meta=json.loads(path.with_suffix('.json').read_text(encoding='utf-8-sig'))
-                notes=meta.get('notas','')
+                notes=neutral_participant_text(meta.get('notas',''),aliases)
                 cal=meta['calibracao']; loss=meta['perdas']
-                if meta['classe']!=label or meta['pessoa']!=person or not meta['completa'] or meta['avisos']: raise ValueError(f'Manifesto invalido: {path.name}')
+                if meta['classe']!=label or meta['pessoa']!=raw_person or not meta['completa'] or meta['avisos']: raise ValueError(f'Manifesto invalido: {path.name}')
                 if cal['calibracao']!='medida' or not np.allclose(cal['zero_mV'],ZERO,atol=.001,rtol=0) or not np.allclose(cal['sens_mV_g'],SENS,atol=.001,rtol=0): raise ValueError(f'Calibracao v2 diferente: {path.name}')
                 if any(loss.get(k)!=0 for k in ('lacunas_seq_antes_e_entre_linhas','lacunas_seq_finais','duplicados_seq','seq_fora_de_ordem','t_us_nao_crescente','valid_0_no_csv','valid_incoerente_com_mv','linhas_malformadas')): raise ValueError(f'Perdas v2: {path.name}')
                 seq=np.asarray(raw['seq'],dtype=np.int64); times=np.asarray(raw['t_us'],dtype=np.int64)
                 if not np.all(raw['valid']==1) or not np.all(np.diff(times)>0) or not np.all(np.diff(seq)==1): raise ValueError(f'Valid/timestamp/seq invalido: {path.name}')
                 values=np.column_stack([raw[k] for k in ('ax','ay','az')]).astype(np.float32) # sem conversao
             if not np.isfinite(values).all(): raise ValueError(f'Nao finito: {path.name}')
-            records.append(dict(name=path.name,origin=origin,label=label,person=person,notes=notes,values=values,times=times,
+            records.append(dict(name=public_name,origin=origin,label=label,person=person,notes=notes,values=values,times=times,
                                 duration=float(fw['duracao_s']),sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
     if len({r['name'] for r in records})!=len(records): raise ValueError('Ficheiros com nome repetido entre datasets')
     if len({r['sha256'] for r in records})!=len(records): raise ValueError('CSV identicos com nomes diferentes; resolver possivel leakage')

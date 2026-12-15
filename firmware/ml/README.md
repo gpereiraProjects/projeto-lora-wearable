@@ -79,3 +79,13 @@ Retirar dados do índice não os remove dos commits anteriores. Esta reorganiza�
 O grupo reportou validação física na placa em modo sombra e modo ativo: repouso estável na mesa com score aproximadamente 0,12–0,15, rejeição de pousagens na mesa, sentar e saltos, e deteção de queda em tempo real. A inferência observada foi aproximadamente 0,6 ms, com `acc_gaps=0` nos excertos reportados. Estes resultados descrevem os cenários funcionais/físicos validados pelo grupo, sem extrapolar uma taxa geral de acerto, cobertura de novos utilizadores ou validação clínica.
 
 A guarda exige pico >=2 g: uma queda muito amortecida pode não gerar deteção ML. O tempo de aproximadamente 0,6 ms refere-se à inferência observada, não à janela de aquisição, às duas confirmações ou à entrega LoRaWAN. [Validação consolidada](../../docs/validation.md#validação-física-do-v21a-na-placa).
+
+
+## Identificadores de participantes
+
+Os resultados publicos usam P1, P2 e P3. Novas recolhas devem usar esses codigos.
+Para manter os nomes dos ficheiros locais antigos, o carregador V2 aceita
+um mapa privado em datasets/participant_aliases.local.json, com aliases locais
+como chaves e P1/P2/P3 como valores. Esse ficheiro e ignorado pelo Git; nao deve
+ser publicado. A normalizacao dos relatorios nao altera os CSV nem os manifests
+originais.

@@ -1,5 +1,7 @@
 # Runbook — operação e testes locais do drone
 
+> Os enderecos 192.0.2.0/24 sao exemplos de documentacao: substitui-os pelos da tua rede. Os enderecos tecnicos do Tello mantem-se.
+
 Este procedimento cobre o ESP32 RoboMaster TT com GPS NEO-M8N, a entrada HTTPS de GPS, o backend, o dashboard e o DJI Tello em **modo direto, com duas interfaces de rede no PC**. Começar sem hardware, validar o GPS e só depois ligar o Tello. O voo é uma etapa opcional e supervisionada, habilitada explicitamente no perfil privado.
 
 Os comandos partem da **raiz do repositório**, salvo indicação em contrário. Substituir os placeholders entre `<...>` antes de executar. Usar um terminal normal para o dashboard; apenas a gestão da Firewall exige PowerShell **como Administrador**. Não publicar os ficheiros `.env*`, `guardian_tt_config.h`, certificados privados nem binários de firmware com credenciais.
@@ -19,7 +21,7 @@ Os procedimentos seguintes exercitam funcionalidades já implementadas: GPS HTTP
 | Vídeo Tello | `<IP_TELLO_USB>:11111/UDP` no PC | Entrada do vídeo codificado do Tello no FFmpeg; conversão para MJPEG servido em HTTP pelo backend. |
 
 - **Interface A:** hotspot/router de 2,4 GHz, com o PC em `<TT_HTTPS_HOST>` e o ESP32 ligado à mesma rede. Pode dar acesso à Internet/NTP e aos serviços já configurados do projeto.
-- **Interface B:** adaptador Wi-Fi USB ligado diretamente ao AP do Tello. O PC recebe `<IP_TELLO_USB>` em `192.168.10.2` a `192.168.10.254`; o drone mantém `192.168.10.1`. `TELLO_BIND` fixa esta interface para UDP. Preservar a ligação da interface A.
+- **Interface B:** adaptador Wi-Fi USB ligado diretamente ao AP do Tello. O PC recebe `<IP_TELLO_USB>` em `192.168.10.2` a `192.0.2.11`; o drone mantém `192.168.10.1`. `TELLO_BIND` fixa esta interface para UDP. Preservar a ligação da interface A.
 - O ESP32 usa a rede A para GPS. O firmware atual também contém AP e ponte UART/UDP do TT; **essa ponte e os controlos de router/descoberta não são usados neste procedimento direto**. Não mudar `TELLO_ROUTER_MODE` para `true` para resolver um problema de IP da interface USB.
 
 `central/backend/scripts/tt-gps-https.js` exige TLS 1.2 ou superior. Termina TLS com `TT_TLS_KEY` e `TT_TLS_CERT`, valida o SHA-256 do Bearer contra `DRONE_TT_TOKEN_SHA256` em tempo constante e só admite `POST /api/ingest/drones/drone-tt-01/gps`. Outros caminhos ou métodos devolvem 404. Encaminha o pedido por HTTP para `API_PROXY_TARGET` ou, na sua ausência, usa `HOST` e `PORT`, com omissão em `http://127.0.0.1:3001`. `API_PROXY_TARGET` só aceita uma origem HTTP sem credenciais, caminho adicional, query ou fragmento.
@@ -85,11 +87,11 @@ New-NetFirewallRule -Name 'LoRa Guardian - GPS HTTPS' -DisplayName 'LoRa Guardia
 
 New-NetFirewallRule -Name 'LoRa Guardian - Tello Estado' -DisplayName 'LoRa Guardian - Tello Estado' `
   -Direction Inbound -Action Allow -Enabled True -Profile Private,Public `
-  -Protocol UDP -LocalPort 8890 -LocalAddress '192.168.10.0/24' -RemoteAddress '192.168.10.1'
+  -Protocol UDP -LocalPort 8890 -LocalAddress '192.0.2.10/24' -RemoteAddress '192.168.10.1'
 
 New-NetFirewallRule -Name 'LoRa Guardian - Tello Video' -DisplayName 'LoRa Guardian - Tello Video' `
   -Direction Inbound -Action Allow -Enabled True -Profile Private,Public `
-  -Protocol UDP -LocalPort 11111 -LocalAddress '192.168.10.0/24' -RemoteAddress '192.168.10.1'
+  -Protocol UDP -LocalPort 11111 -LocalAddress '192.0.2.10/24' -RemoteAddress '192.168.10.1'
 ```
 
 Não abrir TCP 3001/5173 nem UDP 8889 como serviços de entrada LAN: o backend/dashboard são locais e as respostas SDK correspondem aos pedidos de saída. Políticas de bloqueio adicionais de rede/aplicação podem exigir análise específica, mesmo com estas três regras.
