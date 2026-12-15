@@ -1,5 +1,7 @@
 # Firmware do LoRa Guardian
 
+O avisador sonoro da montagem final é o **TMB12A05, eletromagnético ativo**, comandado pelo **GPIO23** através de níveis `HIGH`/`LOW`. [Montagem e ligações](../../hardware/wiring.md) · [Ensaio comparativo e seleção final](../tests/teste_buzzer/README.md).
+
 ## Modelo de queda V2.1a em modo ativo experimental
 
 Modelo experimental V2.1a; configuração atual `GUARDIAN_FALL_ML_MODE 2` e `GUARDIAN_FALL_ML_TRACE 0`. Estes são os valores efetivos das macros em `config.h`; os comentários antigos de sombra/trace nesse cabeçalho não alteram a seleção. O perfil de rádio é separado e mantém `GUARDIAN_DEMONSTRACAO 1` por omissão.

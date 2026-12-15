@@ -8,7 +8,8 @@ namespace avisador {
  * @brief Configura a saída e começa com o buzzer desligado.
  * @param nenhum.
  * @return nenhum.
- * @details Define o GPIO como saída e força LOW.
+ * @details Define o GPIO23 do avisador eletromagnético ativo TMB12A05 da montagem
+ * final como saída e força LOW.
  * @note Chamado por eventos::iniciar().
  */
 void iniciar();

@@ -14,7 +14,7 @@ O firmware atual usa V2.1a ativo, com calibração ADXL335 medida por eixo e con
 
 ## Resposta a incidentes na idealização
 
-Na idealização inicial, uma possível queda seria visível imediatamente no escritório enquanto se pedia confirmação ao técnico; ausência de resposta escalaria. O SOS seria imediato. Essa descrição antecede a decisão de usar um botão único e a janela local de 7 s antes do alarme automático. O firmware atual usa buzzer e OLED; LED não integra este contrato.
+Na idealização inicial, uma possível queda seria visível imediatamente no escritório enquanto se pedia confirmação ao técnico; ausência de resposta escalaria. O SOS seria imediato. Essa descrição antecede a decisão de usar um botão único e a janela local de 7 s antes do alarme automático. O firmware atual usa o avisador eletromagnético ativo TMB12A05 no GPIO23 e o OLED; LED não integra este contrato.
 
 A implementação apresenta emergências, alertas de prazo e contacto em falta. O operador assume e encerra cada incidente com resultado documentado. Os cancelamentos de suspeita ficam no histórico para auditoria. [Área do operador](../../frontend/README.md#área-do-operador)
 

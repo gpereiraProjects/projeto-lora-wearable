@@ -1,12 +1,11 @@
 # Teste do aviso sonoro do wearable
 
-O sketch [`teste_buzzer.ino`](teste_buzzer.ino) permite testar o aviso de suspeita, o SOS seguido de alarme periódico e o silêncio manual. Os comandos chegam pelo Monitor Série e acionam o [mesmo módulo de aviso sonoro](../../wearable/src/cpp/buzzer.cpp) usado pelo firmware do wearable. O módulo comanda o **GPIO23** por níveis `HIGH` e `LOW`, conforme a [configuração do wearable](../../wearable/src/headers/config.h).
+O sketch [`teste_buzzer.ino`](teste_buzzer.ino) permite testar o aviso de suspeita, o SOS seguido de alarme periódico e o silêncio manual. O avisador selecionado para a montagem final é o **TMB12A05, eletromagnético ativo, no GPIO23**. Os comandos chegam pelo Monitor Série e acionam o [mesmo módulo de aviso sonoro](../../wearable/src/cpp/buzzer.cpp) usado pelo firmware do wearable. O módulo comanda o **GPIO23** por níveis `HIGH` e `LOW`, conforme a [configuração do wearable](../../wearable/src/headers/config.h).
 
 ## Material e ligações
 
 - LILYGO LoRa32, computador, cabo USB de dados e fios de ligação.
-- Buzzer eletromagnético ativo **TMB12A05**, usado no primeiro ensaio.
-- Piezo, usado no segundo ensaio; montagem e condições elétricas posteriormente validadas pelo grupo.
+- Avisador eletromagnético ativo **TMB12A05**, usado no primeiro ensaio e selecionado para a montagem final.
 
 ### Ligação do ensaio com o TMB12A05
 
@@ -14,9 +13,9 @@ A montagem de bancada ligou diretamente o terminal `+` ao **GPIO23** e o outro a
 
 O TMB12A05 tem tensão nominal de **5 V** e uma gama especificada de **4 a 8 V**. A ligação direta ao GPIO23, cuja tensão nominal em nível alto é **3,3 V**, foi uma experiência fora da gama de alimentação do buzzer. O resultado aplica-se ao exemplar ensaiado. A corrente e a tensão sob carga ficaram por medir. [Ficha do TMB12A05](https://www.lcsc.com/product-detail/C781860.html) · [Ficha do ESP32](https://documentation.espressif.com/esp32_datasheet_en.html)
 
-### Ligação para repetir o ensaio com um piezo
+### Registo do ensaio comparativo descartado
 
-Para reproduzir o teste com o sketch atual, usa um **piezo ativo de baixo consumo**, com uma ficha técnica que permita o acionamento direto por GPIO a **3,3 V**. Com a placa desligada, liga o `+` ao **GPIO23** e o `−` ao **GND**. Um piezo passivo precisa de um sinal alternado, por exemplo PWM, para produzir um tom contínuo. O grupo confirmou a validação funcional/física do buzzer/piezo, das ligações e das condições elétricas da montagem utilizada. Para reproduzir com outro componente, respeitar a ficha técnica e os limites elétricos aplicáveis.
+No segundo ensaio de bancada foi usado um **avisador piezoelétrico**. Os padrões funcionaram, mas o volume foi muito baixo. Este ensaio é preservado como comparação histórica; esse componente foi descartado para a montagem final, que utiliza o **TMB12A05 no GPIO23**.
 
 ## Procedimento
 
@@ -39,8 +38,8 @@ O teste funcional em bancada foi concluído com os dois avisadores. O utilizador
 | Avisador | `v` · Aviso de suspeita | `a` · SOS e alarme | `s` · Silêncio | Observação |
 | --- | --- | --- | --- | --- |
 | **TMB12A05** | Funcionou | Funcionou | Funcionou | Produziu som com ligação direta ao GPIO23 e GND. |
-| **Piezo** | Funcionou | Funcionou | Funcionou | Volume muito baixo em bancada. |
+| **Piezoelétrico — ensaio histórico descartado** | Funcionou | Funcionou | Funcionou | Volume muito baixo em bancada; não selecionado para a montagem final. |
 
 Os tempos da tabela do procedimento são os valores configurados no firmware. A confirmação foi auditiva. O corte automático aos 30 s ficou sem confirmação separada ou cronometragem registada.
 
-Para a montagem final, o grupo escolheu o **piezo como aviso sonoro complementar**. O OLED apresenta a causa e a contagem decrescente, e o LoRaWAN comunica a emergência à central. O grupo confirmou a validação funcional/física do buzzer/piezo na montagem do protótipo, incluindo ligações e condições elétricas. Os resultados datados acima permanecem como registo dos ensaios anteriores.
+Para a montagem final, o grupo escolheu o **TMB12A05, avisador eletromagnético ativo ligado ao GPIO23**, como aviso sonoro complementar. O OLED apresenta a causa e a contagem decrescente, e o LoRaWAN comunica a emergência à central. O grupo confirmou a validação funcional/física do TMB12A05 na montagem do protótipo, incluindo ligações e condições elétricas, sem acrescentar medições de corrente ou tensão sob carga. Os resultados datados acima permanecem como registo dos ensaios anteriores.

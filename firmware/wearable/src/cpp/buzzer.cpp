@@ -29,7 +29,8 @@ constexpr uint16_t duracoes[] = {
  * @param ligado true para ativar o GPIO; false para o colocar em LOW.
  * @return nenhum.
  * @details Traduz o estado lógico recebido para HIGH/LOW no pino configurado do
- * avisador. Não contém temporizações nem espera pelo fim do som.
+ * avisador eletromagnético ativo TMB12A05 da montagem final (GPIO23).
+ * Não contém temporizações nem espera pelo fim do som.
  * @note Função interna chamada por todas as operações de padrão sonoro.
  */
 void definirSaida(bool ligado) {

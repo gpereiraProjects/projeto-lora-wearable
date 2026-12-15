@@ -2,7 +2,7 @@
 
 ## Âmbito acordado
 
-Um wearable monitoriza um trabalhador. Usa ADXL335 para movimento e possíveis quedas, DFRobot SEN0213 para sinal ECG analógico, NEO-M8N para posição, um botão momentâneo, OLED e buzzer. A LILYGO LoRa V1.3 ESP32/SX1276 comunica por LoRaWAN através do SenseCAP M2 e da TTN. A central recebe uplinks por MQTT, mantém histórico e permite ao operador acompanhar e repor o wearable após uma emergência.
+Um wearable monitoriza um trabalhador. Usa ADXL335 para movimento e possíveis quedas, DFRobot SEN0213 para sinal ECG analógico, NEO-M8N para posição, um botão momentâneo, OLED e avisador eletromagnético ativo **TMB12A05 no GPIO23**, selecionado para a montagem final. A LILYGO LoRa V1.3 ESP32/SX1276 comunica por LoRaWAN através do SenseCAP M2 e da TTN. A central recebe uplinks por MQTT, mantém histórico e permite ao operador acompanhar e repor o wearable após uma emergência.
 
 Não há GSR, SpO₂ nem radar mmWave nesta versão. O apoio por Tello já está integrado por SDK/estado/vídeo, separado do adaptador ArduPilot SITL. O voo físico exige ativação explícita e verificações próprias; o grupo confirmou os ensaios físicos da revisão atual, incluindo rede, GNSS, vídeo e voo supervisionado.
 

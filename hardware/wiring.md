@@ -1,6 +1,6 @@
 # Ligações do wearable
 
-A pinagem atual segue [`config.h`](../firmware/wearable/src/headers/config.h): botão GPIO13, aviso GPIO23, GPS RX GPIO17, ECG GPIO36 e ADXL335 X/Y/Z em GPIO4/34/39. A calibração medida e os ensaios físicos ML em modo sombra/ativo estão concluídos nos cenários reportados. O grupo confirmou também a validação funcional/física dos breakouts, buzzer/piezo, ligações e condições elétricas da montagem. [Resultados](../docs/validation.md)
+A pinagem atual segue [`config.h`](../firmware/wearable/src/headers/config.h): botão GPIO13, avisador eletromagnético ativo **TMB12A05 no GPIO23**, GPS RX GPIO17, ECG GPIO36 e ADXL335 X/Y/Z em GPIO4/34/39. O TMB12A05 é o componente selecionado para a montagem final. A calibração medida e os ensaios físicos ML em modo sombra/ativo estão concluídos nos cenários reportados. O grupo confirmou também a validação funcional/física dos breakouts, do TMB12A05, das ligações e das condições elétricas da montagem. [Resultados](../docs/validation.md)
 
 Para a placa informada pelo grupo, **LILYGO LoRa32/T3 V1.3 ESP32 + SX1276**, a [pinagem publicada pela LILYGO](https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/docs/en/t3_v13_sx1276/t3_v13_sx1276.md) identifica os GPIO do rádio e do OLED abaixo. O [ficheiro de configuração do firmware](../firmware/wearable/src/headers/config.h) é a referência para os GPIO que o programa efetivamente utiliza.
 
@@ -26,11 +26,10 @@ As setas indicam o sentido do sinal. A alimentação marcada **3V3** sai do pino
 | **GPS — PPS / TIMEPULSE**, se existir | **Sem ligação** | Não é usado pelo firmware. |
 | **Botão normalmente aberto — terminal 1** | **GPIO13** | Entrada configurada como `INPUT_PULLUP`. |
 | **Botão normalmente aberto — terminal 2** | **GND** | Premido liga GPIO13 à massa; não ligar o botão a 3V3. Não tem polaridade nem alimentação própria. |
-| **Buzzer ativo em módulo com `IN`, `VCC`, `GND` — IN** | **GPIO23** | Comando digital; nível alto ativa o sinal no firmware. |
-| **Buzzer ativo em módulo — VCC e GND** | **3V3 e GND**, se o módulo aceitar 3,3 V | Confirmar tensão/corrente do módulo. Se não aceitar 3,3 V, usar alimentação apropriada e massa comum; não aplicar essa tensão a GPIO23. |
-| **Buzzer nu de corrente desconhecida** | GPIO23 **não** deve alimentar diretamente o buzzer | Usar transistor/MOSFET de acionamento: GPIO23 → resistência de comando → base/gate; emissor/source → GND; coletor/drain → terminal negativo do buzzer; terminal positivo → alimentação nominal do buzzer. Usar díodo de roda livre se for um buzzer magnético/indutivo. |
+| **TMB12A05 — comando do avisador eletromagnético ativo** | **GPIO23** | Componente da montagem final. O firmware comuta `HIGH`/`LOW`; a ligação direta registada em bancada foi terminal `+` no GPIO23 e terminal `−` no GND. |
+| **TMB12A05 — reprodução com estágio de acionamento** | **GPIO23** como comando e **GND comum** | Para reproduzir respeitando a alimentação especificada, usar transistor/MOSFET: GPIO23 → resistência → base/gate; emissor/source → GND; coletor/drain → terminal negativo; terminal positivo → alimentação nominal do avisador. Prever díodo de roda livre para a carga eletromagnética. Esta linha descreve a reprodução com acionamento, não uma alteração confirmada da cablagem ensaiada. |
 
-O grupo escolheu um piezo como aviso complementar. O firmware atual comuta GPIO23 entre nível alto e baixo. O buzzer/piezo e a compatibilidade elétrica da montagem utilizada foram validados funcionalmente/fisicamente pelo grupo. [Ensaio do aviso sonoro](../firmware/tests/teste_buzzer/README.md)
+O grupo escolheu o **TMB12A05, avisador eletromagnético ativo**, como aviso sonoro complementar da montagem final no **GPIO23**. A validação funcional/física reportada refere-se à montagem utilizada; não equivale a uma medição de corrente ou tensão sob carga. O ensaio direto a 3,3 V permanece um resultado do exemplar testado, fora da gama de alimentação de 4–8 V indicada na ficha do TMB12A05 (nominal de 5 V). [Ensaio comparativo e seleção final](../firmware/tests/teste_buzzer/README.md)
 
 A alimentação conjunta e as condições elétricas da montagem utilizada foram validadas funcionalmente/fisicamente pelo grupo. Ao reproduzir noutra placa ou com outros módulos, verificar a capacidade da fonte e conservar massa comum. Nunca aplicar 5 V a GPIOs ou entradas ADC do ESP32. Identificar a variante exata dos breakouts antes de usar qualquer pino `VIN`, `3Vo`, `3V3`, `PPS` ou semelhante que não esteja descrito na tabela.
 

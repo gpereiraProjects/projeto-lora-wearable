@@ -2,7 +2,7 @@
 
 ```mermaid
 flowchart TD
-    S["ECG SEN0213 · ADXL335 · GPS NEO-M8N · botão"] --> W["Wearable ESP32/SX1276 · OLED e buzzer"]
+    S["ECG SEN0213 · ADXL335 · GPS NEO-M8N · botão"] --> W["Wearable ESP32/SX1276 · OLED e TMB12A05 (GPIO23)"]
     W <-->|"LoRaWAN EU868 · FPort 3 e FPort 4"| G["Gateway SenseCAP M2"]
     G <-->|"LoRa Basics Station · LNS"| N["The Things Stack · eu1"]
     N -->|"Uplinks por MQTT/TLS"| B["Backend Node.js"]
@@ -19,7 +19,7 @@ Em estado normal, o wearable opera em Classe A. A sonda de arranque, os alarmes,
 
 | Fronteira | Responsabilidade |
 | --- | --- |
-| Sensores e periféricos ↔ firmware | Leitura, verificação de qualidade, decisão local e apresentação no OLED e no buzzer. |
+| Sensores e periféricos ↔ firmware | Leitura, verificação de qualidade, decisão local e apresentação no OLED e no avisador eletromagnético ativo TMB12A05 (GPIO23). |
 | Firmware ↔ LoRaWAN | OTAA em EU868. Telemetria e eventos FPort 3 de 24 bytes. Reposição FPort 4. |
 | TTN → backend | Envelope MQTT com payload, identidade e metadados de receção. |
 | Backend → TTN | Enfileiramento HTTPS de `RESET_NORMAL` para o ID TTN do wearable. |
